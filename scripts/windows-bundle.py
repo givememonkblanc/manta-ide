@@ -15,6 +15,7 @@ checksum = json.loads((electron / 'checksums.json').read_text())[archive]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('output', type=Path)
 parser.add_argument('--cli', type=Path, help='Include the Windows x64 Manta CLI')
+parser.add_argument('--cli-notices', type=Path, help='License notices for the bundled CLI and dependencies')
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument('--bootstrap', action='store_true', help='Include a launcher that downloads and verifies Electron')
 mode.add_argument('--electron', type=Path, help='Build a standalone ZIP using this Electron archive')
@@ -43,6 +44,8 @@ with ZipFile(payload, 'w', ZIP_DEFLATED, compresslevel=4) as out:
                 out.writestr(dest, src.read(entry))
     if args.cli:
         out.write(args.cli, 'resources/bin/manta.exe')
+        if args.cli_notices:
+            out.write(args.cli_notices, 'resources/bin/CLI-NOTICES.txt')
     out.writestr(app + 'package.json', json.dumps({k: manifest[k] for k in
                   ('name', 'productName', 'version', 'main', 'license')}))
     for name in ['LICENSE', 'NOTICE', 'assets/manta-icon.ico', 'dist/main/index.js',

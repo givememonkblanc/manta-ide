@@ -7,6 +7,18 @@ import type { CreateWorktreeParams, RepoState, WorktreeInfo } from "../../shared
 
 const execFileAsync = promisify(execFile);
 
+// Windows may hand us a short (8.3) path while Git prints the long directory name.
+function canonicalPath(input: string): string {
+  const absolute = path.resolve(input);
+  if (process.platform !== "win32") return absolute;
+  try {
+    return fs.realpathSync.native(absolute);
+  } catch {
+    // Git also lists missing or offline worktrees.
+    return absolute;
+  }
+}
+
 async function runGit(cwd: string, args: string[]): Promise<string> {
   const { stdout } = await execFileAsync("git", args, {
     cwd,
@@ -25,9 +37,9 @@ export async function resolveRepoRoot(inputPath: string): Promise<string> {
   const commonDir = (await runGit(resolved, ["rev-parse", "--git-common-dir"])).trim();
   const absCommon = path.resolve(resolved, commonDir);
   if (path.basename(absCommon) === ".git") {
-    return path.dirname(absCommon);
+    return canonicalPath(path.dirname(absCommon));
   }
-  return path.resolve((await runGit(resolved, ["rev-parse", "--show-toplevel"])).trim());
+  return canonicalPath((await runGit(resolved, ["rev-parse", "--show-toplevel"])).trim());
 }
 
 async function countDirtyFiles(worktreePath: string): Promise<number> {
@@ -113,7 +125,7 @@ export async function listRepoWorktrees(repoPath: string): Promise<RepoState> {
 
     for (const line of blocks[i].split("\n")) {
       if (line.startsWith("worktree ")) {
-        wtPath = path.resolve(line.slice("worktree ".length).trim());
+        wtPath = canonicalPath(line.slice("worktree ".length).trim());
       } else if (line.startsWith("HEAD ")) {
         head = line.slice("HEAD ".length).trim().slice(0, 7);
       } else if (line.startsWith("branch ")) {
@@ -182,7 +194,7 @@ export async function createWorktree(params: CreateWorktreeParams): Promise<stri
     await runGit(root, ["worktree", "add", "-b", cleanBranch, targetPath, base]);
   }
 
-  return targetPath;
+  return canonicalPath(targetPath);
 }
 
 export async function removeWorktree(
@@ -191,7 +203,7 @@ export async function removeWorktree(
   force = false,
 ): Promise<void> {
   const root = await resolveRepoRoot(repoPath);
-  const resolvedTarget = path.resolve(worktreePath);
+  const resolvedTarget = canonicalPath(worktreePath);
   if (resolvedTarget === path.resolve(root)) {
     throw new Error("Cannot remove the primary repository worktree.");
   }

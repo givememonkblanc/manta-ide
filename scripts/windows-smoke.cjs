@@ -22,7 +22,9 @@ async function checkWorkspace(dir) {
   const [state] = await api.addRepo(dir);
   if (!state.isGit || state.worktrees.length !== 1) throw Error("Missing primary worktree");
   const { createdPath, repos } = await api.createWorktree({ repoPath: dir, branchName: "ci/test" });
-  if (!repos[0].worktrees.some(w => w.path === createdPath)) throw Error("Missing child worktree");
+  if (!repos[0].worktrees.some(w => w.path === createdPath && w.branch === "ci/test")) {
+    throw Error(JSON.stringify({ createdPath, listed: repos[0].worktrees.map(w => w.path) }));
+  }
   await api.removeWorktree(dir, createdPath, false);
   const name = "한글 파일.txt";
   await api.writeFile(dir, name, "after\n");

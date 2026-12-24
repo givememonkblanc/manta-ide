@@ -18,11 +18,11 @@ For a desktop change, run `bun run start` with a disposable repository. Check th
 
 ## Windows packaging
 
-After `bun install --frozen-lockfile` and `bun run build`, use Python 3.9+ from the repository root. Packaging works on Linux and Windows. Supply a Windows x64 Manta CLI built separately, or omit `--cli` to use an existing CLI on PATH.
+After `bun install --frozen-lockfile` and `bun run build`, use Python 3.9+ from the repository root. Packaging works on Linux and Windows. Supply a Windows x64 Manta CLI built separately, include its matching license notices, or omit both CLI options to use an existing CLI on PATH.
 
 ```sh
-python scripts/windows-bundle.py --bootstrap --cli manta.exe quick.zip
-python scripts/windows-bundle.py --electron electron-v45.8.2-win32-x64.zip --cli manta.exe offline.zip
+python scripts/windows-bundle.py --bootstrap --cli manta.exe --cli-notices CLI-NOTICES.txt quick.zip
+python scripts/windows-bundle.py --electron electron-v45.8.2-win32-x64.zip --cli manta.exe --cli-notices CLI-NOTICES.txt offline.zip
 ```
 
 The packager reads the Electron version and checksum from the pinned dependency. The first command generates the launcher from its template. The second verifies the runtime before packaging. Without either option, the output is an app overlay for a separately unpacked runtime. Never commit generated archives.
