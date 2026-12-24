@@ -718,10 +718,27 @@ describe("cross-platform helpers and Windows assets", () => {
     expect(ico.readUInt16LE(2)).toBe(1);
     expect(ico.readUInt16LE(4)).toBeGreaterThanOrEqual(4);
 
-    for (const rel of ["scripts/manta-ide.cmd", "scripts/manta-ctl.cmd", "scripts/install-win.ps1"]) {
+    for (const rel of [
+      "scripts/manta-ide.cmd",
+      "scripts/manta-ctl.cmd",
+      "scripts/install-win.ps1",
+      "scripts/windows-installer.iss",
+    ]) {
       const full = path.join(repoRoot, rel);
       expect(fs.existsSync(full)).toBe(true);
       expect(fs.readFileSync(full, "utf8").trim().length).toBeGreaterThan(20);
     }
+
+    const scoop = JSON.parse(
+      fs.readFileSync(path.join(repoRoot, "bucket", "manta-ide.json"), "utf8"),
+    ) as {
+      license?: string;
+      architecture?: { "64bit"?: { url?: string; hash?: string } };
+      shortcuts?: unknown[];
+    };
+    expect(scoop.license).toBe("Apache-2.0");
+    expect(scoop.architecture?.["64bit"]?.url).toMatch(/^https:\/\/github\.com\/givememonkblanc\/manta-ide\/releases\/download\/v/);
+    expect(scoop.architecture?.["64bit"]?.hash).toMatch(/^[a-f0-9]{64}$/);
+    expect(Array.isArray(scoop.shortcuts) && scoop.shortcuts.length).toBeGreaterThan(0);
   });
 });

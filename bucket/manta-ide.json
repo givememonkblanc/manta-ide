@@ -1,0 +1,43 @@
+{
+  "version": "0.1.0-preview.2",
+  "description": "Run coding agents in separate Git worktrees and review diffs beside each conversation, with native PowerShell on Windows.",
+  "homepage": "https://github.com/givememonkblanc/manta-ide",
+  "license": "Apache-2.0",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.2/Manta-IDE-Windows-x64.zip",
+      "hash": "8163b680fa9277ac38717cf9b989ea7a508f8aacef5ff2c6158f2b827b5e2f59"
+    }
+  },
+  "bin": [
+    [
+      "Manta IDE.exe",
+      "manta-ide"
+    ]
+  ],
+  "shortcuts": [
+    [
+      "Manta IDE.exe",
+      "Manta IDE"
+    ]
+  ],
+  "checkver": {
+    "url": "https://api.github.com/repos/givememonkblanc/manta-ide/releases",
+    "jsonpath": "$[0].tag_name",
+    "regex": "v(.+)"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/givememonkblanc/manta-ide/releases/download/v$version/Manta-IDE-Windows-x64.zip",
+        "hash": {
+          "url": "$baseurl/SHA256SUMS.txt"
+        }
+      }
+    }
+  },
+  "notes": [
+    "Manta IDE preview builds are currently unsigned; Scoop verifies SHA-256 against the release manifest.",
+    "Install Git for Windows for worktree features, and install Manta CLI separately for native AI chat."
+  ]
+}

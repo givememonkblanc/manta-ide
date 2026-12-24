@@ -12,7 +12,14 @@ Keep your current checkout open while Manta or Codex works on another branch. Sw
 
 ## Try it without an API key
 
-Run **`Manta-IDE-Setup-x64.exe`** (137 MB, no admin required) to install Manta IDE with Start Menu and optional Desktop shortcuts. Portable **Windows ZIP** (157 MB), **Quick ZIP** (1.2 MB), and **Linux x64** (`tar.gz`, 119 MB) builds are also on the release page. The preview is unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.2)
+Run **`Manta-IDE-Setup-x64.exe`** (137 MB, no admin required) to install Manta IDE with Start Menu and optional Desktop shortcuts, or install via [Scoop](https://scoop.sh/) without browser download warnings:
+
+```powershell
+scoop bucket add manta https://github.com/givememonkblanc/manta-ide
+scoop install manta/manta-ide
+```
+
+Portable **Windows ZIP** (157 MB), **Quick ZIP** (1.2 MB), and **Linux x64** (`tar.gz`, 119 MB) builds are also on the release page. The preview is unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.2)
 
 With Git installed, clone a disposable copy in an empty location. This exercise needs no model, Node.js or Bun.
 
