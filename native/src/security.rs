@@ -67,7 +67,14 @@ pub fn constant_time_eq(a: &str, b: &str) -> bool {
 }
 
 pub fn canonical_path(input: &Path) -> PathBuf {
-    fs::canonicalize(input).unwrap_or_else(|_| input.to_path_buf())
+    let p = fs::canonicalize(input).unwrap_or_else(|_| input.to_path_buf());
+    #[cfg(windows)]
+    {
+        if let Some(s) = p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+            return PathBuf::from(s);
+        }
+    }
+    p
 }
 
 /// Resolves `rel` strictly inside `root`, blocking `..` traversal and symlink escapes
