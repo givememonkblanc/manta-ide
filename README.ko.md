@@ -4,7 +4,7 @@
 
 지금 작업 중인 폴더를 그대로 두고 Manta나 Codex에 다른 브랜치의 작업을 맡길 수 있습니다. 작업을 전환해도 터미널은 계속 실행됩니다. Windows에서는 PowerShell을 사용합니다.
 
-[**Windows x64 다운로드**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/Manta-IDE-Windows-x64.zip) · [간편 실행판](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/Manta-IDE-Windows-x64-Quick.zip) · [체크섬](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [소스에서 실행](#소스에서-실행) · [English](README.md)
+[**Windows 설치파일 (.exe) 다운로드**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.2/Manta-IDE-Setup-x64.exe) · [포터블 ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.2/Manta-IDE-Windows-x64.zip) · [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.2/Manta-IDE-Linux-x64.tar.gz) · [체크섬](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.2/SHA256SUMS.txt) · [소스에서 실행](#소스에서-실행) · [English](README.md)
 
 ![Manta IDE에서 Git 워크트리를 만들고 터미널에서 패치를 적용한 뒤 변경 내역을 검토하고 깨끗한 main으로 돌아가는 실제 녹화](docs/demo.gif)
 
@@ -12,7 +12,7 @@
 
 ## API 키 없이 체험하기
 
-**전체판**(174MB)은 압축을 풀고 `Manta IDE.exe`를 실행하세요. **간편 실행판**(11MB)은 `Start-Manta-IDE.cmd`를 처음 실행할 때 Electron을 내려받고 해시를 확인합니다. 두 버전 모두 Manta CLI를 포함하며 코드 서명은 없습니다. [Windows 실행 안내](docs/windows.md) · [릴리스 노트](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.1)
+**`Manta-IDE-Setup-x64.exe`** (137MB, 관리자 권한 불필요)를 실행하면 시작 메뉴·바탕화면 바로가기와 함께 바로 설치됩니다. 압축을 풀어 쓰는 **포터블 ZIP**(157MB), **간편 실행판**(1.2MB), **Linux x64**(`tar.gz`, 119MB)도 함께 제공합니다. 코드 서명은 아직 없습니다. [Windows 실행 안내](docs/windows.md) · [릴리스 노트](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.2)
 
 Git이 설치된 PC에서 아래 명령으로 체험용 저장소를 만드세요. 모델이나 Node.js, Bun을 설치할 필요가 없습니다.
 

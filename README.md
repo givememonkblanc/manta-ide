@@ -4,7 +4,7 @@
 
 Keep your current checkout open while Manta or Codex works on another branch. Switch between tasks with their terminals still running. On Windows, the terminal runs native PowerShell.
 
-[**Download for Windows x64**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/Manta-IDE-Windows-x64.zip) · [Quick ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/Manta-IDE-Windows-x64-Quick.zip) · [Checksums](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [Build from source](#run-from-source) · [한국어](README.ko.md)
+[**Download for Windows (.exe)**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.2/Manta-IDE-Setup-x64.exe) · [Portable ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.2/Manta-IDE-Windows-x64.zip) · [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.2/Manta-IDE-Linux-x64.tar.gz) · [Checksums](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.2/SHA256SUMS.txt) · [Build from source](#run-from-source) · [한국어](README.ko.md)
 
 ![Manta IDE creating a Git worktree, applying a patch in the terminal, reviewing the diff, and switching back to clean main](docs/demo.gif)
 
@@ -12,7 +12,7 @@ Keep your current checkout open while Manta or Codex works on another branch. Sw
 
 ## Try it without an API key
 
-Download the **offline ZIP** (174 MB), extract it and open `Manta IDE.exe`. The **Quick ZIP** (11 MB) uses `Start-Manta-IDE.cmd` to download and verify Electron on first launch. Both include the Manta CLI. The preview is unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.1)
+Run **`Manta-IDE-Setup-x64.exe`** (137 MB, no admin required) to install Manta IDE with Start Menu and optional Desktop shortcuts. Portable **Windows ZIP** (157 MB), **Quick ZIP** (1.2 MB), and **Linux x64** (`tar.gz`, 119 MB) builds are also on the release page. The preview is unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.2)
 
 With Git installed, clone a disposable copy in an empty location. This exercise needs no model, Node.js or Bun.
 

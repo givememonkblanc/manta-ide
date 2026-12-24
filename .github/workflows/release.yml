@@ -101,7 +101,8 @@ jobs:
           path: release/*.tar.gz
 
   macos:
-    runs-on: macos-14
+    runs-on: macos-latest
+    continue-on-error: true
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -130,7 +131,7 @@ jobs:
           path: release/*.zip
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.windows.result == 'success' && needs.linux.result == 'success'
     needs: [windows, linux, macos]
     runs-on: ubuntu-latest
     permissions:
