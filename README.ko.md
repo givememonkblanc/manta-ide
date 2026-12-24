@@ -91,4 +91,14 @@ powershell -File .\scripts\install-win.ps1
 
 IDE 실행 중 저장소 루트에서 `bun run ctl worktrees`와 `bun run ctl terminals`로 현재 상태를 조회합니다. 개발 모드는 `bun run dev`, 타입 검사·테스트·빌드는 `bun run check`로 실행합니다.
 
+## Electron 없는 스크래치 Rust 네이티브 셸 (실험적)
+
+142MB Electron 런타임을 대체하기 위해 외부 크레이트 0개(`[dependencies]` 비어 있음)로 직접 작성한 **[`native/`](native/README.md) Rust 데스크톱 셸**을 함께 개발 중입니다. 릴리스 바이너리 **~591 KB**, 유휴 백엔드 메모리 **~2.6 MB**로 OS WebView와 네이티브 `openpty`/Git/ACP 백엔드를 구동합니다.
+
+```sh
+bun run build:renderer
+cd native && cargo test && cargo build --release
+./target/release/manta-desktop --dist ../dist/renderer
+```
+
 [Apache-2.0 라이선스](LICENSE) · [고지](NOTICE)

@@ -1,0 +1,16 @@
+[package]
+name = "manta-desktop"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Zero-dependency scratch-built native Rust desktop shell for Manta IDE (no Electron, no Tauri)"
+
+# Zero external crates: 100% Rust std + direct OS C-ABI FFI.
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

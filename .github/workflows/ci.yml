@@ -56,3 +56,18 @@ jobs:
           $process = Start-Process "$dir\Manta IDE.exe" -ArgumentList "--disable-gpu", "--user-data-dir=`"$profileDir`"" -PassThru -Wait -NoNewWindow
           Write-Host "Electron exit code $($process.ExitCode)"
           if ($process.ExitCode -ne 0) { throw "Desktop test failed" }
+
+  native-rust:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test
+        working-directory: native
+      - run: cargo build --release
+        working-directory: native

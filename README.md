@@ -118,6 +118,16 @@ bun audit
 
 `check` runs TypeScript, the Bun tests and the production build. See [CONTRIBUTING.md](CONTRIBUTING.md) for platform checks and the source layout.
 
+## Scratch-built native Rust shell (experimental, no Electron)
+
+We are actively replacing the 142 MB Electron runtime with [`native/`](native/README.md) — a **~591 KB**, **zero-dependency** Rust desktop shell (`[dependencies]` is empty) using OS WebViews (`dlopen` GTK3+WebKit2GTK on Linux, Edge `--app` on Windows), direct Unix `openpty` FFI, and a pure-Rust HTTP/SSE local bridge (~2.6 MB idle backend RSS):
+
+```sh
+bun run build:renderer
+cd native && cargo test && cargo build --release
+./target/release/manta-desktop --dist ../dist/renderer
+```
+
 ## Manta Ecosystem
 
 - **[Manta CLI](https://github.com/givememonkblanc/manta)** — Scratch-built Rust coding agent with full-screen TUI, parallel DAG tools, and ACP server (bundled inside Manta IDE releases).

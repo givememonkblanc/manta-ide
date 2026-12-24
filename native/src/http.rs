@@ -1,0 +1,373 @@
+//! Zero-dependency HTTP/1.1 + Server-Sent Events localhost server for Manta Desktop.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use crate::bridge_js::render_bridge_js;
+use crate::chat::ChatManager;
+use crate::git::{self, WorkspaceStore};
+use crate::json::Json;
+use crate::pty::{EventSink, PtyManager};
+use crate::security::{constant_time_eq, safe_resolve_inside};
+
+pub struct AppState {
+    pub token: String,
+    pub dist_dir: PathBuf,
+    pub store: Mutex<WorkspaceStore>,
+    pub pty: PtyManager,
+    pub chat: ChatManager,
+    sse_clients: Arc<Mutex<Vec<TcpStream>>>,
+}
+
+impl AppState {
+    pub fn new(token: String, dist_dir: PathBuf, config_dir: Option<PathBuf>) -> Arc<Self> {
+        let sse_clients: Arc<Mutex<Vec<TcpStream>>> = Arc::new(Mutex::new(Vec::new()));
+        let sse_ref = Arc::clone(&sse_clients);
+        let emit: EventSink = Arc::new(move |event_name: &str, payload: Json| {
+            let frame = format!("event: {event_name}\ndata: {}\n\n", payload.stringify());
+            let mut clients = sse_ref.lock().unwrap();
+            clients.retain_mut(|stream| stream.write_all(frame.as_bytes()).is_ok());
+        });
+
+        let pty = PtyManager::new(Arc::clone(&emit));
+        let chat = ChatManager::new(emit);
+        let store = Mutex::new(WorkspaceStore::load(config_dir));
+        Arc::new(Self {
+            token,
+            dist_dir,
+            store,
+            pty,
+            chat,
+            sse_clients,
+        })
+    }
+}
+
+pub fn start_server(
+    state: Arc<AppState>,
+    port: u16,
+) -> Result<(u16, std::thread::JoinHandle<()>), String> {
+    let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| e.to_string())?;
+    let bound_port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let handle = std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let st = Arc::clone(&state);
+            std::thread::spawn(move || handle_connection(stream, st));
+        }
+    });
+    Ok((bound_port, handle))
+}
+
+fn handle_connection(mut stream: TcpStream, state: Arc<AppState>) {
+    let Ok(cloned) = stream.try_clone() else { return };
+    let mut reader = BufReader::new(cloned);
+    let mut req_line = String::new();
+    if reader.read_line(&mut req_line).unwrap_or(0) == 0 {
+        return;
+    }
+    let parts: Vec<&str> = req_line.trim().split_whitespace().collect();
+    if parts.len() < 2 {
+        return;
+    }
+    let method = parts[0];
+    let raw_target = parts[1];
+
+    let mut headers = BTreeMap::new();
+    let mut line = String::new();
+    while reader.read_line(&mut line).unwrap_or(0) > 0 {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            break;
+        }
+        if let Some((k, v)) = trimmed.split_once(':') {
+            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+        }
+        line.clear();
+    }
+
+    let content_len: usize = headers
+        .get("content-length")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0)
+        .min(8 * 1024 * 1024);
+    let mut body = vec![0u8; content_len];
+    if content_len > 0 && reader.read_exact(&mut body).is_err() {
+        return;
+    }
+
+    let (path, query) = raw_target.split_once('?').unwrap_or((raw_target, ""));
+
+    // SSE stream endpoint (authenticated via ?token=...)
+    if method == "GET" && path == "/events" {
+        let tok = query_param(query, "token").unwrap_or_default();
+        if !constant_time_eq(&tok, &state.token) {
+            write_json(&mut stream, 401, &err_json("Unauthorized"));
+            return;
+        }
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n: connected\n\n";
+        if stream.write_all(head.as_bytes()).is_ok() {
+            state.sse_clients.lock().unwrap().push(stream);
+        }
+        return;
+    }
+
+    // Health check
+    if method == "GET" && path == "/health" {
+        let mut m = Json::obj();
+        m.insert("ok".into(), Json::from(true));
+        m.insert("shell".into(), Json::from("manta-desktop-rust"));
+        write_json(&mut stream, 200, &Json::Obj(m));
+        return;
+    }
+
+    // Authenticated RPC endpoint
+    if method == "POST" && path.starts_with("/rpc/") {
+        let auth = headers
+            .get("authorization")
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .unwrap_or("");
+        if !constant_time_eq(auth, &state.token) {
+            write_json(&mut stream, 401, &err_json("Unauthorized"));
+            return;
+        }
+        let rpc_name = &path[5..];
+        let body_str = String::from_utf8_lossy(&body);
+        let args = Json::parse(if body_str.trim().is_empty() { "[]" } else { &body_str })
+            .unwrap_or_else(|_| Json::Arr(Vec::new()));
+        let arg_slice = args.as_arr().unwrap_or(&[]);
+        match dispatch_rpc(rpc_name, arg_slice, &state) {
+            Ok(result) => {
+                let mut m = Json::obj();
+                m.insert("result".into(), result);
+                write_json(&mut stream, 200, &Json::Obj(m));
+            }
+            Err(msg) => write_json(&mut stream, 400, &err_json(&msg)),
+        }
+        return;
+    }
+
+    // Same-origin window.ide bridge script (complies strictly with CSP script-src 'self')
+    if method == "GET" && path == "/__manta_bridge.js" {
+        let js = render_bridge_js(&state.token);
+        write_bytes(&mut stream, 200, "application/javascript; charset=utf-8", js.as_bytes());
+        return;
+    }
+
+    // Static React renderer SPA with injected window.ide bridge
+    if method == "GET" {
+        serve_static(&mut stream, path, &state);
+        return;
+    }
+
+    write_json(&mut stream, 404, &err_json("Not found"));
+}
+
+fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String> {
+    let s = |i: usize| args.get(i).and_then(Json::as_str).unwrap_or("");
+    let opt_s = |i: usize| args.get(i).and_then(Json::as_str).filter(|v| !v.is_empty());
+
+    match name {
+        "listRepos" => Ok(st.store.lock().unwrap().list_repos()),
+        "pickRepoFolder" => Ok(git::pick_folder_dialog().map(Json::Str).unwrap_or(Json::Null)),
+        "addRepo" => st.store.lock().unwrap().add_repo(s(0)),
+        "removeRepo" => Ok(st.store.lock().unwrap().remove_repo(s(0))),
+        "createWorktree" => {
+            let p = args.first().ok_or("Missing createWorktree params")?;
+            let repo_path = p.get("repoPath").and_then(Json::as_str).ok_or("Missing repoPath")?;
+            let branch = p.get("branchName").and_then(Json::as_str).ok_or("Missing branchName")?;
+            let base = p.get("baseBranch").and_then(Json::as_str);
+            let created = git::create_worktree(repo_path, branch, base)?;
+            let repos = st.store.lock().unwrap().list_repos();
+            let mut m = Json::obj();
+            m.insert("repos".into(), repos);
+            m.insert("createdPath".into(), Json::from(created));
+            Ok(Json::Obj(m))
+        }
+        "removeWorktree" => {
+            let force = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+            git::remove_worktree(s(0), s(1), force)?;
+            Ok(st.store.lock().unwrap().list_repos())
+        }
+        "listBranches" => Ok(Json::Arr(git::list_branches(s(0)).into_iter().map(Json::Str).collect())),
+        "detectSetupScript" => Ok(git::detect_setup_script(s(0)).map(Json::Str).unwrap_or(Json::Null)),
+        "listDir" => git::list_dir(s(0), s(1)),
+        "listAllFiles" => Ok(Json::Arr(git::list_all_files(s(0)).into_iter().map(Json::Str).collect())),
+        "searchFiles" => Ok(git::search_files(s(0), s(1))),
+        "listTasks" => Ok(git::list_tasks(s(0))),
+        "runTask" => {
+            let wt = s(0);
+            let task = args.get(1).ok_or("Missing task")?;
+            let tname = task.get("name").and_then(Json::as_str).unwrap_or("task");
+            let cmd_str = task.get("command").and_then(Json::as_str).ok_or("Missing command")?;
+            #[cfg(windows)]
+            let cmd = vec!["powershell.exe".into(), "-NoProfile".into(), "-Command".into(), cmd_str.into()];
+            #[cfg(not(windows))]
+            let cmd = vec!["/bin/sh".into(), "-lc".into(), cmd_str.into()];
+            st.pty.spawn(wt, "shell", 110, 32, Some(cmd), Some(tname.into()))
+        }
+        "readFile" => git::read_file_safe(s(0), s(1)),
+        "writeFile" => {
+            git::write_file_safe(s(0), s(1), s(2))?;
+            Ok(Json::Null)
+        }
+        "gitStatus" => Ok(git::git_status(s(0))),
+        "gitDiff" => Ok(Json::from(git::git_diff(s(0), opt_s(1)))),
+        "gitStage" => {
+            git::git_stage(s(0), opt_s(1))?;
+            Ok(Json::Null)
+        }
+        "gitUnstage" => {
+            git::git_unstage(s(0), opt_s(1))?;
+            Ok(Json::Null)
+        }
+        "gitDiscard" => {
+            git::git_discard(s(0), s(1))?;
+            Ok(Json::Null)
+        }
+        "gitCommit" => git::git_commit(s(0), s(1)).map(Json::from),
+        "gitPush" => git::git_push(s(0)).map(Json::from),
+        "gitPull" => git::git_pull(s(0)).map(Json::from),
+        "gitCreatePr" => git::git_create_pr(s(0), s(1), s(2)).map(Json::from),
+        "getLayout" => Ok(Json::Obj(st.store.lock().unwrap().layout.clone())),
+        "saveLayout" => {
+            if let Some(obj) = args.first().and_then(Json::as_obj) {
+                let mut store = st.store.lock().unwrap();
+                store.layout = obj.clone();
+                store.save();
+            }
+            Ok(Json::Null)
+        }
+        "listTerminals" => Ok(st.pty.list()),
+        "spawnTerminal" => {
+            let cols = args.get(2).and_then(Json::as_i64).unwrap_or(110) as u16;
+            let rows = args.get(3).and_then(Json::as_i64).unwrap_or(32) as u16;
+            st.pty.spawn(s(0), s(1), cols, rows, None, None)
+        }
+        "getTerminalBuffer" => Ok(st.pty.get_buffer(s(0))),
+        "writeTerminal" => {
+            st.pty.write(s(0), s(1));
+            Ok(Json::Null)
+        }
+        "resizeTerminal" => {
+            let cols = args.get(1).and_then(Json::as_i64).unwrap_or(110) as u16;
+            let rows = args.get(2).and_then(Json::as_i64).unwrap_or(32) as u16;
+            st.pty.resize(s(0), cols, rows);
+            Ok(Json::Null)
+        }
+        "renameTerminal" => Ok(st.pty.rename(s(0), s(1))),
+        "restartTerminal" => st.pty.restart(s(0)),
+        "closeTerminal" => {
+            st.pty.close(s(0));
+            Ok(Json::Null)
+        }
+        "chatList" => Ok(st.chat.list(opt_s(0))),
+        "chatCreate" => Ok(st.chat.create(s(0), s(1), s(2))),
+        "chatSetMode" => Ok(st.chat.set_mode(s(0), s(1))),
+        "chatSend" => st.chat.send(s(0), s(1)),
+        "chatCancel" => {
+            st.chat.cancel(s(0));
+            Ok(Json::Null)
+        }
+        "chatDelete" => {
+            st.chat.delete(s(0));
+            Ok(Json::Null)
+        }
+        other => Err(format!("Unknown RPC method: {other}")),
+    }
+}
+
+fn serve_static(stream: &mut TcpStream, req_path: &str, state: &AppState) {
+    let rel = req_path.trim_start_matches('/');
+    let rel = if rel.is_empty() { "index.html" } else { rel };
+    let target = match safe_resolve_inside(&state.dist_dir, rel) {
+        Ok(p) if p.is_file() => p,
+        _ => match safe_resolve_inside(&state.dist_dir, "index.html") {
+            Ok(p) if p.is_file() => p,
+            _ => {
+                write_bytes(
+                    stream,
+                    404,
+                    "text/plain",
+                    b"Renderer bundle not found. Run `bun run build:renderer` first.",
+                );
+                return;
+            }
+        },
+    };
+    let mime = content_type(&target);
+    if target.file_name().and_then(|s| s.to_str()) == Some("index.html") {
+        if let Ok(html) = fs::read_to_string(&target) {
+            let tag = r#"<script src="/__manta_bridge.js"></script>"#;
+            let injected = if html.contains("<script type=\"module\"") {
+                html.replacen("<script type=\"module\"", &format!("{tag}\n    <script type=\"module\""), 1)
+            } else if html.contains("</head>") {
+                html.replacen("</head>", &format!("{tag}\n</head>"), 1)
+            } else {
+                format!("{tag}\n{html}")
+            };
+            write_bytes(stream, 200, mime, injected.as_bytes());
+            return;
+        }
+    }
+    if let Ok(bytes) = fs::read(&target) {
+        write_bytes(stream, 200, mime, &bytes);
+    } else {
+        write_bytes(stream, 500, "text/plain", b"Read failed");
+    }
+}
+
+fn content_type(path: &Path) -> &'static str {
+    match path.extension().and_then(|s| s.to_str()).unwrap_or("") {
+        "html" => "text/html; charset=utf-8",
+        "js" | "mjs" => "application/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" => "application/json; charset=utf-8",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "ico" => "image/x-icon",
+        _ => "application/octet-stream",
+    }
+}
+
+fn query_param(query: &str, key: &str) -> Option<String> {
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k == key {
+                return Some(v.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn err_json(msg: &str) -> Json {
+    let mut m = Json::obj();
+    m.insert("error".into(), Json::from(msg));
+    Json::Obj(m)
+}
+
+fn write_json(stream: &mut TcpStream, status: u16, body: &Json) {
+    let raw = body.stringify();
+    write_bytes(stream, status, "application/json; charset=utf-8", raw.as_bytes());
+}
+
+fn write_bytes(stream: &mut TcpStream, status: u16, mime: &str, body: &[u8]) {
+    let reason = match status {
+        200 => "OK",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        404 => "Not Found",
+        _ => "Error",
+    };
+    let head = format!(
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(head.as_bytes());
+    let _ = stream.write_all(body);
+    let _ = stream.flush();
+}
