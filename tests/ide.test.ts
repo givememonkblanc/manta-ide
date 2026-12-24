@@ -719,6 +719,8 @@ describe("cross-platform helpers and Windows assets", () => {
     expect(ico.readUInt16LE(4)).toBeGreaterThanOrEqual(4);
 
     for (const rel of [
+      "install.ps1",
+      "install.sh",
       "scripts/manta-ide.cmd",
       "scripts/manta-ctl.cmd",
       "scripts/install-win.ps1",
@@ -728,6 +730,12 @@ describe("cross-platform helpers and Windows assets", () => {
       expect(fs.existsSync(full)).toBe(true);
       expect(fs.readFileSync(full, "utf8").trim().length).toBeGreaterThan(20);
     }
+
+    // Keep root PowerShell installer pure ASCII for Windows PowerShell 5.1 compatibility.
+    const rootPs1 = fs.readFileSync(path.join(repoRoot, "install.ps1"), "utf8");
+    expect(/^[\x00-\x7F]+$/.test(rootPs1)).toBe(true);
+    expect(rootPs1).toContain("SHA256SUMS.txt");
+    expect(rootPs1).toContain("Get-FileHash");
 
     const scoop = JSON.parse(
       fs.readFileSync(path.join(repoRoot, "bucket", "manta-ide.json"), "utf8"),

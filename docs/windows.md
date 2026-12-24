@@ -2,11 +2,11 @@
 
 ## 빠른 시작
 
-1. **Scoop 설치 (브라우저 경고 없음)**:
+1. **PowerShell 1줄 설치 (권장 · 브라우저 경고 없음)**:
    ```powershell
-   scoop bucket add manta https://github.com/givememonkblanc/manta-ide
-   scoop install manta/manta-ide
+   irm https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.ps1 | iex
    ```
+   SHA-256을 자동 검증한 뒤 `%LOCALAPPDATA%\Programs\Manta IDE`에 설치하고 시작 메뉴·바탕화면 바로가기를 만듭니다. (Scoop 사용자라면 `scoop bucket add manta https://github.com/givememonkblanc/manta-ide; scoop install manta/manta-ide`도 가능합니다.)
 2. **설치파일(`.exe`)**: `Manta-IDE-Setup-x64.exe`를 내려받아 실행합니다. 관리자 권한 없이 `%LOCALAPPDATA%\Programs\Manta IDE`에 설치되며 시작 메뉴·바탕화면 바로가기와 제어판 제거를 지원합니다. (Edge에서 경고가 뜨면 다운로드 항목의 `⋯ → 유지 → 자세히 표시 → 그래도 계속`을 선택하세요.)
 3. **포터블 ZIP**: `Manta-IDE-Windows-x64.zip`은 짧은 쓰기 가능 경로(예: `C:\Apps\Manta`)에 압축을 풀고 `Manta IDE.exe`를 바로 실행합니다. **간편 실행판**(`Quick.zip`)은 `Start-Manta-IDE.cmd`를 처음 실행할 때 공식 Electron 런타임을 내려받아 SHA-256 검증 후 설치합니다.
 4. **Add**로 폴더를 열고 **Terminal** 탭의 **Terminal**을 눌러 PowerShell을 엽니다. Git 기능을 쓰려면 Git for Windows가 필요합니다. 기본 채팅을 쓰려면 [Manta CLI](https://github.com/givememonkblanc/manta)를 별도로 설치하고 모델을 설정하세요.

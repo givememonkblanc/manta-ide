@@ -12,14 +12,19 @@ Keep your current checkout open while Manta or Codex works on another branch. Sw
 
 ## Try it without an API key
 
-Run **`Manta-IDE-Setup-x64.exe`** (137 MB, no admin required) to install Manta IDE with Start Menu and optional Desktop shortcuts, or install via [Scoop](https://scoop.sh/) without browser download warnings:
+Install in one command with SHA-256 verification (no browser warning, no admin required):
 
+**Windows (PowerShell):**
 ```powershell
-scoop bucket add manta https://github.com/givememonkblanc/manta-ide
-scoop install manta/manta-ide
+irm https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.ps1 | iex
 ```
 
-Portable **Windows ZIP** (157 MB), **Quick ZIP** (1.2 MB), and **Linux x64** (`tar.gz`, 119 MB) builds are also on the release page. The preview is unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.2)
+**Linux (x64):**
+```sh
+curl -fsSL https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.sh | sh
+```
+
+Prefer a manual download or Scoop? Grab [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.2/Manta-IDE-Setup-x64.exe) (137 MB), [Portable ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.2/Manta-IDE-Windows-x64.zip) (157 MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.2/Manta-IDE-Linux-x64.tar.gz) (119 MB), or `scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`. Previews are unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.2)
 
 With Git installed, clone a disposable copy in an empty location. This exercise needs no model, Node.js or Bun.
 

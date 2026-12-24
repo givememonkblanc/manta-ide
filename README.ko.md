@@ -12,14 +12,19 @@
 
 ## API 키 없이 체험하기
 
-**`Manta-IDE-Setup-x64.exe`** (137MB, 관리자 권한 불필요)로 바로 설치하거나, [Scoop](https://scoop.sh/)을 쓰면 브라우저 경고 없이 터미널에서 바로 설치할 수 있습니다.
+브라우저 경고나 관리자 권한 없이 터미널 한 줄로 SHA-256 검증 후 바로 설치할 수 있습니다.
 
+**Windows (PowerShell):**
 ```powershell
-scoop bucket add manta https://github.com/givememonkblanc/manta-ide
-scoop install manta/manta-ide
+irm https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.ps1 | iex
 ```
 
-압축을 풀어 쓰는 **포터블 ZIP**(157MB), **간편 실행판**(1.2MB), **Linux x64**(`tar.gz`, 119MB)도 함께 제공합니다. 코드 서명은 아직 없습니다. [Windows 실행 안내](docs/windows.md) · [릴리스 노트](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.2)
+**Linux (x64):**
+```sh
+curl -fsSL https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.sh | sh
+```
+
+직접 내려받으려면 [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.2/Manta-IDE-Setup-x64.exe) (137MB), [포터블 ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.2/Manta-IDE-Windows-x64.zip) (157MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.2/Manta-IDE-Linux-x64.tar.gz) (119MB) 또는 Scoop(`scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`)을 사용하세요. 코드 서명은 아직 없습니다. [Windows 실행 안내](docs/windows.md) · [릴리스 노트](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.2)
 
 Git이 설치된 PC에서 아래 명령으로 체험용 저장소를 만드세요. 모델이나 Node.js, Bun을 설치할 필요가 없습니다.
 
