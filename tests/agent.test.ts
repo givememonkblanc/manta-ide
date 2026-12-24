@@ -4,7 +4,7 @@ import { AcpChatClient } from "../src/main/chat/acp-client";
 test("an unavailable agent rejects the turn instead of hanging", async () => {
   const agent = new AcpChatClient("manta-missing-test-binary", [], process.cwd(), "build");
   try {
-    await expect(agent.ensureSession(process.cwd())).rejects.toThrow();
+    await expect(agent.ensureSession(process.cwd())).rejects.toThrow(/was not found/i);
     expect(agent.isAlive()).toBe(false);
   } finally {
     agent.dispose();

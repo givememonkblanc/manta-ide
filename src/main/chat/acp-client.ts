@@ -3,6 +3,7 @@ import type { ChildProcess } from "node:child_process";
 import { spawn } from "cross-spawn";
 
 import type { ChatMode, ChatToolCall } from "../../shared/types";
+import { formatSpawnError } from "../platform";
 import { buildUserPath } from "../pty/presets";
 
 export interface AcpStreamCallbacks {
@@ -56,6 +57,11 @@ export class AcpChatClient {
       }
     });
 
+    let stderrTail = "";
+    this.proc.stderr?.on("data", (chunk: Buffer) => {
+      stderrTail = (stderrTail + chunk.toString("utf8")).slice(-1000);
+    });
+
     const fail = (error: Error) => {
       this.closed = true;
       for (const p of this.pending.values()) {
@@ -63,10 +69,12 @@ export class AcpChatClient {
       }
       this.pending.clear();
     };
-    this.proc.once("error", fail);
-    this.proc.stdin?.on("error", fail);
-    this.proc.once("exit", () => fail(new Error("ACP agent process exited")));
-    this.proc.stderr?.resume();
+    this.proc.once("error", (err) => fail(formatSpawnError(cmd, err)));
+    this.proc.stdin?.on("error", (err) => fail(formatSpawnError(cmd, err)));
+    this.proc.once("exit", (code) => {
+      const detail = stderrTail.trim();
+      fail(new Error(detail || `ACP agent process exited${code !== null ? ` (code ${code})` : ""}`));
+    });
   }
 
   isAlive(): boolean {

@@ -2,6 +2,7 @@ import type { ChildProcess } from "node:child_process";
 import { spawn } from "cross-spawn";
 
 import type { ChatToolCall } from "../../shared/types";
+import { formatSpawnError } from "../platform";
 import { buildUserPath } from "../pty/presets";
 
 export interface CliTurnCallbacks {
@@ -82,7 +83,7 @@ export function runCliTurn(
       stderrBuf += chunk.toString("utf8");
     });
 
-    proc.on("error", (err) => reject(err));
+    proc.on("error", (err) => reject(formatSpawnError(cmd, err)));
     proc.on("exit", (code) => {
       if (lineBuf.trim()) processLine(lineBuf);
       if (cancelled) {

@@ -70,6 +70,7 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     parser.add_argument("--platform", choices=("linux-x64", "darwin-arm64", "darwin-x64"), required=True)
     parser.add_argument("--electron", type=Path, help="Existing pinned Electron ZIP to verify and use")
+    parser.add_argument("--cli", type=Path, help="Optional Manta CLI binary to bundle under resources/bin/manta")
     args = parser.parse_args()
     out_path = args.output.resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -88,6 +89,12 @@ def main() -> None:
             res = app_bundle / "Contents/Resources"
             (res / "default_app.asar").unlink(missing_ok=True)
             copy_app_overlay(res / "app")
+            if args.cli:
+                bin_dir = res / "bin"
+                bin_dir.mkdir(parents=True, exist_ok=True)
+                dest_cli = bin_dir / "manta"
+                shutil.copy2(args.cli, dest_cli)
+                dest_cli.chmod(0o755)
             subprocess.run(
                 ["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(app_bundle), str(out_path)],
                 check=True,
@@ -97,6 +104,12 @@ def main() -> None:
             (stage / "resources/default_app.asar").unlink(missing_ok=True)
             (stage / "electron").rename(stage / "manta-ide")
             copy_app_overlay(stage / "resources/app")
+            if args.cli:
+                bin_dir = stage / "resources/bin"
+                bin_dir.mkdir(parents=True, exist_ok=True)
+                dest_cli = bin_dir / "manta"
+                shutil.copy2(args.cli, dest_cli)
+                dest_cli.chmod(0o755)
             subprocess.run(["tar", "-czf", str(out_path), "-C", str(work), "Manta-IDE"], check=True)
 
     print(out_path.name, sha256_file(out_path))

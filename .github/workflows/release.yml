@@ -10,10 +10,16 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: givememonkblanc/manta
+          ref: main
+          path: manta-cli
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -21,10 +27,19 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
+      - name: Build Windows x64 Manta CLI
+        shell: pwsh
+        run: |
+          Push-Location manta-cli
+          cargo build --release -p rustcode-cli
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+          & manta-cli\target\release\rustcode.exe --help | Out-Null
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run build
-      - name: Build Windows Installer (.exe) and ZIPs
+      - name: Build Windows Installer (.exe) and ZIPs with bundled Manta CLI
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force release | Out-Null
@@ -32,8 +47,9 @@ jobs:
           $appVer = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $zip = "electron-v$ver-win32-x64.zip"
           Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/electron/electron/releases/download/v$ver/$zip" -OutFile $zip
-          python scripts/windows-bundle.py --bootstrap release/Manta-IDE-Windows-x64-Quick.zip
-          python scripts/windows-bundle.py --electron $zip release/Manta-IDE-Windows-x64.zip
+          $cli = (Resolve-Path manta-cli\target\release\rustcode.exe).Path
+          python scripts/windows-bundle.py --cli $cli --bootstrap release/Manta-IDE-Windows-x64-Quick.zip
+          python scripts/windows-bundle.py --cli $cli --electron $zip release/Manta-IDE-Windows-x64.zip
           Expand-Archive release/Manta-IDE-Windows-x64.zip stage-installer
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
           if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
@@ -42,13 +58,16 @@ jobs:
           $out = (Resolve-Path release).Path
           & $iscc "/DAppVersion=$appVer" "/DSourceDir=$src" "/DOutputDir=$out" scripts/windows-installer.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Smoke-test installer and unpacked Electron app
+      - name: Smoke-test installer, bundled manta.exe, and unpacked Electron app
         shell: pwsh
         run: |
           $installDir = Join-Path $env:RUNNER_TEMP "manta-installed"
           $setup = Start-Process "release\Manta-IDE-Setup-x64.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$installDir`"" -PassThru -Wait
           if ($setup.ExitCode -ne 0) { throw "Installer failed ($($setup.ExitCode))" }
           if (-not (Test-Path "$installDir\Manta IDE.exe")) { throw "Installed Manta IDE.exe missing" }
+          if (-not (Test-Path "$installDir\resources\bin\manta.exe")) { throw "Bundled manta.exe missing" }
+          & "$installDir\resources\bin\manta.exe" --help | Out-Null
+          if ($LASTEXITCODE) { throw "Bundled manta.exe --help failed" }
           if (-not (Test-Path "$installDir\unins000.exe")) { throw "Uninstaller missing" }
           $uninst = Start-Process "$installDir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru -Wait
           if ($uninst.ExitCode -ne 0) { throw "Uninstaller failed ($($uninst.ExitCode))" }
@@ -87,12 +106,23 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run setup:electron
       - run: bun run check
-      - run: python3 scripts/unix-bundle.py --platform linux-x64 release/Manta-IDE-Linux-x64.tar.gz
-      - name: Verify Linux bundle layout
+      - name: Fetch verified Linux Manta CLI and package bundle
+        run: |
+          mkdir -p manta-bin
+          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.1.0/SHA256SUMS -o manta-bin/SHA256SUMS
+          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.1.0/manta-x86_64-unknown-linux-gnu.tar.gz -o manta-bin/manta-x86_64-unknown-linux-gnu.tar.gz
+          (cd manta-bin && grep manta-x86_64-unknown-linux-gnu.tar.gz SHA256SUMS | sha256sum -c -)
+          tar -xzf manta-bin/manta-x86_64-unknown-linux-gnu.tar.gz -C manta-bin
+          CLI_BIN="$(find manta-bin -maxdepth 2 -type f -name manta | head -1)"
+          test -x "$CLI_BIN"
+          python3 scripts/unix-bundle.py --platform linux-x64 --cli "$CLI_BIN" release/Manta-IDE-Linux-x64.tar.gz
+      - name: Verify Linux bundle layout and bundled CLI
         run: |
           mkdir -p verify-linux
           tar -xzf release/Manta-IDE-Linux-x64.tar.gz -C verify-linux
           test -x verify-linux/Manta-IDE/manta-ide
+          test -x verify-linux/Manta-IDE/resources/bin/manta
+          verify-linux/Manta-IDE/resources/bin/manta --help >/dev/null
           test -f verify-linux/Manta-IDE/resources/app/package.json
           test ! -e verify-linux/Manta-IDE/resources/default_app.asar
       - uses: actions/upload-artifact@v4
@@ -117,12 +147,22 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run setup:electron
       - run: bun run check
-      - run: python3 scripts/unix-bundle.py --platform darwin-arm64 release/Manta-IDE-macOS-arm64.zip
+      - name: Fetch verified macOS Manta CLI and package bundle
+        run: |
+          mkdir -p manta-bin
+          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.1.0/SHA256SUMS -o manta-bin/SHA256SUMS
+          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.1.0/manta-aarch64-apple-darwin.tar.gz -o manta-bin/manta-aarch64-apple-darwin.tar.gz
+          (cd manta-bin && grep manta-aarch64-apple-darwin.tar.gz SHA256SUMS | shasum -a 256 -c -)
+          tar -xzf manta-bin/manta-aarch64-apple-darwin.tar.gz -C manta-bin
+          CLI_BIN="$(find manta-bin -maxdepth 2 -type f -name manta | head -1)"
+          test -x "$CLI_BIN"
+          python3 scripts/unix-bundle.py --platform darwin-arm64 --cli "$CLI_BIN" release/Manta-IDE-macOS-arm64.zip
       - name: Verify macOS bundle layout
         run: |
           mkdir -p verify-macos
           ditto -x -k release/Manta-IDE-macOS-arm64.zip verify-macos
           test -x "verify-macos/Manta IDE.app/Contents/MacOS/Electron"
+          test -x "verify-macos/Manta IDE.app/Contents/Resources/bin/manta"
           test -f "verify-macos/Manta IDE.app/Contents/Resources/app/package.json"
           test ! -e "verify-macos/Manta IDE.app/Contents/Resources/default_app.asar"
       - uses: actions/upload-artifact@v4
@@ -149,6 +189,10 @@ jobs:
           cd dist-assets
           sha256sum Manta-IDE-* > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
-          flags=(--generate-notes --draft)
-          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          flags=(--generate-notes)
+          if [[ "$TAG" == *-* ]]; then
+            flags+=(--prerelease)
+          else
+            flags+=(--draft)
+          fi
           gh release create "$TAG" --title "Manta IDE $TAG" "${flags[@]}" Manta-IDE-* SHA256SUMS.txt

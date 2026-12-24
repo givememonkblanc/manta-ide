@@ -27,6 +27,7 @@ export function buildUserPath(): string {
         path.join(process.env.APPDATA || path.join(home, "AppData", "Roaming"), "npm"),
       ]
     : [
+        ...(process.resourcesPath ? [path.join(process.resourcesPath, "bin")] : []),
         path.join(home, ".local", "bin"),
         path.join(home, ".cargo", "bin"),
         path.join(home, ".bun", "bin"),
@@ -56,6 +57,16 @@ export function resolveBinary(names: string[]): string {
     }
   }
   return names[0];
+}
+
+export function formatSpawnError(cmd: string, err: Error): Error {
+  if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+    const name = path.basename(cmd);
+    return new Error(
+      `CLI "${name}" was not found on PATH. Install Manta CLI (https://github.com/givememonkblanc/manta) or switch to Terminal / another installed agent.`,
+    );
+  }
+  return err;
 }
 
 export function safeMkdirPrivate(dirPath: string): void {
