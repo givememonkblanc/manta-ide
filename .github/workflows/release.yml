@@ -1,0 +1,135 @@
+name: Release bundles
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run build
+      - name: Build Windows Quick & Offline ZIPs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).devDependencies.electron
+          $zip = "electron-v$ver-win32-x64.zip"
+          Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/electron/electron/releases/download/v$ver/$zip" -OutFile $zip
+          python scripts/windows-bundle.py --bootstrap release/Manta-IDE-Windows-x64-Quick.zip
+          python scripts/windows-bundle.py --electron $zip release/Manta-IDE-Windows-x64.zip
+      - name: Smoke-test unpacked Windows Quick bundle
+        shell: pwsh
+        run: |
+          Expand-Archive release/Manta-IDE-Windows-x64-Quick.zip smoke
+          & .\smoke\Start-Manta-IDE.cmd /prepare
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dir = (Get-Item smoke\Manta-IDE-*).FullName
+          $app = Join-Path $dir 'resources\app'
+          Copy-Item scripts\windows-smoke.cjs $app
+          $manifest = Get-Content "$app\package.json" -Raw | ConvertFrom-Json
+          $manifest.main = 'windows-smoke.cjs'
+          $manifest | ConvertTo-Json | Set-Content "$app\package.json" -Encoding utf8NoBOM
+          $profileDir = Join-Path $env:RUNNER_TEMP "manta-release-profile"
+          $p = Start-Process "$dir\Manta IDE.exe" -ArgumentList "--user-data-dir=`"$profileDir`"" -PassThru -Wait -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "Windows smoke test failed ($($p.ExitCode))" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-bundles
+          path: release/*.zip
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run setup:electron
+      - run: bun run check
+      - run: python3 scripts/unix-bundle.py --platform linux-x64 release/Manta-IDE-Linux-x64.tar.gz
+      - name: Verify Linux bundle layout
+        run: |
+          mkdir -p verify-linux
+          tar -xzf release/Manta-IDE-Linux-x64.tar.gz -C verify-linux
+          test -x verify-linux/Manta-IDE/manta-ide
+          test -f verify-linux/Manta-IDE/resources/app/package.json
+          test ! -e verify-linux/Manta-IDE/resources/default_app.asar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-bundle
+          path: release/*.tar.gz
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run setup:electron
+      - run: bun run check
+      - run: python3 scripts/unix-bundle.py --platform darwin-arm64 release/Manta-IDE-macOS-arm64.zip
+      - name: Verify macOS bundle layout
+        run: |
+          mkdir -p verify-macos
+          ditto -x -k release/Manta-IDE-macOS-arm64.zip verify-macos
+          test -x "verify-macos/Manta IDE.app/Contents/MacOS/Electron"
+          test -f "verify-macos/Manta IDE.app/Contents/Resources/app/package.json"
+          test ! -e "verify-macos/Manta IDE.app/Contents/Resources/default_app.asar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-bundle
+          path: release/*.zip
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-assets
+          merge-multiple: true
+      - name: Generate checksums and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd dist-assets
+          sha256sum Manta-IDE-* > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          flags=(--generate-notes --draft)
+          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" --title "Manta IDE $TAG" "${flags[@]}" Manta-IDE-* SHA256SUMS.txt

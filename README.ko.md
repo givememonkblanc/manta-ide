@@ -6,9 +6,9 @@
 
 [**Windows x64 다운로드**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/Manta-IDE-Windows-x64.zip) · [간편 실행판](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/Manta-IDE-Windows-x64-Quick.zip) · [체크섬](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [소스에서 실행](#소스에서-실행) · [English](README.md)
 
-![워크트리별 작업 목록, 새 색상 테마를 추가하는 대화, Git 변경 내역](docs/workspace.png)
+![Manta IDE에서 Git 워크트리를 만들고 터미널에서 패치를 적용한 뒤 변경 내역을 검토하고 깨끗한 main으로 돌아가는 실제 녹화](docs/demo.gif)
 
-화면 속 에이전트는 대본에 따라 응답합니다. 파일 수정과 테스트, Git 변경 비교는 실제로 실행했습니다.
+아래 체험 절차를 대본 없이 실제 실행해 녹화한 화면입니다. `dusk` 워크트리를 만들고 터미널에서 패치를 적용한 뒤 **Changes**에서 diff를 확인하고, 수정되지 않은 `main`으로 돌아옵니다.
 
 ## API 키 없이 체험하기
 

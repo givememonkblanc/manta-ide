@@ -6,9 +6,9 @@ Keep your current checkout open while Manta or Codex works on another branch. Sw
 
 [**Download for Windows x64**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/Manta-IDE-Windows-x64.zip) · [Quick ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/Manta-IDE-Windows-x64-Quick.zip) · [Checksums](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [Build from source](#run-from-source) · [한국어](README.ko.md)
 
-![Manta IDE showing four worktrees, the agent conversation and a palette diff](docs/workspace.png)
+![Manta IDE creating a Git worktree, applying a patch in the terminal, reviewing the diff, and switching back to clean main](docs/demo.gif)
 
-*The agent replies in this screenshot are scripted. The file edit, tests and diff ran locally.*
+*Unscripted recording of the 60-second walkthrough below: create a `dusk` worktree, apply `dusk.patch` in the terminal, inspect `palette.css` in **Changes**, and switch back to untouched `main`.*
 
 ## Try it without an API key
 

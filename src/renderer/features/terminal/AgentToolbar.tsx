@@ -103,19 +103,21 @@ export function AgentToolbar({
           </button>
         </div>
 
-        {worktree &&
-          stageMode === "terminal" &&
-          AGENT_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              className={`preset-btn ${preset.id === "manta-native" ? "primary" : ""}`}
-              title={preset.description}
-              onClick={() => onSpawnPreset(preset.id)}
-            >
-              {preset.id === "shell" ? <Terminal size={13} /> : <Sparkles size={13} />}
-              <span>{preset.shortLabel}</span>
-            </button>
-          ))}
+        {worktree && stageMode === "terminal" && (
+          <div className="preset-strip">
+            {AGENT_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                className={`preset-btn ${preset.id === "manta-native" ? "primary" : ""}`}
+                title={preset.description}
+                onClick={() => onSpawnPreset(preset.id)}
+              >
+                {preset.id === "shell" ? <Terminal size={13} /> : <Sparkles size={13} />}
+                <span>{preset.shortLabel}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {worktree && tasks.length > 0 && (
           <div className="task-menu-wrap" ref={menuRef}>
