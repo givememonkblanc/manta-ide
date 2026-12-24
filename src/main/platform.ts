@@ -20,6 +20,7 @@ export function buildUserPath(): string {
   const home = os.homedir();
   const extra = isWindows
     ? [
+        ...(process.resourcesPath ? [path.join(process.resourcesPath, "bin")] : []),
         path.join(home, ".local", "bin"),
         path.join(home, ".cargo", "bin"),
         path.join(home, ".bun", "bin"),
@@ -37,25 +38,20 @@ export function buildUserPath(): string {
 
 /** Resolves a CLI binary across user bin folders (checking `.exe`/`.cmd` on Windows) before falling back to PATH. */
 export function resolveBinary(names: string[]): string {
-  const home = os.homedir();
-  const dirs = isWindows
-    ? [
-        path.join(home, ".local", "bin"),
-        path.join(home, ".cargo", "bin"),
-        path.join(process.env.APPDATA || path.join(home, "AppData", "Roaming"), "npm"),
-      ]
-    : [
-        path.join(home, ".local", "bin"),
-        path.join(home, ".cargo", "bin"),
-        path.join(home, ".npm-global", "bin"),
-      ];
-  const exts = isWindows ? [".exe", ".cmd", ".bat", ""] : [""];
-
+  const dirs = buildUserPath().split(path.delimiter).filter((dir) => path.isAbsolute(dir));
+  const exts = isWindows ? [".exe", ".cmd", ".bat"] : [""];
   for (const name of names) {
     for (const dir of dirs) {
       for (const ext of exts) {
         const candidate = path.join(dir, `${name}${ext}`);
-        if (fs.existsSync(candidate)) return candidate;
+        if (!fs.existsSync(candidate)) continue;
+        try {
+          if (!fs.statSync(candidate).isFile()) continue;
+          if (!isWindows) fs.accessSync(candidate, fs.constants.X_OK);
+          return candidate;
+        } catch {
+          continue;
+        }
       }
     }
   }

@@ -13,7 +13,7 @@ import type {
 import { isWindows } from "../platform";
 import { PTY_BRIDGE_SCRIPT } from "./bridge-script";
 import { buildUserPath, resolvePresetCommand } from "./presets";
-import { spawnWindowsTerminal, type WindowsTerminalHandle } from "./win-pty";
+import { spawnWindowsTerminal } from "./win-pty";
 
 export { resolvePresetCommand } from "./presets";
 
@@ -21,8 +21,8 @@ const MAX_BUFFER_CHARS = 120_000;
 
 interface LiveSession {
   info: TerminalSessionInfo;
-  proc: ChildProcess;
-  winHandle?: WindowsTerminalHandle;
+  proc?: ChildProcess;
+  winHandle?: ReturnType<typeof spawnWindowsTerminal>;
   customCmd?: string[];
   buffer: string;
   lastSeq: number;
@@ -141,8 +141,8 @@ export class PtyManager {
     };
 
     if (isWindows) {
-      const winHandle = spawnWindowsTerminal(cmd, resolvedCwd, env, emitText, handleExit);
-      this.sessions.set(id, { info, proc: winHandle.proc, winHandle, customCmd, buffer: "", lastSeq: 0 });
+      const winHandle = spawnWindowsTerminal(cmd, resolvedCwd, env, safeCols, safeRows, emitText, handleExit);
+      this.sessions.set(id, { info, winHandle, customCmd, buffer: "", lastSeq: 0 });
       return { ...info };
     }
 
@@ -168,10 +168,10 @@ export class PtyManager {
     const s = this.sessions.get(sessionId);
     if (!s || !s.info.running) return;
     if (s.winHandle) {
-      s.winHandle.write(data);
+      s.winHandle.write(data.replace(/\r?\n/g, "\r"));
       return;
     }
-    if (!s.proc.stdin?.writable) return;
+    if (!s.proc?.stdin?.writable) return;
     const payload = JSON.stringify({
       t: "i",
       d: Buffer.from(data, "utf8").toString("base64"),
@@ -181,7 +181,12 @@ export class PtyManager {
 
   resize(sessionId: string, cols: number, rows: number): void {
     const s = this.sessions.get(sessionId);
-    if (!s || !s.info.running || s.winHandle || !s.proc.stdin?.writable) return;
+    if (!s?.info.running) return;
+    if (s.winHandle) {
+      s.winHandle.resize(Math.max(20, Math.min(400, Math.floor(cols))), Math.max(8, Math.min(200, Math.floor(rows))));
+      return;
+    }
+    if (!s.proc?.stdin?.writable) return;
     const payload = JSON.stringify({
       t: "r",
       c: Math.max(20, Math.min(400, Math.floor(cols))),
@@ -212,9 +217,9 @@ export class PtyManager {
     const s = this.sessions.get(sessionId);
     if (!s) return;
     if (s.winHandle) {
-      s.winHandle.close();
+      if (s.info.running) s.winHandle.kill();
     } else if (s.info.running) {
-      s.proc.kill("SIGTERM");
+      s.proc?.kill("SIGTERM");
     }
     this.sessions.delete(sessionId);
   }

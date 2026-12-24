@@ -10,7 +10,11 @@ Manta IDE is a desktop workspace for the [Manta coding agent](https://github.com
 
 ## Getting started
 
-This preview runs from source. Use Node.js 22.12 or later, Bun 1.5.0 and Git. Linux and macOS use Python 3 for terminal sessions. Linux also needs a graphical session, Electron's system libraries and, on some older CPUs, `unzip`. Windows uses PowerShell.
+**Windows x64 preview** — Extract the whole ZIP and open `Start-Manta-IDE.cmd` (small download) or `Manta IDE.exe` (offline bundle). The small package downloads Electron once and checks its SHA-256. See [Windows setup](docs/windows.md). Neither package requires Node.js or Bun.
+
+### Run from source
+
+Use Node.js 22.13 or later, Bun 1.5.0 and Git. Linux and macOS use Python 3 for terminal sessions. Linux also needs a graphical session, Electron's system libraries and, on some older CPUs, `unzip`. Windows 10 22H2 and Windows 11 x64 use PowerShell with ConPTY.
 
 From the repository root, run these commands. The first setup downloads the Electron runtime.
 
@@ -30,7 +34,7 @@ powershell -File .\scripts\install-win.ps1
 
 1. Click **Add** and select a trusted Git repository or a plain folder. You can browse files and use a shell before configuring a model.
 2. For a Git repository, use **New Git Worktree** next to the repository name to try a change on its own branch. Read any proposed setup command before creating the worktree.
-3. Install and configure the [Manta CLI](https://github.com/givememonkblanc/manta) separately for native chat. Make sure `manta --help` works in your terminal. Select **Chat** to send a task or **Terminal** for an interactive session.
+3. For native chat, configure the [Manta CLI](https://github.com/givememonkblanc/manta). Install it separately when running from source. Make sure `manta --help` works in your terminal. Select **Chat** to send a task or **Terminal** for an interactive session.
 4. Open **Changes** and select a file to inspect its diff. Click a line to send a review comment to the agent. Check the staged files before committing. When nothing is staged, **Commit** stages all changes.
 
 **BUILD** can approve tool requests automatically. **PLAN** limits approvals, but it is not a sandbox. Use a disposable checkout for unfamiliar projects. See [security and private data](SECURITY.md) before enabling mobile access.
@@ -53,7 +57,7 @@ New chat sessions default to Manta native. With a configured [Remora](https://gi
 
 ### Local control
 
-With the IDE open, run these from the repository root. Run `bun run ctl` for the complete command list. The Windows installer also provides the `manta-ctl` launcher.
+With the IDE open, run these from the repository root. Run `bun run ctl` for the complete command list. The Windows source installer also provides the `manta-ctl` launcher.
 
 ```sh
 bun run ctl worktrees

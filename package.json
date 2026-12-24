@@ -5,7 +5,7 @@
   "description": "A desktop workspace for Manta coding agents, Git worktrees, terminals and code review.",
   "main": "dist/main/index.js",
   "scripts": {
-    "build:main": "bun build src/main/index.ts --outfile dist/main/index.js --target node --external electron --format cjs && bun build src/main/preload.ts --outfile dist/main/preload.js --target node --external electron --format cjs",
+    "build:main": "bun build src/main/index.ts --outfile dist/main/index.js --target node --external electron --external node-pty --format cjs && bun build src/main/preload.ts --outfile dist/main/preload.js --target node --external electron --format cjs",
     "build:renderer": "vite build",
     "build": "bun run build:main && bun run build:renderer",
     "dev": "bun run build:main && bun run scripts/dev.ts",
@@ -21,7 +21,9 @@
     "@xterm/addon-search": "^0.16.0",
     "@xterm/addon-web-links": "^0.11.0",
     "@xterm/xterm": "^5.5.0",
+    "cross-spawn": "8.0.0",
     "lucide-react": "^0.475.0",
+    "node-pty": "1.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
@@ -38,7 +40,7 @@
   "productName": "Manta IDE",
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.13.0"
   },
   "packageManager": "bun@1.5.0"
 }

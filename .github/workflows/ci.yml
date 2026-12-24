@@ -22,3 +22,35 @@ jobs:
       - run: bun run setup:electron
       - run: bun audit --audit-level=high
       - run: bun run check
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run build
+      - run: python scripts/windows-bundle.py --bootstrap desktop.zip
+      - name: Test unpacked Electron, Git worktrees and PowerShell
+        shell: pwsh
+        run: |
+          Expand-Archive desktop.zip desktop
+          & .\desktop\Start-Manta-IDE.cmd /prepare
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dir = (Get-Item desktop\Manta-IDE-*).FullName
+          $app = Join-Path $dir 'resources\app'
+          Copy-Item scripts\windows-smoke.cjs $app
+          $manifest = Get-Content "$app\package.json" -Raw | ConvertFrom-Json
+          $manifest.main = 'windows-smoke.cjs'
+          $manifest | ConvertTo-Json | Set-Content "$app\package.json" -Encoding utf8NoBOM
+          $process = Start-Process "$dir\Manta IDE.exe" -PassThru -Wait -NoNewWindow
+          exit $process.ExitCode

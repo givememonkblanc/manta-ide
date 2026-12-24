@@ -122,7 +122,7 @@ export async function getGitStatus(worktreePath: string): Promise<GitChangeEntry
 }
 
 export async function getGitDiff(worktreePath: string, relPath?: string): Promise<string> {
-  const args = ["diff", "HEAD"];
+  const args = ["-c", "core.quotepath=false", "diff", "HEAD"];
   if (relPath && relPath.trim().length > 0) {
     resolveSafePath(worktreePath, relPath);
     args.push("--", relPath);

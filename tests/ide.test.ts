@@ -116,6 +116,7 @@ describe("git worktree & inspector backend", () => {
       expect(krStatus.some((c) => c.path === "한글-테스트.txt" && c.untracked)).toBe(true);
       expect(await getGitDiff(repo, "한글-테스트.txt")).toContain("+만타 테스트");
       await gitStage(repo, "한글-테스트.txt");
+      expect(await getGitDiff(repo, "한글-테스트.txt")).toContain("+++ b/한글-테스트.txt");
       expect((await getGitStatus(repo)).some((c) => c.path === "한글-테스트.txt" && c.staged)).toBe(
         true,
       );
@@ -685,7 +686,7 @@ describe("Hapi Mode: MantaRemoteServer, MediaStore (display-image) & Peers", () 
   });
 });
 
-describe("cross-platform zero-dep Windows helpers & assets", () => {
+describe("cross-platform helpers and Windows assets", () => {
   test("platform helpers resolve config/path/binary and write private files safely", () => {
     const cfg = getConfigDir("manta-ide");
     expect(cfg.endsWith("manta-ide")).toBe(true);
@@ -708,7 +709,7 @@ describe("cross-platform zero-dep Windows helpers & assets", () => {
     }
   });
 
-  test("bundles valid multi-size Windows .ico icon and zero-dep launcher scripts", () => {
+  test("bundles valid multi-size Windows .ico icon and launcher scripts", () => {
     const repoRoot = path.resolve(import.meta.dir, "..");
     const icoPath = path.join(repoRoot, "assets", "manta-icon.ico");
     const ico = fs.readFileSync(icoPath);

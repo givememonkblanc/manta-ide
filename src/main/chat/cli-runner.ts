@@ -1,4 +1,5 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import { spawn } from "cross-spawn";
 
 import type { ChatToolCall } from "../../shared/types";
 import { buildUserPath } from "../pty/presets";
@@ -30,7 +31,6 @@ export function runCliTurn(
       cwd,
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
-      shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(cmd),
       env: { ...process.env, ...extraEnv, PATH: buildUserPath(), NO_COLOR: "1" },
     });
 

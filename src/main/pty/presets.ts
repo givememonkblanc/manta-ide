@@ -11,9 +11,7 @@ export function resolvePresetCommand(preset: AgentPresetId): {
 } {
   const mantaBin = resolveBinary(["manta", "rustcode"]);
   const shellBin = isWindows
-    ? process.env.ComSpec && !process.env.PSModulePath
-      ? process.env.ComSpec
-      : "powershell.exe"
+    ? resolveBinary(["powershell"])
     : process.env.SHELL || "/bin/bash";
 
   switch (preset) {
@@ -30,7 +28,7 @@ export function resolvePresetCommand(preset: AgentPresetId): {
     case "shell":
       return {
         title: isWindows ? "PowerShell" : path.basename(shellBin),
-        cmd: isWindows ? [shellBin] : [shellBin, "-l"],
+        cmd: isWindows ? [shellBin, "-NoLogo"] : [shellBin, "-l"],
       };
   }
 }

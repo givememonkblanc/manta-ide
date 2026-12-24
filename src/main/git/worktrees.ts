@@ -23,11 +23,11 @@ export async function resolveRepoRoot(inputPath: string): Promise<string> {
     throw new Error(`Directory does not exist: ${resolved}`);
   }
   const commonDir = (await runGit(resolved, ["rev-parse", "--git-common-dir"])).trim();
-  const absCommon = path.isAbsolute(commonDir) ? commonDir : path.resolve(resolved, commonDir);
+  const absCommon = path.resolve(resolved, commonDir);
   if (path.basename(absCommon) === ".git") {
     return path.dirname(absCommon);
   }
-  return (await runGit(resolved, ["rev-parse", "--show-toplevel"])).trim();
+  return path.resolve((await runGit(resolved, ["rev-parse", "--show-toplevel"])).trim());
 }
 
 async function countDirtyFiles(worktreePath: string): Promise<number> {
@@ -96,7 +96,7 @@ export async function listRepoWorktrees(repoPath: string): Promise<RepoState> {
       ],
     };
   }
-  const raw = await runGit(root, ["worktree", "list", "--porcelain"]);
+  const raw = (await runGit(root, ["-c", "core.quotepath=false", "worktree", "list", "--porcelain"])).replace(/\r\n/g, "\n");
 
   const blocks = raw
     .trim()
@@ -113,7 +113,7 @@ export async function listRepoWorktrees(repoPath: string): Promise<RepoState> {
 
     for (const line of blocks[i].split("\n")) {
       if (line.startsWith("worktree ")) {
-        wtPath = line.slice("worktree ".length).trim();
+        wtPath = path.resolve(line.slice("worktree ".length).trim());
       } else if (line.startsWith("HEAD ")) {
         head = line.slice("HEAD ".length).trim().slice(0, 7);
       } else if (line.startsWith("branch ")) {
