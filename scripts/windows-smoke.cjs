@@ -48,9 +48,13 @@ async function checkWorkspace(dir) {
 }
 
 const finish = (error) => {
-  if (error) console.error(error);
-  else console.log("Windows desktop, Git and PowerShell passed");
-  app.exit(error ? 1 : 0);
+  if (error) {
+    console.error(error);
+    app.exit(1);
+    return;
+  }
+  console.log("Windows desktop, Git and PowerShell passed");
+  app.quit();
 };
 setTimeout(() => finish(Error("Desktop smoke test timed out")), 75000);
 app.once("browser-window-created", (_, win) => {

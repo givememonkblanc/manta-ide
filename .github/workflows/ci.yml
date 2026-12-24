@@ -52,5 +52,7 @@ jobs:
           $manifest = Get-Content "$app\package.json" -Raw | ConvertFrom-Json
           $manifest.main = 'windows-smoke.cjs'
           $manifest | ConvertTo-Json | Set-Content "$app\package.json" -Encoding utf8NoBOM
-          $process = Start-Process "$dir\Manta IDE.exe" -PassThru -Wait -NoNewWindow
-          exit $process.ExitCode
+          $profileDir = Join-Path $env:RUNNER_TEMP "manta-ci-profile"
+          $process = Start-Process "$dir\Manta IDE.exe" -ArgumentList "--user-data-dir=`"$profileDir`"" -PassThru -Wait -NoNewWindow
+          Write-Host "Electron exit code $($process.ExitCode)"
+          if ($process.ExitCode -ne 0) { throw "Desktop test failed" }
