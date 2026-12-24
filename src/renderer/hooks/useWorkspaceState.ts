@@ -1,0 +1,430 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import type {
+  AgentPresetId,
+  InspectorTabId,
+  RepoState,
+  SplitDirection,
+  TerminalSessionInfo,
+  UiLayoutState,
+  WorktreeInfo,
+  WorkspaceTask,
+} from "../../shared/types";
+
+interface UseWorkspaceStateOptions {
+  sidebarWidth: number;
+  inspectorWidth: number;
+  setSidebarWidth: (w: number) => void;
+  setInspectorWidth: (w: number) => void;
+  inspectorTab: InspectorTabId;
+  setInspectorTab: (t: InspectorTabId) => void;
+  previewUrl: string;
+  setPreviewUrl: (u: string) => void;
+  splitDirection: SplitDirection;
+  setSplitDirection: (d: SplitDirection) => void;
+  onOpenPreview: () => void;
+}
+
+export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
+  const [repos, setRepos] = useState<RepoState[]>([]);
+  const [activeWorktreePath, setActiveWorktreePath] = useState<string | null>(null);
+  const [tasks, setTasks] = useState<WorkspaceTask[]>([]);
+  const [sessions, setSessions] = useState<TerminalSessionInfo[]>([]);
+  const [activeSessionByWt, setActiveSessionByWt] = useState<Record<string, string>>({});
+  const [splitSessionByWt, setSplitSessionByWt] = useState<Record<string, string | null>>({});
+  const [unreadIds, setUnreadIds] = useState<Set<string>>(new Set());
+  const [bannerError, setBannerError] = useState<string | null>(null);
+
+  const restoredLayoutRef = useRef(false);
+
+  const loadInitial = useCallback(async () => {
+    try {
+      const [repoList, termList, layout] = await Promise.all([
+        window.ide.listRepos(),
+        window.ide.listTerminals(),
+        window.ide.getLayout().catch((): UiLayoutState => ({})),
+      ]);
+      setRepos(repoList);
+      setSessions(termList);
+
+      if (!restoredLayoutRef.current) {
+        restoredLayoutRef.current = true;
+        if (typeof layout.sidebarWidth === "number") opts.setSidebarWidth(layout.sidebarWidth);
+        if (typeof layout.inspectorWidth === "number") opts.setInspectorWidth(layout.inspectorWidth);
+        if (layout.inspectorTab) opts.setInspectorTab(layout.inspectorTab);
+        if (layout.previewUrl) opts.setPreviewUrl(layout.previewUrl);
+        if (layout.splitDirection) opts.setSplitDirection(layout.splitDirection);
+
+        if (termList.length === 0 && Array.isArray(layout.savedTabs) && layout.savedTabs.length > 0) {
+          const validTabs = layout.savedTabs
+            .filter((t) => repoList.some((r) => r.worktrees.some((w) => w.path === t.worktreePath)))
+            .slice(0, 8);
+          const restored: TerminalSessionInfo[] = [];
+          for (const t of validTabs) {
+            try {
+              restored.push(await window.ide.spawnTerminal(t.worktreePath, t.preset, 110, 32));
+            } catch {
+              // Skip tabs whose command is unavailable.
+            }
+          }
+          if (restored.length > 0) setSessions(restored);
+        }
+      }
+
+      setActiveWorktreePath((prev) => {
+        if (prev && repoList.some((r) => r.worktrees.some((w) => w.path === prev))) {
+          return prev;
+        }
+        if (
+          layout.activeWorktreePath &&
+          repoList.some((r) => r.worktrees.some((w) => w.path === layout.activeWorktreePath))
+        ) {
+          return layout.activeWorktreePath;
+        }
+        return repoList[0]?.worktrees[0]?.path ?? null;
+      });
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+
+  const refreshRepos = useCallback(async () => {
+    try {
+      setRepos(await window.ide.listRepos());
+    } catch {
+      // Non-fatal background refresh error.
+    }
+  }, []);
+
+  const activeEntry = useMemo((): { repo: RepoState; worktree: WorktreeInfo } | null => {
+    if (!activeWorktreePath) return null;
+    for (const r of repos) {
+      const found = r.worktrees.find((w) => w.path === activeWorktreePath);
+      if (found) return { repo: r, worktree: found };
+    }
+    return null;
+  }, [repos, activeWorktreePath]);
+
+  const activeWorktree = activeEntry?.worktree ?? null;
+  const activeIsGit = activeEntry?.repo.isGit ?? true;
+
+  const activeSessionId = useMemo(() => {
+    if (!activeWorktreePath) return null;
+    const wtSessions = sessions.filter((s) => s.worktreePath === activeWorktreePath);
+    if (wtSessions.length === 0) return null;
+    const saved = activeSessionByWt[activeWorktreePath];
+    if (saved && wtSessions.some((s) => s.id === saved)) return saved;
+    return wtSessions[wtSessions.length - 1].id;
+  }, [activeWorktreePath, sessions, activeSessionByWt]);
+
+  const splitSessionId = useMemo(() => {
+    if (!activeWorktreePath) return null;
+    const saved = splitSessionByWt[activeWorktreePath] ?? null;
+    if (!saved || saved === activeSessionId) return null;
+    return sessions.some((s) => s.id === saved && s.worktreePath === activeWorktreePath)
+      ? saved
+      : null;
+  }, [activeWorktreePath, splitSessionByWt, activeSessionId, sessions]);
+
+  const visibleIdsRef = useRef<Set<string>>(new Set());
+  visibleIdsRef.current = new Set(
+    [activeSessionId, splitSessionId].filter((id): id is string => Boolean(id)),
+  );
+
+  useEffect(() => {
+    if (!activeSessionId && !splitSessionId) return;
+    setUnreadIds((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const id of [activeSessionId, splitSessionId]) {
+        if (id && next.delete(id)) changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [activeSessionId, splitSessionId]);
+
+  useEffect(() => {
+    void loadInitial();
+    const unsubData = window.ide.onTerminalData(({ sessionId }) => {
+      if (!visibleIdsRef.current.has(sessionId)) {
+        setUnreadIds((prev) => {
+          if (prev.has(sessionId)) return prev;
+          const next = new Set(prev);
+          next.add(sessionId);
+          return next;
+        });
+      }
+    });
+    const unsubExit = window.ide.onTerminalExit(({ sessionId, exitCode }) => {
+      setSessions((prev) =>
+        prev.map((s) => (s.id === sessionId ? { ...s, running: false, exitCode } : s)),
+      );
+    });
+    const unsubState = window.ide.onStateChanged(() => void loadInitial());
+    const unsubPreview = window.ide.onPreviewOpen((url) => {
+      opts.setPreviewUrl(url);
+      opts.onOpenPreview();
+    });
+    return () => {
+      unsubData();
+      unsubExit();
+      unsubState();
+      unsubPreview();
+    };
+  }, [loadInitial]);
+
+  useEffect(() => {
+    if (!restoredLayoutRef.current) return;
+    const t = setTimeout(() => {
+      const savedTabs = sessions
+        .filter((s) => s.running)
+        .slice(0, 8)
+        .map((s) => ({ worktreePath: s.worktreePath, preset: s.preset }));
+      void window.ide.saveLayout({
+        activeWorktreePath,
+        sidebarWidth: opts.sidebarWidth,
+        inspectorWidth: opts.inspectorWidth,
+        inspectorTab: opts.inspectorTab,
+        previewUrl: opts.previewUrl,
+        splitDirection: opts.splitDirection,
+        savedTabs,
+      });
+    }, 500);
+    return () => clearTimeout(t);
+  }, [
+    activeWorktreePath,
+    opts.sidebarWidth,
+    opts.inspectorWidth,
+    opts.inspectorTab,
+    opts.previewUrl,
+    opts.splitDirection,
+    sessions,
+  ]);
+
+  useEffect(() => {
+    if (!activeWorktreePath) {
+      setTasks([]);
+      return;
+    }
+    let active = true;
+    void window.ide
+      .listTasks(activeWorktreePath)
+      .then((list) => {
+        if (active) setTasks(list);
+      })
+      .catch(() => {
+        if (active) setTasks([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeWorktreePath]);
+
+  const spawnPreset = useCallback(
+    async (preset: AgentPresetId) => {
+      if (!activeWorktreePath) return;
+      setBannerError(null);
+      try {
+        const created = await window.ide.spawnTerminal(activeWorktreePath, preset, 110, 32);
+        setSessions((prev) => [...prev, created]);
+        setActiveSessionByWt((prev) => ({ ...prev, [activeWorktreePath]: created.id }));
+      } catch (err) {
+        setBannerError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [activeWorktreePath],
+  );
+
+  const closeSession = useCallback(
+    async (sessionId: string) => {
+      await window.ide.closeTerminal(sessionId);
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      setUnreadIds((prev) => {
+        if (!prev.has(sessionId)) return prev;
+        const next = new Set(prev);
+        next.delete(sessionId);
+        return next;
+      });
+      if (activeWorktreePath && splitSessionByWt[activeWorktreePath] === sessionId) {
+        setSplitSessionByWt((prev) => ({ ...prev, [activeWorktreePath]: null }));
+      }
+    },
+    [activeWorktreePath, splitSessionByWt],
+  );
+
+  const toggleSplit = useCallback(async () => {
+    if (!activeWorktreePath || !activeSessionId) return;
+    if (splitSessionId) {
+      setSplitSessionByWt((prev) => ({ ...prev, [activeWorktreePath]: null }));
+      return;
+    }
+    const other = sessions.find(
+      (s) => s.worktreePath === activeWorktreePath && s.id !== activeSessionId,
+    );
+    if (other) {
+      setSplitSessionByWt((prev) => ({ ...prev, [activeWorktreePath]: other.id }));
+      return;
+    }
+    try {
+      const companion = await window.ide.spawnTerminal(activeWorktreePath, "shell", 80, 32);
+      setSessions((prev) => [...prev, companion]);
+      setSplitSessionByWt((prev) => ({ ...prev, [activeWorktreePath]: companion.id }));
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : String(err));
+    }
+  }, [activeWorktreePath, activeSessionId, splitSessionId, sessions]);
+
+  const selectSession = useCallback(
+    (sessionId: string) => {
+      if (!activeWorktreePath) return;
+      if (splitSessionId === sessionId) {
+        setSplitSessionByWt((prev) => ({ ...prev, [activeWorktreePath]: activeSessionId }));
+      }
+      setActiveSessionByWt((prev) => ({ ...prev, [activeWorktreePath]: sessionId }));
+    },
+    [activeWorktreePath, splitSessionId, activeSessionId],
+  );
+
+  const addRepo = useCallback(async () => {
+    setBannerError(null);
+    const picked = await window.ide.pickRepoFolder();
+    if (!picked) return;
+    try {
+      const updated = await window.ide.addRepo(picked);
+      setRepos(updated);
+      const added =
+        updated.find((r) => r.worktrees.some((w) => w.path === picked)) ?? updated.at(-1);
+      if (added?.worktrees[0]) setActiveWorktreePath(added.worktrees[0].path);
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+
+  const removeRepo = useCallback(
+    async (repoPath: string) => {
+      const updated = await window.ide.removeRepo(repoPath);
+      setRepos(updated);
+      if (
+        activeWorktreePath &&
+        !updated.some((r) => r.worktrees.some((w) => w.path === activeWorktreePath))
+      ) {
+        setActiveWorktreePath(updated[0]?.worktrees[0]?.path ?? null);
+      }
+    },
+    [activeWorktreePath],
+  );
+
+  const createWorktree = useCallback(
+    async (repoPath: string, branchName: string, baseRef: string, setupScript?: string) => {
+      const { repos: updated, createdPath } = await window.ide.createWorktree({
+        repoPath,
+        branchName,
+        baseRef,
+        setupScript,
+      });
+      setRepos(updated);
+      setActiveWorktreePath(createdPath);
+    },
+    [],
+  );
+
+  const removeWorktree = useCallback(
+    async (repoPath: string, worktreePath: string, force: boolean) => {
+      const updated = await window.ide.removeWorktree(repoPath, worktreePath, force);
+      setRepos(updated);
+      setSessions((prev) => prev.filter((s) => s.worktreePath !== worktreePath));
+      if (activeWorktreePath === worktreePath) {
+        setActiveWorktreePath(updated[0]?.worktrees[0]?.path ?? null);
+      }
+    },
+    [activeWorktreePath],
+  );
+
+  const sendCommentToAgent = useCallback(
+    async (comment: string) => {
+      if (activeSessionId) {
+        window.ide.writeTerminal(activeSessionId, comment);
+        return;
+      }
+      if (!activeWorktreePath) return;
+      const created = await window.ide.spawnTerminal(activeWorktreePath, "manta-native", 110, 32);
+      setSessions((prev) => [...prev, created]);
+      setActiveSessionByWt((prev) => ({ ...prev, [activeWorktreePath]: created.id }));
+      setTimeout(() => window.ide.writeTerminal(created.id, comment), 500);
+    },
+    [activeSessionId, activeWorktreePath],
+  );
+
+  const selectCreatedSession = useCallback((session: TerminalSessionInfo) => {
+    setSessions((prev) => [...prev, session]);
+    setActiveSessionByWt((prev) => ({ ...prev, [session.worktreePath]: session.id }));
+  }, []);
+
+  const runTask = useCallback(
+    async (task: WorkspaceTask) => {
+      if (!activeWorktreePath) return;
+      setBannerError(null);
+      try {
+        selectCreatedSession(await window.ide.runTask(activeWorktreePath, task));
+      } catch (err) {
+        setBannerError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [activeWorktreePath, selectCreatedSession],
+  );
+
+  const renameSession = useCallback(async (sessionId: string, title: string) => {
+    const updated = await window.ide.renameTerminal(sessionId, title);
+    if (!updated) return;
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+  }, []);
+
+  const restartSession = useCallback(
+    async (sessionId: string) => {
+      setBannerError(null);
+      try {
+        const restarted = await window.ide.restartTerminal(sessionId);
+        setSessions((prev) => [...prev.filter((s) => s.id !== sessionId), restarted]);
+        if (activeWorktreePath) {
+          setActiveSessionByWt((prev) => ({ ...prev, [activeWorktreePath]: restarted.id }));
+          if (splitSessionByWt[activeWorktreePath] === sessionId) {
+            setSplitSessionByWt((prev) => ({ ...prev, [activeWorktreePath]: restarted.id }));
+          }
+        }
+      } catch (err) {
+        setBannerError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [activeWorktreePath, splitSessionByWt],
+  );
+
+  return {
+    repos,
+    tasks,
+    sessions,
+    activeWorktreePath,
+    setActiveWorktreePath,
+    activeWorktree,
+    activeIsGit,
+    activeSessionId,
+    splitSessionId,
+    unreadIds,
+    bannerError,
+    setBannerError,
+    loadInitial,
+    refreshRepos,
+    spawnPreset,
+    runTask,
+    selectCreatedSession,
+    renameSession,
+    restartSession,
+    closeSession,
+    toggleSplit,
+    selectSession,
+    addRepo,
+    removeRepo,
+    createWorktree,
+    removeWorktree,
+    sendCommentToAgent,
+  };
+}

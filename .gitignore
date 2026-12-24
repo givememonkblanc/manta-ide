@@ -1,0 +1,28 @@
+# Dependencies and generated output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+*.dmp
+*.core
+/core
+.DS_Store
+Thumbs.db
+
+# Local configuration, credentials and desktop state
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.sqlite*
+*.db
+*.db-*
+/control.json
+/state.json
+/.manta-ide/
+/.idea/
+/.vscode/

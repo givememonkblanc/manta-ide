@@ -1,0 +1,331 @@
+import { useEffect, useRef, useState } from "react";
+import { ArrowUp, ImagePlus, Plus, Shield, Square, Wrench, X } from "lucide-react";
+
+import type {
+  ChatBackendId,
+  ChatImageAttachment,
+  ChatMode,
+  ChatThread,
+} from "../../../shared/types";
+import { MarkdownBlock } from "./MarkdownBlock";
+import { ToolCallCard } from "./ToolCallCard";
+
+interface ChatPaneProps {
+  worktreePath: string | null;
+  threads: ChatThread[];
+  activeThreadId: string | null;
+  onSelectThread: (threadId: string) => void;
+  onCreateThread: (backend: ChatBackendId, mode: ChatMode) => void;
+  onDeleteThread: (threadId: string) => void;
+  onSetMode: (threadId: string, mode: ChatMode) => void;
+  onSendMessage: (
+    text: string,
+    images: ChatImageAttachment[],
+    backend: ChatBackendId,
+    mode: ChatMode,
+  ) => void;
+  onCancelTurn: (threadId: string) => void;
+}
+
+const BACKENDS: Array<{ id: ChatBackendId; label: string }> = [
+  { id: "manta-native", label: "manta·native" },
+  { id: "manta-agy", label: "manta·agy" },
+  { id: "manta-codex", label: "manta·codex" },
+];
+
+const STARTER_PROMPTS = [
+  "Summarize this repository architecture and key entry points",
+  "Run the workspace test suite and explain any failures",
+  "Review current uncommitted git changes for bugs or risks",
+];
+
+export function ChatPane({
+  worktreePath,
+  threads,
+  activeThreadId,
+  onSelectThread,
+  onCreateThread,
+  onDeleteThread,
+  onSetMode,
+  onSendMessage,
+  onCancelTurn,
+}: ChatPaneProps) {
+  const [draft, setDraft] = useState("");
+  const [backend, setBackend] = useState<ChatBackendId>("manta-native");
+  const [mode, setMode] = useState<ChatMode>("build");
+  const [attachments, setAttachments] = useState<ChatImageAttachment[]>([]);
+  const endRef = useRef<HTMLDivElement | null>(null);
+
+  const visibleThreads = worktreePath
+    ? threads.filter((t) => t.worktreePath === worktreePath)
+    : [];
+  const activeThread =
+    visibleThreads.find((t) => t.id === activeThreadId) ?? visibleThreads.at(-1) ?? null;
+
+  useEffect(() => {
+    if (activeThread) {
+      setBackend(activeThread.backend);
+      setMode(activeThread.mode);
+    }
+  }, [activeThread?.id, activeThread?.backend, activeThread?.mode]);
+
+  const msgCount = activeThread?.messages.length ?? 0;
+  const lastContentLen = activeThread?.messages.at(-1)?.content.length ?? 0;
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [msgCount, lastContentLen, activeThread?.id]);
+
+  const handleSubmit = (textOverride?: string) => {
+    const text = (textOverride ?? draft).trim();
+    if (!text && attachments.length === 0) return;
+    if (activeThread?.busy) return;
+    setDraft("");
+    const imgs = attachments;
+    setAttachments([]);
+    onSendMessage(text, imgs, backend, mode);
+  };
+
+  const handleAttachImage = async () => {
+    try {
+      const picked = await window.ide.chatPickImage();
+      if (picked) setAttachments((prev) => [...prev, picked]);
+    } catch {
+      // Ignore canceled picker.
+    }
+  };
+
+  if (!worktreePath) {
+    return (
+      <div className="empty-stage">
+        <img src="./manta-icon.png" alt="Manta" className="launcher-emblem" />
+        <h2>Welcome to Manta IDE</h2>
+        <p className="empty-sub">
+          Add a Git repository or folder on the left sidebar to start chatting with your agents.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="chat-pane">
+      <div className="tab-strip">
+        <div className="tab-list">
+          {visibleThreads.map((t) => {
+            const active = t.id === activeThread?.id;
+            return (
+              <div
+                key={t.id}
+                className={`term-tab ${active ? "active" : ""}`}
+                onClick={() => onSelectThread(t.id)}
+              >
+                <span className={`status-dot ${t.busy ? "unread" : "live"}`} />
+                <span style={{ maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {t.title}
+                </span>
+                <span className="split-tag">{t.backend.replace("manta-", "")}</span>
+                <button
+                  className="tab-close"
+                  title="Close chat thread"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDeleteThread(t.id);
+                  }}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <button
+          className="icon-btn split-toggle"
+          onClick={() => onCreateThread(backend, mode)}
+          title="Start a new chat thread"
+        >
+          <Plus size={13} />
+          <span>New Chat</span>
+        </button>
+      </div>
+
+      <div className="chat-scroll">
+        {!activeThread || activeThread.messages.length === 0 ? (
+          <div className="chat-empty">
+            <img src="./manta-icon.png" alt="Manta" className="launcher-emblem" />
+            <h2>What are we building today?</h2>
+            <p className="empty-sub">
+              Modern web-style agent chat — live streaming Markdown, collapsible tool calls &amp;
+              inline media synced to your phone.
+            </p>
+            <div className="starter-grid">
+              {STARTER_PROMPTS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className="starter-chip"
+                  onClick={() => handleSubmit(p)}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="chat-thread-body">
+            {activeThread.messages.map((m) => (
+              <div key={m.id} className={`chat-row chat-row-${m.role}`}>
+                {m.role === "user" ? (
+                  <div className="chat-user-bubble">
+                    {m.images && m.images.length > 0 && (
+                      <div className="chat-img-row">
+                        {m.images.map((im) => (
+                          <img key={im.id} src={im.dataUrl} alt={im.fileName} className="chat-img" />
+                        ))}
+                      </div>
+                    )}
+                    {m.content && <div className="chat-user-text">{m.content}</div>}
+                  </div>
+                ) : (
+                  <div className="chat-ai-card">
+                    <div className="chat-ai-head">
+                      <img src="./manta-icon.png" alt="Manta" className="chat-avatar" />
+                      <span className="chat-ai-name">Manta</span>
+                      <span className="pill pill-main">{activeThread.backend}</span>
+                      {m.streaming && <span className="pill pill-unread">streaming</span>}
+                    </div>
+
+                    {m.toolCalls && m.toolCalls.length > 0 && (
+                      <div className="chat-tool-stack">
+                        {m.toolCalls.map((tc) => (
+                          <ToolCallCard key={tc.id} toolCall={tc} />
+                        ))}
+                      </div>
+                    )}
+
+                    {m.content ? (
+                      <MarkdownBlock text={m.content} />
+                    ) : m.streaming ? (
+                      <div className="chat-thinking">Thinking...</div>
+                    ) : null}
+
+                    {m.images && m.images.length > 0 && (
+                      <div className="chat-img-row">
+                        {m.images.map((im) => (
+                          <figure key={im.id} className="chat-figure">
+                            <img src={im.dataUrl} alt={im.fileName} className="chat-img-lg" />
+                            {im.caption && <figcaption>{im.caption}</figcaption>}
+                          </figure>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+            <div ref={endRef} />
+          </div>
+        )}
+      </div>
+
+      <div className="chat-composer-wrap">
+        <div className="chat-composer">
+          {attachments.length > 0 && (
+            <div className="chat-attach-strip">
+              {attachments.map((att) => (
+                <div key={att.id} className="chat-attach-pill">
+                  <img src={att.dataUrl} alt={att.fileName} />
+                  <span>{att.fileName}</span>
+                  <button
+                    type="button"
+                    onClick={() => setAttachments((p) => p.filter((x) => x.id !== att.id))}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <textarea
+            className="chat-textarea"
+            rows={2}
+            value={draft}
+            placeholder={`Ask ${backend} in ${mode.toUpperCase()} mode... (Enter to send, Shift+Enter for newline)`}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                handleSubmit();
+              }
+            }}
+          />
+
+          <div className="chat-composer-bar">
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <select
+                className="chat-select"
+                value={backend}
+                disabled={Boolean(activeThread && activeThread.messages.length > 0)}
+                onChange={(e) => setBackend(e.target.value as ChatBackendId)}
+                title="Agent backend"
+              >
+                {BACKENDS.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.label}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                className={`port-chip ${mode === "plan" ? "active" : ""}`}
+                style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 8px" }}
+                onClick={() => {
+                  const next: ChatMode = mode === "build" ? "plan" : "build";
+                  setMode(next);
+                  if (activeThread) onSetMode(activeThread.id, next);
+                }}
+                title="Toggle BUILD (auto-edit) vs PLAN (read-only analysis)"
+              >
+                {mode === "plan" ? <Shield size={11} /> : <Wrench size={11} />}
+                <span>{mode.toUpperCase()}</span>
+              </button>
+
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ padding: "4px 7px" }}
+                onClick={() => void handleAttachImage()}
+                title="Attach screenshot or image"
+              >
+                <ImagePlus size={14} />
+              </button>
+            </div>
+
+            {activeThread?.busy ? (
+              <button
+                type="button"
+                className="preset-btn danger-btn"
+                style={{ padding: "5px 11px" }}
+                onClick={() => onCancelTurn(activeThread.id)}
+              >
+                <Square size={11} />
+                <span>Stop</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="preset-btn primary"
+                style={{ padding: "5px 12px" }}
+                disabled={!draft.trim() && attachments.length === 0}
+                onClick={() => handleSubmit()}
+              >
+                <ArrowUp size={13} />
+                <span>Send</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

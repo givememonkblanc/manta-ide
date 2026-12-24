@@ -1,0 +1,63 @@
+import { ipcMain } from "electron";
+
+import {
+  getGitDiff,
+  getGitStatus,
+  gitCommit,
+  gitCreatePr,
+  gitDiscard,
+  gitPull,
+  gitPush,
+  gitStage,
+  gitUnstage,
+} from "../git/actions";
+import { listWorktreeDir, readWorktreeFile, writeWorktreeFile } from "../git/files";
+import { listAllWorktreeFiles, searchWorktreeText } from "../git/search";
+import { discoverWorktreeTasks } from "../git/tasks";
+import type { PtyManager } from "../pty/manager";
+import type { WorkspaceTask } from "../../shared/types";
+
+export function registerGitAndFileIpc(ptyManager: PtyManager): void {
+  ipcMain.handle("files:list", (_ev, worktreePath: string, relDir?: string) =>
+    listWorktreeDir(worktreePath, relDir),
+  );
+  ipcMain.handle("files:list-all", (_ev, worktreePath: string) =>
+    listAllWorktreeFiles(worktreePath),
+  );
+  ipcMain.handle("files:search", (_ev, worktreePath: string, query: string) =>
+    searchWorktreeText(worktreePath, query),
+  );
+  ipcMain.handle("tasks:list", (_ev, worktreePath: string) => discoverWorktreeTasks(worktreePath));
+  ipcMain.handle("tasks:run", (_ev, worktreePath: string, task: WorkspaceTask) => {
+    const session = ptyManager.spawn(worktreePath, "shell", 110, 32, undefined, `task: ${task.name}`);
+    setTimeout(() => ptyManager.write(session.id, `${task.command}\n`), 260);
+    return session;
+  });
+  ipcMain.handle("files:read", (_ev, worktreePath: string, relPath: string) =>
+    readWorktreeFile(worktreePath, relPath),
+  );
+  ipcMain.handle("files:write", (_ev, worktreePath: string, relPath: string, content: string) =>
+    writeWorktreeFile(worktreePath, relPath, content),
+  );
+  ipcMain.handle("git:status", (_ev, worktreePath: string) => getGitStatus(worktreePath));
+  ipcMain.handle("git:diff", (_ev, worktreePath: string, relPath?: string) =>
+    getGitDiff(worktreePath, relPath),
+  );
+  ipcMain.handle("git:stage", (_ev, worktreePath: string, relPath?: string) =>
+    gitStage(worktreePath, relPath),
+  );
+  ipcMain.handle("git:unstage", (_ev, worktreePath: string, relPath?: string) =>
+    gitUnstage(worktreePath, relPath),
+  );
+  ipcMain.handle("git:discard", (_ev, worktreePath: string, relPath: string) =>
+    gitDiscard(worktreePath, relPath),
+  );
+  ipcMain.handle("git:commit", (_ev, worktreePath: string, message: string) =>
+    gitCommit(worktreePath, message),
+  );
+  ipcMain.handle("git:push", (_ev, worktreePath: string) => gitPush(worktreePath));
+  ipcMain.handle("git:pull", (_ev, worktreePath: string) => gitPull(worktreePath));
+  ipcMain.handle("git:create-pr", (_ev, worktreePath: string, title: string, body?: string) =>
+    gitCreatePr(worktreePath, title, body),
+  );
+}

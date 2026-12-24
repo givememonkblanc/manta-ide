@@ -1,0 +1,44 @@
+{
+  "name": "manta-ide",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A desktop workspace for Manta coding agents, Git worktrees, terminals and code review.",
+  "main": "dist/main/index.js",
+  "scripts": {
+    "build:main": "bun build src/main/index.ts --outfile dist/main/index.js --target node --external electron --format cjs && bun build src/main/preload.ts --outfile dist/main/preload.js --target node --external electron --format cjs",
+    "build:renderer": "vite build",
+    "build": "bun run build:main && bun run build:renderer",
+    "dev": "bun run build:main && bun run scripts/dev.ts",
+    "start": "bun run build && electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "setup:electron": "node scripts/setup-electron.cjs",
+    "check": "bun run typecheck && bun test && bun run build",
+    "ctl": "bun run scripts/ctl.ts"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/addon-search": "^0.16.0",
+    "@xterm/addon-web-links": "^0.11.0",
+    "@xterm/xterm": "^5.5.0",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "45.8.2",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  },
+  "productName": "Manta IDE",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "packageManager": "bun@1.5.0"
+}

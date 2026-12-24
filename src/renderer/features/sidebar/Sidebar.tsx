@@ -1,0 +1,147 @@
+import { Folder, FolderGit2, FolderPlus, GitBranch, Plus, RefreshCw, Trash2 } from "lucide-react";
+
+import type { RepoState, TerminalSessionInfo, WorktreeInfo } from "../../../shared/types";
+
+interface SidebarProps {
+  width: number;
+  repos: RepoState[];
+  activeWorktree: string | null;
+  sessions: TerminalSessionInfo[];
+  unreadIds: Set<string>;
+  onSelectWorktree: (worktreePath: string) => void;
+  onAddRepo: () => void;
+  onRemoveRepo: (repoPath: string) => void;
+  onOpenNewWorktree: (repo: RepoState) => void;
+  onRequestRemoveWorktree: (repoPath: string, worktree: WorktreeInfo) => void;
+  onRefresh: () => void;
+}
+
+export function Sidebar({
+  width,
+  repos,
+  activeWorktree,
+  sessions,
+  unreadIds,
+  onSelectWorktree,
+  onAddRepo,
+  onRemoveRepo,
+  onOpenNewWorktree,
+  onRequestRemoveWorktree,
+  onRefresh,
+}: SidebarProps) {
+  const liveCountFor = (wtPath: string) =>
+    sessions.filter((s) => s.worktreePath === wtPath && s.running).length;
+  const hasUnreadFor = (wtPath: string) =>
+    sessions.some((s) => s.worktreePath === wtPath && unreadIds.has(s.id));
+
+  return (
+    <aside className="sidebar" style={{ width }}>
+      <div className="sidebar-header">
+        <div className="brand">
+          <img src="./manta-icon.png" alt="Manta" className="brand-icon" />
+          <span>Manta IDE</span>
+        </div>
+        <div className="repo-actions">
+          <button className="icon-btn" onClick={onRefresh} title="Refresh repos & worktrees">
+            <RefreshCw size={14} />
+          </button>
+          <button className="icon-btn" onClick={onAddRepo} title="Add Git Repository or Folder">
+            <FolderPlus size={14} />
+            <span>Add</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="sidebar-body">
+        {repos.length === 0 && (
+          <div className="empty-stage" style={{ height: "auto", padding: "32px 12px" }}>
+            <p style={{ margin: 0 }}>Add a local Git repo to create worktrees and spawn agents.</p>
+            <button className="preset-btn primary" onClick={onAddRepo}>
+              <FolderPlus size={14} /> Add Git Repository
+            </button>
+          </div>
+        )}
+
+        {repos.map((repo) => (
+          <div key={repo.path} className="repo-group">
+            <div className="repo-header">
+              <div className="repo-title" title={repo.path}>
+                {repo.isGit ? <FolderGit2 size={13} /> : <Folder size={13} />}
+                <span>{repo.name}</span>
+              </div>
+              <div className="repo-actions">
+                {repo.isGit && (
+                  <button
+                    className="icon-btn"
+                    style={{ padding: "2px 5px" }}
+                    onClick={() => onOpenNewWorktree(repo)}
+                    title="New Git Worktree"
+                  >
+                    <Plus size={13} />
+                  </button>
+                )}
+                <button
+                  className="icon-btn"
+                  style={{ padding: "2px 5px" }}
+                  onClick={() => onRemoveRepo(repo.path)}
+                  title="Remove repo from sidebar"
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
+            </div>
+
+            {repo.worktrees.map((wt) => {
+              const isActive = wt.path === activeWorktree;
+              const live = liveCountFor(wt.path);
+              const unread = !isActive && hasUnreadFor(wt.path);
+              return (
+                <div
+                  key={wt.path}
+                  className={`wt-card ${isActive ? "active" : ""}`}
+                  onClick={() => onSelectWorktree(wt.path)}
+                >
+                  <div className="wt-top">
+                    <div className="wt-branch" title={wt.path}>
+                      {repo.isGit ? (
+                        <GitBranch size={13} color={isActive ? "#6e88ff" : "#8a8f98"} />
+                      ) : (
+                        <Folder size={13} color={isActive ? "#6e88ff" : "#8a8f98"} />
+                      )}
+                      <span>{wt.branch}</span>
+                    </div>
+                    {!wt.isMain && (
+                      <button
+                        className="wt-del"
+                        title="Remove worktree"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRequestRemoveWorktree(repo.path, wt);
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="wt-meta">
+                    <span style={{ fontFamily: "var(--font-mono)" }}>
+                      {repo.isGit ? wt.head || "HEAD" : "folder"}
+                    </span>
+                    <div className="wt-badges">
+                      {wt.isMain && repo.isGit && <span className="pill pill-main">main</span>}
+                      {wt.dirtyCount > 0 && (
+                        <span className="pill pill-dirty">{wt.dirtyCount}M</span>
+                      )}
+                      {unread && <span className="pill pill-unread">new</span>}
+                      {live > 0 && <span className="pill pill-live">● {live}</span>}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </aside>
+  );
+}

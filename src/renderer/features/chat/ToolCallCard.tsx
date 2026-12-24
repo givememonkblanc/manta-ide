@@ -1,0 +1,49 @@
+import { useState } from "react";
+import { Check, ChevronDown, ChevronRight, Loader2, XCircle } from "lucide-react";
+
+import type { ChatToolCall } from "../../../shared/types";
+
+export function ToolCallCard({ toolCall }: { toolCall: ChatToolCall }) {
+  const [open, setOpen] = useState(false);
+  const hasDetails = Boolean(toolCall.args || toolCall.output);
+
+  return (
+    <div className={`tool-card tool-${toolCall.status}`}>
+      <button
+        type="button"
+        className="tool-card-head"
+        onClick={() => hasDetails && setOpen((v) => !v)}
+        style={{ cursor: hasDetails ? "pointer" : "default" }}
+      >
+        {toolCall.status === "completed" ? (
+          <Check size={12} color="#4ade80" />
+        ) : toolCall.status === "failed" ? (
+          <XCircle size={12} color="#f87171" />
+        ) : (
+          <Loader2 size={12} color="#6e88ff" className="spin" />
+        )}
+        <span className="tool-card-name">{toolCall.name}</span>
+        {toolCall.args && !open && (
+          <span className="tool-card-preview">{toolCall.args.slice(0, 56)}</span>
+        )}
+        {hasDetails && (
+          <span style={{ marginLeft: "auto", color: "var(--ink-tertiary)" }}>
+            {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          </span>
+        )}
+      </button>
+      {open && hasDetails && (
+        <div className="tool-card-body">
+          {toolCall.args && (
+            <pre className="tool-card-pre">
+              <strong>input:</strong> {toolCall.args}
+            </pre>
+          )}
+          {toolCall.output && (
+            <pre className="tool-card-pre">{toolCall.output.slice(0, 1200)}</pre>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,25 @@
+export const XTERM_THEME = {
+  background: "#08090a",
+  foreground: "#f7f8f8",
+  cursor: "#4d6bfe",
+  cursorAccent: "#08090a",
+  selectionBackground: "rgba(77, 107, 254, 0.34)",
+  black: "#141516",
+  red: "#e5534b",
+  green: "#27a644",
+  yellow: "#e5a93c",
+  blue: "#4d6bfe",
+  magenta: "#a78bfa",
+  cyan: "#38bdf8",
+  white: "#d0d6e0",
+  brightBlack: "#62666d",
+  brightRed: "#f87171",
+  brightGreen: "#4ade80",
+  brightYellow: "#facc15",
+  brightBlue: "#6e88ff",
+  brightMagenta: "#c4b5fd",
+  brightCyan: "#7dd3fc",
+  brightWhite: "#f7f8f8",
+};
+
+export const IDE_CTRL_SHIFT_KEYS = new Set(["t", "w", "b", "i", "\\", "|"]);
