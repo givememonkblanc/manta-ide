@@ -5,7 +5,7 @@ $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Repo = "givememonkblanc/manta-ide"
-$Tag = if ($env:MANTA_IDE_TAG) { $env:MANTA_IDE_TAG } else { "v0.1.0-preview.2" }
+$Tag = if ($env:MANTA_IDE_TAG) { $env:MANTA_IDE_TAG } else { "v0.1.0-preview.3" }
 $Asset = "Manta-IDE-Windows-x64.zip"
 $BaseUrl = "https://github.com/$Repo/releases/download/$Tag"
 $InstallDir = if ($env:MANTA_IDE_INSTALL_DIR) { $env:MANTA_IDE_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "Programs\Manta IDE" }

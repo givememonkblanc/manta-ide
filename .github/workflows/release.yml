@@ -171,8 +171,8 @@ jobs:
           path: release/*.zip
 
   publish:
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.windows.result == 'success' && needs.linux.result == 'success'
-    needs: [windows, linux, macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
