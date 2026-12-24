@@ -24,18 +24,34 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run build
-      - name: Build Windows Quick & Offline ZIPs
+      - name: Build Windows Installer (.exe) and ZIPs
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force release | Out-Null
           $ver = (Get-Content package.json -Raw | ConvertFrom-Json).devDependencies.electron
+          $appVer = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $zip = "electron-v$ver-win32-x64.zip"
           Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/electron/electron/releases/download/v$ver/$zip" -OutFile $zip
           python scripts/windows-bundle.py --bootstrap release/Manta-IDE-Windows-x64-Quick.zip
           python scripts/windows-bundle.py --electron $zip release/Manta-IDE-Windows-x64.zip
-      - name: Smoke-test unpacked Windows Quick bundle
+          Expand-Archive release/Manta-IDE-Windows-x64.zip stage-installer
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup (ISCC.exe) not found" }
+          $src = (Resolve-Path stage-installer).Path
+          $out = (Resolve-Path release).Path
+          & $iscc "/DAppVersion=$appVer" "/DSourceDir=$src" "/DOutputDir=$out" scripts/windows-installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Smoke-test installer and unpacked Electron app
         shell: pwsh
         run: |
+          $installDir = Join-Path $env:RUNNER_TEMP "manta-installed"
+          $setup = Start-Process "release\Manta-IDE-Setup-x64.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$installDir`"" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Installer failed ($($setup.ExitCode))" }
+          if (-not (Test-Path "$installDir\Manta IDE.exe")) { throw "Installed Manta IDE.exe missing" }
+          if (-not (Test-Path "$installDir\unins000.exe")) { throw "Uninstaller missing" }
+          $uninst = Start-Process "$installDir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru -Wait
+          if ($uninst.ExitCode -ne 0) { throw "Uninstaller failed ($($uninst.ExitCode))" }
           Expand-Archive release/Manta-IDE-Windows-x64-Quick.zip smoke
           & .\smoke\Start-Manta-IDE.cmd /prepare
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -51,7 +67,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows-bundles
-          path: release/*.zip
+          path: |
+            release/*.exe
+            release/*.zip
 
   linux:
     runs-on: ubuntu-latest
@@ -83,7 +101,7 @@ jobs:
           path: release/*.tar.gz
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-14
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
