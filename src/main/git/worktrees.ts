@@ -7,10 +7,9 @@ import type { CreateWorktreeParams, RepoState, WorktreeInfo } from "../../shared
 
 const execFileAsync = promisify(execFile);
 
-// Windows may hand us a short (8.3) path while Git prints the long directory name.
+// Canonicalize OS symlinks (macOS /var -> /private/var) and Windows 8.3 short paths.
 function canonicalPath(input: string): string {
   const absolute = path.resolve(input);
-  if (process.platform !== "win32") return absolute;
   try {
     return fs.realpathSync.native(absolute);
   } catch {

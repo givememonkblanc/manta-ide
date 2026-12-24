@@ -45,6 +45,8 @@ async function checkWorkspace(dir) {
   }
   await api.closeTerminal(session.id);
   if ((await api.listTerminals()).length) throw Error("Terminal still open");
+  // Let ConPTY native handles finish closing before app.quit() tears down Electron.
+  await new Promise(resolve => setTimeout(resolve, 250));
 }
 
 const finish = (error) => {
