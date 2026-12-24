@@ -292,6 +292,11 @@ export function App() {
             onSetMode={(id, m) => void chat.setMode(id, m)}
             onSendMessage={(text, imgs, b, m) => void chat.sendMessage(text, imgs, b, m)}
             onCancelTurn={(id) => void chat.cancelTurn(id)}
+            onAddRepo={() => void ws.addRepo()}
+            onOpenTerminal={(preset) => {
+              setStageMode("terminal");
+              void ws.spawnPreset(preset);
+            }}
           />
         )}
         <div

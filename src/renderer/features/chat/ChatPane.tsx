@@ -25,6 +25,8 @@ interface ChatPaneProps {
     mode: ChatMode,
   ) => void;
   onCancelTurn: (threadId: string) => void;
+  onAddRepo?: () => void;
+  onOpenTerminal?: (preset: "manta-native" | "shell") => void;
 }
 
 const BACKENDS: Array<{ id: ChatBackendId; label: string }> = [
@@ -49,6 +51,8 @@ export function ChatPane({
   onSetMode,
   onSendMessage,
   onCancelTurn,
+  onAddRepo,
+  onOpenTerminal,
 }: ChatPaneProps) {
   const [draft, setDraft] = useState("");
   const [backend, setBackend] = useState<ChatBackendId>("manta-native");
@@ -100,8 +104,19 @@ export function ChatPane({
         <img src="./manta-icon.png" alt="Manta" className="launcher-emblem" />
         <h2>Welcome to Manta IDE</h2>
         <p className="empty-sub">
-          Add a Git repository or folder on the left sidebar to start chatting with your agents.
+          Open a Git repository or folder to create isolated worktrees, run parallel agents, and
+          review diffs side by side.
         </p>
+        {onAddRepo && (
+          <button
+            type="button"
+            className="preset-btn primary"
+            style={{ marginTop: 8, padding: "8px 16px" }}
+            onClick={onAddRepo}
+          >
+            Open Folder / Git Repository
+          </button>
+        )}
       </div>
     );
   }
@@ -206,6 +221,25 @@ export function ChatPane({
                     ) : m.streaming ? (
                       <div className="chat-thinking">Thinking...</div>
                     ) : null}
+
+                    {m.error && onOpenTerminal && (
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+                        <button
+                          type="button"
+                          className="preset-btn primary"
+                          onClick={() => onOpenTerminal("manta-native")}
+                        >
+                          Open Manta Terminal (/login)
+                        </button>
+                        <button
+                          type="button"
+                          className="preset-btn"
+                          onClick={() => onOpenTerminal("shell")}
+                        >
+                          Open Shell
+                        </button>
+                      </div>
+                    )}
 
                     {m.images && m.images.length > 0 && (
                       <div className="chat-img-row">

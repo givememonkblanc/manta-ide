@@ -1,5 +1,9 @@
 # Manta IDE
 
+[![Desktop checks](https://github.com/givememonkblanc/manta-ide/actions/workflows/ci.yml/badge.svg)](https://github.com/givememonkblanc/manta-ide/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/givememonkblanc/manta-ide?include_prereleases&label=release)](https://github.com/givememonkblanc/manta-ide/releases)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 **코딩 에이전트마다 Git 워크트리를 나누고 대화 옆에서 코드 변경을 검토하세요.**
 
 지금 작업 중인 폴더를 그대로 두고 Manta나 Codex에 다른 브랜치의 작업을 맡길 수 있습니다. 작업을 전환해도 터미널은 계속 실행됩니다. Windows에서는 PowerShell을 사용합니다.
@@ -36,7 +40,19 @@ git clone --depth 1 https://github.com/givememonkblanc/manta-ide.git manta-demo
 2. **dusk**를 선택합니다. **Terminal** 탭에서 **Terminal**을 누르고 `git apply examples/prism/dusk.patch`를 실행합니다.
 3. **Changes**에서 `palette.css`를 열면 색상 세 개가 바뀌어 있습니다. **main**으로 돌아가 변경이 없는지 확인하세요.
 
-[첫 사용 경험 공유](https://github.com/givememonkblanc/manta-ide/issues/new?template=first-run.yml) · [오류 제보](https://github.com/givememonkblanc/manta-ide/issues/new?template=bug.yml) · [보안 안내](SECURITY.md) · [기여 방법](CONTRIBUTING.md)
+[첫 사용 경험 공유](https://github.com/givememonkblanc/manta-ide/issues/new?template=first-run.yml) · [오류 제보](https://github.com/givememonkblanc/manta-ide/issues/new?template=bug.yml) · [토론(Discussions)](https://github.com/givememonkblanc/manta-ide/discussions) · [보안 안내](SECURITY.md) · [기여 방법](CONTRIBUTING.md)
+
+## 왜 Manta IDE인가요?
+
+기존 병렬 코딩 에이전트 도구는 대부분 macOS/Linux(`tmux`) 중심이라 Windows에서 WSL2를 강제합니다. Manta IDE는 **WSL2 없이 네이티브 PowerShell(ConPTY)**로 워크트리 병렬 작업과 인라인 diff 리뷰를 한 화면에서 처리합니다.
+
+| 항목 | Manta IDE | 기존 `tmux` 기반 워크트리 도구 | 일반 단일 폴더 IDE |
+| --- | --- | --- | --- |
+| **작업별 독립 Git 워크트리** | 클릭 한 번으로 생성 (`main` 보호) | CLI 명령 기반 | 수동 브랜치 전환 |
+| **Windows 네이티브 PowerShell** | ConPTY 기본 지원 (WSL2 불필요) | WSL2 / `tmux` 필요 | 지원 |
+| **Diff 줄 클릭 → 에이전트 피드백** | 대화·터미널 옆에서 즉시 전송 | 별도 `git diff` 확인 | 리뷰 전송 없음 |
+| **에이전트 선택** | 내장 Rust `manta` + Codex + AGY + 셸 | CLI 에이전트 | 특정 벤더 종속 |
+| **1줄 설치 + API 키 없는 체험** | `irm \| iex` / `curl \| sh` 제공 | API 키 필요 | 로그인 필요 |
 
 ## 소스에서 실행
 

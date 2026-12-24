@@ -1,5 +1,10 @@
 # Manta IDE
 
+[![Desktop checks](https://github.com/givememonkblanc/manta-ide/actions/workflows/ci.yml/badge.svg)](https://github.com/givememonkblanc/manta-ide/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/givememonkblanc/manta-ide?include_prereleases&label=release)](https://github.com/givememonkblanc/manta-ide/releases)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS%20source-4b5563)](docs/windows.md)
+
 **Give each coding agent its own Git worktree. Review the diff beside the conversation.**
 
 Keep your current checkout open while Manta or Codex works on another branch. Switch between tasks with their terminals still running. On Windows, the terminal runs native PowerShell.
@@ -36,7 +41,19 @@ git clone --depth 1 https://github.com/givememonkblanc/manta-ide.git manta-demo
 2. Select **dusk**. Open **Terminal**, choose the **Terminal** preset and run `git apply examples/prism/dusk.patch`.
 3. Open **Changes** and select `palette.css`. Three colors have changed. Switch back to **main** and confirm it has no changes.
 
-[Share your first run](https://github.com/givememonkblanc/manta-ide/issues/new?template=first-run.yml) · [Report a bug](https://github.com/givememonkblanc/manta-ide/issues/new?template=bug.yml) · [Security](SECURITY.md) · [Contribute](CONTRIBUTING.md)
+[Share your first run](https://github.com/givememonkblanc/manta-ide/issues/new?template=first-run.yml) · [Report a bug](https://github.com/givememonkblanc/manta-ide/issues/new?template=bug.yml) · [Discussions](https://github.com/givememonkblanc/manta-ide/discussions) · [Security](SECURITY.md) · [Contribute](CONTRIBUTING.md)
+
+## Why Manta IDE?
+
+Most parallel coding-agent tools assume macOS/Linux with `tmux` and tell Windows developers to use WSL2. Manta IDE is built for native cross-platform worktree workflows from day one:
+
+| Capability | Manta IDE | Terminal worktree wrappers (`tmux`) | Single-checkout IDE |
+| --- | --- | --- | --- |
+| **Isolated Git worktree per task** | Built-in (`+` button, clean `main`) | Built-in | Manual branch switching |
+| **Native Windows PowerShell (ConPTY)** | Native, zero WSL2 required | Requires WSL2 / `tmux` | Native |
+| **Review diff & click line -> send to agent** | Side-by-side inside the workspace | External `git diff` | Diff view only |
+| **Agent freedom** | Bundled Rust `manta` + Codex + AGY + shell | CLI agents | Vendor-locked |
+| **Zero-API-key 60s test drive** | Included (`examples/prism/dusk.patch`) | Needs API key | Needs account |
 
 ## Run from source
 
@@ -100,5 +117,10 @@ bun audit
 ```
 
 `check` runs TypeScript, the Bun tests and the production build. See [CONTRIBUTING.md](CONTRIBUTING.md) for platform checks and the source layout.
+
+## Manta Ecosystem
+
+- **[Manta CLI](https://github.com/givememonkblanc/manta)** — Scratch-built Rust coding agent with full-screen TUI, parallel DAG tools, and ACP server (bundled inside Manta IDE releases).
+- **[Remora](https://github.com/givememonkblanc/remora)** — Local LLM gateway and cost router that pairs with Manta CLI & Manta IDE.
 
 Licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE).
