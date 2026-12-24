@@ -1,0 +1,30 @@
+name: Report a bug
+description: Describe a problem with setup, agents, worktrees or review.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English and Korean are welcome. Remove keys, private paths, code and connection links.
+        Use [private reporting](https://github.com/givememonkblanc/manta-ide/security/advisories/new) for security issues.
+  - type: input
+    id: platform
+    attributes:
+      label: OS, IDE version and installation method
+      placeholder: Windows 10 x64 19045 · v0.1.0-preview.1 · offline ZIP
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How can we reproduce it?
+      description: Include the first step that failed and which agent or shell you used.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results
+      description: Paste only the relevant, sanitized error message.
+    validations:
+      required: true

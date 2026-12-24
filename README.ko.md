@@ -1,18 +1,32 @@
 # Manta IDE
 
-[English](README.md) · [보안 안내](SECURITY.md) · [기여 방법](CONTRIBUTING.md)
+**코딩 에이전트마다 Git 워크트리를 나누고 대화 옆에서 코드 변경을 검토하세요.**
 
-[Manta 코딩 에이전트](https://github.com/givememonkblanc/manta)와 함께 작업하는 데스크톱 IDE입니다. 작업마다 Git 워크트리를 분리하고 대화창 옆에서 코드 변경 내용을 검토할 수 있습니다.
+지금 작업 중인 폴더를 그대로 두고 Manta나 Codex에 다른 브랜치의 작업을 맡길 수 있습니다. 작업을 전환해도 터미널은 계속 실행됩니다. Windows에서는 PowerShell을 사용합니다.
+
+[**Windows x64 다운로드**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/Manta-IDE-Windows-x64.zip) · [간편 실행판](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/Manta-IDE-Windows-x64-Quick.zip) · [체크섬](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [소스에서 실행](#소스에서-실행) · [English](README.md)
 
 ![워크트리별 작업 목록, 새 색상 테마를 추가하는 대화, Git 변경 내역](docs/workspace.png)
 
-화면은 예제 저장소와 대본에 따라 응답하는 로컬 에이전트로 촬영했습니다. 파일 수정, 테스트, Git 변경 비교는 실제로 실행했습니다.
+화면 속 에이전트는 대본에 따라 응답합니다. 파일 수정과 테스트, Git 변경 비교는 실제로 실행했습니다.
 
-## 설치
+## API 키 없이 체험하기
 
-**Windows x64 미리보기**는 ZIP 전체를 푼 뒤 간편 실행판은 `Start-Manta-IDE.cmd`, 오프라인 전체판은 `Manta IDE.exe`를 실행하세요. 간편 실행판은 처음 한 번 Electron을 내려받아 SHA-256을 확인합니다. 두 버전 모두 Node.js와 Bun을 따로 설치할 필요가 없습니다. [Windows 실행 안내](docs/windows.md)
+**전체판**(174MB)은 압축을 풀고 `Manta IDE.exe`를 실행하세요. **간편 실행판**(11MB)은 `Start-Manta-IDE.cmd`를 처음 실행할 때 Electron을 내려받고 해시를 확인합니다. 두 버전 모두 Manta CLI를 포함하며 코드 서명은 없습니다. [Windows 실행 안내](docs/windows.md) · [릴리스 노트](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.1)
 
-### 소스에서 실행
+Git이 설치된 PC에서 아래 명령으로 체험용 저장소를 만드세요. 모델이나 Node.js, Bun을 설치할 필요가 없습니다.
+
+```sh
+git clone --depth 1 https://github.com/givememonkblanc/manta-ide.git manta-demo
+```
+
+1. **Add**에서 `manta-demo` 폴더를 엽니다. 저장소 옆 **+**를 누르고 브랜치 이름에 `dusk`를 입력하세요. 초기화 명령은 비워 두고 **Create Worktree**를 누릅니다.
+2. **dusk**를 선택합니다. **Terminal** 탭에서 **Terminal**을 누르고 `git apply examples/prism/dusk.patch`를 실행합니다.
+3. **Changes**에서 `palette.css`를 열면 색상 세 개가 바뀌어 있습니다. **main**으로 돌아가 변경이 없는지 확인하세요.
+
+[첫 사용 경험 공유](https://github.com/givememonkblanc/manta-ide/issues/new?template=first-run.yml) · [오류 제보](https://github.com/givememonkblanc/manta-ide/issues/new?template=bug.yml) · [보안 안내](SECURITY.md) · [기여 방법](CONTRIBUTING.md)
+
+## 소스에서 실행
 
 Node.js 22.13 이상, Bun 1.5.0, Git을 준비하세요. Linux와 macOS에서는 터미널에 Python 3가 필요합니다. Linux는 그래픽 환경과 Electron 실행 라이브러리가 필요하며 일부 구형 CPU에서는 `unzip`도 사용합니다. Windows 10 22H2와 Windows 11 x64에서는 ConPTY로 PowerShell을 실행합니다.
 

@@ -1,0 +1,34 @@
+name: Share a first run
+description: Tell us where the first worktree demo worked or got stuck.
+title: "[First run] "
+body:
+  - type: markdown
+    attributes:
+      value: English and Korean are welcome. This report is public. Omit keys, file paths and private code.
+  - type: input
+    id: platform
+    attributes:
+      label: OS, IDE version and package
+      placeholder: Windows 11 x64 · v0.1.0-preview.1 · Quick ZIP
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: How far did you get?
+      options:
+        - Could not install or launch
+        - Opened the IDE
+        - Opened the repository
+        - Created the worktree
+        - Ran the terminal command
+        - Reviewed the diff and confirmed the original was clean
+    validations:
+      required: true
+  - type: textarea
+    id: experience
+    attributes:
+      label: What took the most effort?
+      description: If you timed it, include seconds from opening the IDE to seeing the diff. A rough estimate is fine.
+    validations:
+      required: true

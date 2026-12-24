@@ -1,18 +1,32 @@
 # Manta IDE
 
-[한국어](README.ko.md) · [Getting started](#getting-started) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+**Give each coding agent its own Git worktree. Review the diff beside the conversation.**
 
-Manta IDE is a desktop workspace for the [Manta coding agent](https://github.com/givememonkblanc/manta). Give each task a Git worktree, run an agent or a shell there, and review its changes alongside the conversation.
+Keep your current checkout open while Manta or Codex works on another branch. Switch between tasks with their terminals still running. On Windows, the terminal runs native PowerShell.
 
-![Manta IDE with four Git worktrees, a chat about a new palette, and the resulting diff](docs/workspace.png)
+[**Download for Windows x64**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/Manta-IDE-Windows-x64.zip) · [Quick ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/Manta-IDE-Windows-x64-Quick.zip) · [Checksums](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [Build from source](#run-from-source) · [한국어](README.ko.md)
 
-*The screenshot uses a scripted local agent in a sample repository. The file edit, tests and Git diff ran locally.*
+![Manta IDE showing four worktrees, the agent conversation and a palette diff](docs/workspace.png)
 
-## Getting started
+*The agent replies in this screenshot are scripted. The file edit, tests and diff ran locally.*
 
-**Windows x64 preview** — Extract the whole ZIP and open `Start-Manta-IDE.cmd` (small download) or `Manta IDE.exe` (offline bundle). The small package downloads Electron once and checks its SHA-256. See [Windows setup](docs/windows.md). Neither package requires Node.js or Bun.
+## Try it without an API key
 
-### Run from source
+Download the **offline ZIP** (174 MB), extract it and open `Manta IDE.exe`. The **Quick ZIP** (11 MB) uses `Start-Manta-IDE.cmd` to download and verify Electron on first launch. Both include the Manta CLI. The preview is unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.1)
+
+With Git installed, clone a disposable copy in an empty location. This exercise needs no model, Node.js or Bun.
+
+```sh
+git clone --depth 1 https://github.com/givememonkblanc/manta-ide.git manta-demo
+```
+
+1. Click **Add** and select `manta-demo`. Click **+** next to the repository, enter `dusk` and click **Create Worktree**. Leave the setup command empty.
+2. Select **dusk**. Open **Terminal**, choose the **Terminal** preset and run `git apply examples/prism/dusk.patch`.
+3. Open **Changes** and select `palette.css`. Three colors have changed. Switch back to **main** and confirm it has no changes.
+
+[Share your first run](https://github.com/givememonkblanc/manta-ide/issues/new?template=first-run.yml) · [Report a bug](https://github.com/givememonkblanc/manta-ide/issues/new?template=bug.yml) · [Security](SECURITY.md) · [Contribute](CONTRIBUTING.md)
+
+## Run from source
 
 Use Node.js 22.13 or later, Bun 1.5.0 and Git. Linux and macOS use Python 3 for terminal sessions. Linux also needs a graphical session, Electron's system libraries and, on some older CPUs, `unzip`. Windows 10 22H2 and Windows 11 x64 use PowerShell with ConPTY.
 

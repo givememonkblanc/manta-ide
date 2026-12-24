@@ -1,0 +1,12 @@
+diff --git a/examples/prism/palette.css b/examples/prism/palette.css
+--- a/examples/prism/palette.css
++++ b/examples/prism/palette.css
+@@ -1,5 +1,5 @@
+ :root {
+-  --sky: #bce8ff;
+-  --sea: #147c9c;
+-  --sand: #ffe8b6;
++  --sky: #5243ac;
++  --sea: #26184f;
++  --sand: #ffd2b6;
+ }

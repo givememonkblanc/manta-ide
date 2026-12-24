@@ -2,7 +2,7 @@
 
 English and Korean reports are welcome. Include the operating system, version, selected backend, reproduction steps and what you expected. Use the [security guide](SECURITY.md) for private reports.
 
-Follow the [setup instructions](README.md#getting-started), then run `bun run dev` for the renderer and desktop shell. Restart after changing the Electron main process or preload.
+Follow the [setup instructions](README.md#run-from-source), then run `bun run dev` for the renderer and desktop shell. Restart after changing the Electron main process or preload.
 
 | Directory | Responsibility |
 | --- | --- |
