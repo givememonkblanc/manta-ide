@@ -4,7 +4,10 @@ cd /d "%~dp0" || exit /b 1
 set "MANTA_FOLDER=Manta-IDE-@APP_ID@"
 if exist "%MANTA_FOLDER%\Manta IDE.exe" goto ready
 echo Preparing Manta IDE for Windows x64...
-powershell.exe -NoLogo -NoProfile -NonInteractive -Command ^
+rem Use the inbox Windows PowerShell modules even when launched from PowerShell 7.
+setlocal
+set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command ^
   "$ErrorActionPreference = 'Stop';" ^
   "$ProgressPreference = 'SilentlyContinue';" ^
   "function Verify($file, $expected) { if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) { throw ('SHA256 mismatch for ' + $file) } };" ^
@@ -39,6 +42,7 @@ if errorlevel 1 (
   if /i not "%~1"=="/prepare" pause
   exit /b 1
 )
+endlocal
 :ready
 if /i "%~1"=="/prepare" exit /b 0
 start "" /d "%CD%\%MANTA_FOLDER%" "%CD%\%MANTA_FOLDER%\Manta IDE.exe"
