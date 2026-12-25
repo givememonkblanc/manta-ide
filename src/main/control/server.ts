@@ -2,7 +2,14 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 
-import type { CreateWorktreeParams, RepoState, SharedMediaItem } from "../../shared/types";
+import type {
+  BranchCleanup,
+  CreateWorktreeParams,
+  MergeResult,
+  MergeStrategy,
+  RepoState,
+  SharedMediaItem,
+} from "../../shared/types";
 import { safeWritePrivateFile } from "../platform";
 import type { PtyManager } from "../pty/manager";
 import type { MediaStore } from "../remote/media";
@@ -14,7 +21,18 @@ import { handleWorktreeAndPreviewRoutes } from "./routes/worktrees";
 export interface ControlServerCallbacks {
   listRepos: () => Promise<RepoState[]>;
   createWorktree: (params: CreateWorktreeParams) => Promise<string>;
-  removeWorktree: (repoPath: string, worktreePath: string, force: boolean) => Promise<void>;
+  removeWorktree: (
+    repoPath: string,
+    worktreePath: string,
+    force: boolean,
+    branchMode?: BranchCleanup,
+  ) => Promise<void>;
+  mergeWorktree: (
+    worktreePath: string,
+    strategy: MergeStrategy,
+    message: string | undefined,
+    cleanup: boolean,
+  ) => Promise<MergeResult>;
   onStateChanged: () => void;
   onPreviewOpen?: (url: string) => void;
   onMediaAdded?: (item: SharedMediaItem) => void;

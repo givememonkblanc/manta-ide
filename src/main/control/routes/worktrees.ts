@@ -37,9 +37,27 @@ export async function handleWorktreeAndPreviewRoutes(
       String(body.repoPath || ""),
       String(body.worktreePath || ""),
       Boolean(body.force),
+      body.deleteBranch === "safe" || body.deleteBranch === "force" ? body.deleteBranch : "none",
     );
     cb.onStateChanged();
     sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  // Merge a worktree branch into its base. Conflicts return 200 with `merged: false` and the
+  // conflicting files; the merge is aborted so nothing changes.
+  if (method === "POST" && pathname === "/v1/worktrees/merge") {
+    const body = await readJsonBody(req);
+    const worktreePath = String(body.worktreePath || "");
+    if (!worktreePath) {
+      sendJson(res, 400, { error: "Missing worktreePath" });
+      return true;
+    }
+    const strategy = body.strategy === "squash" ? "squash" : "no-ff";
+    const message = typeof body.message === "string" ? body.message : undefined;
+    const result = await cb.mergeWorktree(worktreePath, strategy, message, Boolean(body.cleanup));
+    cb.onStateChanged();
+    sendJson(res, 200, { ok: true, ...result });
     return true;
   }
 

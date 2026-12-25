@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 
 import { EmbeddedTab } from "./embedded/EmbeddedTab";
@@ -19,6 +19,7 @@ interface InspectorPanelProps {
   onPreviewUrlChange: (url: string) => void;
   onSendCommentToAgent: (comment: string) => void;
   onGitChanged: () => void;
+  onWorktreeMerged: (worktreePath: string, cleaned: boolean) => void;
   onEmbeddedSession: (session: TerminalSessionInfo) => void;
 }
 
@@ -33,10 +34,19 @@ export function InspectorPanel({
   onPreviewUrlChange,
   onSendCommentToAgent,
   onGitChanged,
+  onWorktreeMerged,
   onEmbeddedSession,
 }: InspectorPanelProps) {
+  const caps = window.ide.capabilities;
   const [changeCount, setChangeCount] = useState(0);
   const [refreshTick, setRefreshTick] = useState(0);
+
+  // A layout saved by another shell may restore a tab this shell does not provide.
+  useEffect(() => {
+    if ((activeTab === "devices" && !caps.hub) || (activeTab === "embedded" && !caps.embedded)) {
+      onTabChange("changes");
+    }
+  }, [activeTab, caps.hub, caps.embedded, onTabChange]);
 
   return (
     <aside className="inspector" style={{ width }}>
@@ -60,14 +70,22 @@ export function InspectorPanel({
           >
             Preview
           </button>
-          <button
-            className={`seg-btn ${activeTab === "devices" ? "active" : ""}`}
-            onClick={() => onTabChange("devices")}
-          >
-            Devices
-          </button>
-          <button className={`seg-btn ${activeTab === "embedded" ? "active" : ""}`}
-            onClick={() => onTabChange("embedded")}>Embedded</button>
+          {caps.hub && (
+            <button
+              className={`seg-btn ${activeTab === "devices" ? "active" : ""}`}
+              onClick={() => onTabChange("devices")}
+            >
+              Devices
+            </button>
+          )}
+          {caps.embedded && (
+            <button
+              className={`seg-btn ${activeTab === "embedded" ? "active" : ""}`}
+              onClick={() => onTabChange("embedded")}
+            >
+              Embedded
+            </button>
+          )}
         </div>
         <button
           className="icon-btn"
@@ -96,6 +114,7 @@ export function InspectorPanel({
           onCountChange={setChangeCount}
           onSendCommentToAgent={onSendCommentToAgent}
           onGitChanged={onGitChanged}
+          onWorktreeMerged={onWorktreeMerged}
         />
       ) : (
         <FilesTab

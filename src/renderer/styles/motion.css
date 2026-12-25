@@ -1,0 +1,58 @@
+/* Motion layer — Linear-style: short, quiet, no glow. All disabled under prefers-reduced-motion. */
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+}
+
+@keyframes m-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes m-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes m-pop { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes m-slide-down { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes m-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
+@keyframes m-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+@keyframes m-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+
+/* Overlays */
+.modal-backdrop { animation: m-fade var(--dur-base) ease-out; }
+.modal-card,
+.cmd-palette { animation: m-pop var(--dur-base) var(--ease-out); }
+
+/* Chat */
+.chat-row { animation: m-rise var(--dur-slow) var(--ease-out) both; }
+.tool-card { animation: m-fade var(--dur-base) ease-out both; }
+.chat-empty,
+.empty-stage { animation: m-rise var(--dur-slow) var(--ease-out) both; }
+.git-toast { animation: m-slide-down var(--dur-base) var(--ease-out) both; }
+
+/* Launcher cards: staggered entrance, lift on hover */
+.launcher-card { animation: m-rise var(--dur-slow) var(--ease-out) both; }
+.launcher-card:nth-child(2) { animation-delay: 40ms; }
+.launcher-card:nth-child(3) { animation-delay: 80ms; }
+.launcher-card:nth-child(4) { animation-delay: 120ms; }
+.launcher-card:nth-child(5) { animation-delay: 160ms; }
+.launcher-card:nth-child(6) { animation-delay: 200ms; }
+.launcher-emblem { animation: m-float 5s ease-in-out infinite; }
+
+/* Status dots: pulse instead of glow */
+.status-dot.unread { animation: m-pulse 1.6s ease-in-out infinite; }
+.status-dot.live { animation: m-breathe 2.4s ease-in-out infinite; }
+
+/* Interactive feedback */
+.wt-card,
+.change-row,
+.file-row,
+.cmd-item,
+.tab-close { transition: background var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast), opacity var(--dur-fast), transform var(--dur-fast) var(--ease-out); }
+.wt-card:hover { transform: translateX(2px); }
+button { transition: background var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast), transform var(--dur-fast) var(--ease-out); }
+button:active:not(:disabled) { transform: scale(0.97); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

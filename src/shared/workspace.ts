@@ -23,6 +23,36 @@ export interface GitChangeEntry {
   untracked: boolean;
 }
 
+export interface BranchChangeEntry {
+  path: string;
+  /** A (added), M (modified/renamed), D (deleted) relative to the base. */
+  status: string;
+}
+
+export interface BranchSummary {
+  base: string;
+  ahead: number;
+  behind: number;
+  files: number;
+}
+
+/** What to do with a worktree's branch on removal: keep it, delete only if merged, or delete regardless. */
+export type BranchCleanup = "none" | "safe" | "force";
+
+export type MergeStrategy = "no-ff" | "squash";
+
+export interface MergeResult {
+  base: string;
+  branch: string;
+  merged: boolean;
+  /** Files with conflicts when `merged` is false (the merge was aborted, nothing changed). */
+  conflicts: string[];
+  /** True when the worktree and its branch were removed after merging. */
+  cleaned: boolean;
+  /** Last commit of the removed branch; recover with `git branch <name> <sha>`. */
+  branchTip?: string;
+}
+
 export interface FileTreeEntry {
   name: string;
   relPath: string;

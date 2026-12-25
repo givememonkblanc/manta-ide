@@ -20,7 +20,7 @@ export function TerminalSearchBar({
 }: TerminalSearchBarProps) {
   return (
     <div className="term-search-bar">
-      <Search size={12} color="#8a8f98" />
+      <Search size={12} color="var(--ink-subtle)" />
       <input
         ref={inputRef}
         className="term-search-input"

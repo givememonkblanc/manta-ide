@@ -19,6 +19,7 @@ import { RemoteModal } from "./features/remote/RemoteModal";
 import { Sidebar } from "./features/sidebar/Sidebar";
 import { AgentToolbar, type StageMode } from "./features/terminal/AgentToolbar";
 import { TerminalPane } from "./features/terminal/TerminalPane";
+import { useWorktreeStatus } from "./hooks/useWorktreeStatus";
 import { useChatState } from "./hooks/useChatState";
 import { useIdeShortcuts } from "./hooks/useIdeShortcuts";
 import { usePaneResize } from "./hooks/usePaneResize";
@@ -94,6 +95,13 @@ export function App() {
   });
 
   const chat = useChatState(ws.activeWorktreePath);
+  const wtStatus = useWorktreeStatus({
+    repos: ws.repos,
+    sessions: ws.sessions,
+    threads: chat.threads,
+    activeWorktreePath: ws.activeWorktreePath,
+    onFocusWorktree: ws.setActiveWorktreePath,
+  });
 
   useIdeShortcuts({
     activeSessionId: ws.activeSessionId,
@@ -172,23 +180,32 @@ export function App() {
             : "Switch Split to Left / Right",
         run: () => setSplitDirection((d) => (d === "horizontal" ? "vertical" : "horizontal")),
       },
-      {
+      { id: "tab-changes", group: "Inspector", label: "Open Git Changes & Diff", run: openTab("changes") },
+      { id: "tab-files", group: "Inspector", label: "Open Workspace Files & Editor", run: openTab("files") },
+      { id: "tab-preview", group: "Inspector", label: "Open Embedded Web Preview", run: openTab("preview") },
+      { id: "toggle-sidebar", group: "View", label: "Toggle Sidebar", hint: "Ctrl+Shift+B", run: () => setSidebarOpen((v) => !v) },
+      { id: "toggle-inspector", group: "View", label: "Toggle Right Inspector", hint: "Ctrl+Shift+I", run: () => setInspectorOpen((v) => !v) },
+      { id: "add-repo", group: "Workspace", label: "Add Git Repository or Folder...", run: () => void ws.addRepo() },
+    );
+
+    // Entry points for features the host shell does not provide are left out entirely.
+    const caps = window.ide.capabilities;
+    if (caps.remote) {
+      list.push({
         id: "open-remote",
         group: "Mobile",
         label: remoteStatus.running
           ? "Manage Manta Remote (Phone Access ON)"
           : "Start Manta Remote (Hapi Mobile Mode)...",
         run: () => setRemoteModalOpen(true),
-      },
-      { id: "tab-changes", group: "Inspector", label: "Open Git Changes & Diff", run: openTab("changes") },
-      { id: "tab-files", group: "Inspector", label: "Open Workspace Files & Editor", run: openTab("files") },
-      { id: "tab-preview", group: "Inspector", label: "Open Embedded Web Preview", run: openTab("preview") },
-      { id: "tab-embedded", group: "Extensions", label: "Embedded · PlatformIO (ESP32 / STM32)", run: openTab("embedded") },
-      { id: "tab-devices", group: "Inspector", label: "Open Remote Devices (manta-hub)", run: openTab("devices") },
-      { id: "toggle-sidebar", group: "View", label: "Toggle Sidebar", hint: "Ctrl+Shift+B", run: () => setSidebarOpen((v) => !v) },
-      { id: "toggle-inspector", group: "View", label: "Toggle Right Inspector", hint: "Ctrl+Shift+I", run: () => setInspectorOpen((v) => !v) },
-      { id: "add-repo", group: "Workspace", label: "Add Git Repository or Folder...", run: () => void ws.addRepo() },
-    );
+      });
+    }
+    if (caps.embedded) {
+      list.push({ id: "tab-embedded", group: "Extensions", label: "Embedded · PlatformIO (ESP32 / STM32)", run: openTab("embedded") });
+    }
+    if (caps.hub) {
+      list.push({ id: "tab-devices", group: "Inspector", label: "Open Remote Devices (manta-hub)", run: openTab("devices") });
+    }
 
     for (const task of ws.tasks) {
       list.push({
@@ -232,6 +249,8 @@ export function App() {
             activeWorktree={ws.activeWorktreePath}
             sessions={ws.sessions}
             unreadIds={ws.unreadIds}
+            statuses={wtStatus.statuses}
+            statusCounts={wtStatus.counts}
             onSelectWorktree={ws.setActiveWorktreePath}
             onAddRepo={() => void ws.addRepo()}
             onRemoveRepo={(p) => void ws.removeRepo(p)}
@@ -257,7 +276,7 @@ export function App() {
           remoteRunning={remoteStatus.running}
           onStageModeChange={setStageMode}
           onToggleInspector={() => setInspectorOpen((v) => !v)}
-          onOpenRemote={() => setRemoteModalOpen(true)}
+          onOpenRemote={window.ide.capabilities.remote ? () => setRemoteModalOpen(true) : undefined}
           onOpenQuickSearch={() => setQuickOpenMode("files")}
           onRunTask={(t) => {
             setStageMode("terminal");
@@ -354,6 +373,7 @@ export function App() {
               }
             }}
             onGitChanged={() => void ws.refreshRepos()}
+            onWorktreeMerged={(path, cleaned) => void ws.worktreeMerged(path, cleaned)}
           />
         </>
       )}

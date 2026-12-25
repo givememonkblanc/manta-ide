@@ -54,7 +54,7 @@ export function PreviewTab({ url, onUrlChange }: PreviewTabProps) {
           navigate(draft);
         }}
       >
-        <Globe size={13} color="#6e88ff" style={{ flexShrink: 0 }} />
+        <Globe size={13} color="var(--primary-hover)" style={{ flexShrink: 0 }} />
         <input
           className="commit-input"
           value={draft}

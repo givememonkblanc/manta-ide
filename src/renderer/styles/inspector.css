@@ -115,6 +115,7 @@
 
 .commit-input:focus {
   border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-soft);
 }
 
 .git-toast {
@@ -129,12 +130,12 @@
 
 .git-toast.ok {
   background: rgba(39, 166, 68, 0.12);
-  color: #86efac;
+  color: var(--success-text);
 }
 
 .git-toast.err {
   background: rgba(229, 83, 75, 0.14);
-  color: #fecaca;
+  color: var(--danger-text);
 }
 
 .row-actions {
@@ -198,12 +199,12 @@
 .danger-btn {
   background: var(--danger);
   border-color: var(--danger);
-  color: #ffffff;
+  color: var(--on-primary);
 }
 
 .danger-btn:hover {
-  background: #f06059;
-  border-color: #f06059;
+  background: var(--danger-hover);
+  border-color: var(--danger-hover);
 }
 
 .change-row,
@@ -251,7 +252,7 @@
 }
 
 .st-M { color: var(--amber); }
-.st-A, .st-\? { color: #4ade80; }
+.st-A, .st-\? { color: var(--success-text); }
 .st-D { color: var(--danger); }
 
 .diff-line {
@@ -262,17 +263,17 @@
 
 .diff-add {
   background: var(--diff-add-bg);
-  color: #86efac;
+  color: var(--success-text);
 }
 
 .diff-del {
   background: var(--diff-del-bg);
-  color: #fca5a5;
+  color: var(--danger-text);
 }
 
 .diff-hunk {
   background: var(--diff-hunk-bg);
-  color: #a5b4fc;
+  color: var(--primary-text);
 }
 
 .diff-meta {
@@ -409,3 +410,38 @@
 .embedded-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .embedded-panel button:disabled { opacity: .5; cursor: default; }
 .embedded-panel button:enabled:hover { background: var(--surface-4); }
+
+/* Diff scope switch (Uncommitted / vs base) */
+.view-switch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.view-switch button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--ink-subtle);
+  font-size: 11.5px;
+  padding: 2px 8px;
+}
+
+.view-switch button:hover {
+  color: var(--ink);
+}
+
+.view-switch button.active {
+  background: var(--surface-3);
+  border-color: var(--hairline-strong);
+  color: var(--ink);
+}
+
+.view-switch-meta {
+  margin-left: auto;
+  color: var(--ink-tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}

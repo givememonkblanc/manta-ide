@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { type BrowserWindow, dialog, ipcMain } from "electron";
 
-import type { CreateWorktreeParams, RepoState, UiLayoutState } from "../../shared/types";
+import type { BranchCleanup, CreateWorktreeParams, RepoState, UiLayoutState } from "../../shared/types";
 import {
   createWorktree,
   detectWorktreeSetupScript,
@@ -79,9 +79,16 @@ export function registerRepoIpc(deps: RepoIpcDeps): void {
 
   ipcMain.handle(
     "worktrees:remove",
-    async (_ev, repoPath: string, worktreePath: string, force = false) => {
-      deps.ptyManager.closeAllForWorktree(worktreePath);
-      await removeWorktree(repoPath, worktreePath, force);
+    async (
+      _ev,
+      repoPath: string,
+      worktreePath: string,
+      force = false,
+      branchMode: BranchCleanup = "none",
+    ) => {
+      await removeWorktree(repoPath, worktreePath, force, branchMode, () =>
+        deps.ptyManager.closeAllForWorktree(worktreePath),
+      );
       return deps.loadAllRepos();
     },
   );

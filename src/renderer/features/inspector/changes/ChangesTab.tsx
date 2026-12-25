@@ -3,13 +3,15 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Check,
+  GitMerge,
   GitPullRequest,
   Minus,
   Plus,
   RotateCcw,
 } from "lucide-react";
 
-import type { GitChangeEntry } from "../../../../shared/types";
+import type { BranchChangeEntry, BranchSummary, GitChangeEntry } from "../../../../shared/types";
+import { MergeModal } from "../../modals/MergeModal";
 import { DiffViewer } from "./DiffViewer";
 
 interface ChangesTabProps {
@@ -19,6 +21,7 @@ interface ChangesTabProps {
   onCountChange: (count: number) => void;
   onSendCommentToAgent: (comment: string) => void;
   onGitChanged: () => void;
+  onWorktreeMerged: (worktreePath: string, cleaned: boolean) => void;
 }
 
 export function ChangesTab({
@@ -28,13 +31,18 @@ export function ChangesTab({
   onCountChange,
   onSendCommentToAgent,
   onGitChanged,
+  onWorktreeMerged,
 }: ChangesTabProps) {
   const [changes, setChanges] = useState<GitChangeEntry[]>([]);
+  const [view, setView] = useState<"uncommitted" | "branch">("uncommitted");
+  const [summary, setSummary] = useState<BranchSummary | null>(null);
+  const [branchChanges, setBranchChanges] = useState<BranchChangeEntry[]>([]);
   const [selectedChange, setSelectedChange] = useState<string | null>(null);
   const [diffText, setDiffText] = useState("");
   const [commitMsg, setCommitMsg] = useState("");
   const [committing, setCommitting] = useState(false);
 
+  const [mergeOpen, setMergeOpen] = useState(false);
   const [prFormOpen, setPrFormOpen] = useState(false);
   const [prTitle, setPrTitle] = useState("");
   const [creatingPr, setCreatingPr] = useState(false);
@@ -44,6 +52,8 @@ export function ChangesTab({
 
   const selectedRef = useRef<string | null>(null);
   selectedRef.current = selectedChange;
+  const viewRef = useRef(view);
+  viewRef.current = view;
 
   const refresh = useCallback(async () => {
     if (!isGit) {
@@ -57,9 +67,22 @@ export function ChangesTab({
       setChanges(st);
       onCountChange(st.length);
 
+      const sum = await window.ide.gitBranchSummary(worktreePath);
+      setSummary(sum);
+      const branchMode = viewRef.current === "branch" && sum !== null;
+      const bc = branchMode ? await window.ide.gitBranchChanges(worktreePath, sum.base) : [];
+      setBranchChanges(bc);
+
       if (selectedRef.current) {
         const cur = selectedRef.current;
-        if (st.some((c) => c.path === cur)) {
+        if (branchMode) {
+          if (bc.some((c) => c.path === cur)) {
+            const d = await window.ide.gitBranchDiff(worktreePath, cur, sum.base);
+            setDiffText(d || "(No textual diff)");
+          } else {
+            setDiffText("(File has no changes against base)");
+          }
+        } else if (st.some((c) => c.path === cur)) {
           const d = await window.ide.gitDiff(worktreePath, cur);
           setDiffText(d || "(No textual diff)");
         } else {
@@ -75,8 +98,13 @@ export function ChangesTab({
   useEffect(() => {
     setSelectedChange(null);
     setDiffText("");
+    setView("uncommitted");
+    viewRef.current = "uncommitted";
+    setSummary(null);
+    setBranchChanges([]);
     setGitFeedback(null);
     setPrFormOpen(false);
+    setMergeOpen(false);
     setConfirmDiscardPath(null);
     void refresh();
   }, [worktreePath, isGit, refresh]);
@@ -94,7 +122,10 @@ export function ChangesTab({
   const openDiff = async (relPath: string) => {
     setSelectedChange(relPath);
     try {
-      const d = await window.ide.gitDiff(worktreePath, relPath);
+      const d =
+        view === "branch" && summary
+          ? await window.ide.gitBranchDiff(worktreePath, relPath, summary.base)
+          : await window.ide.gitDiff(worktreePath, relPath);
       setDiffText(d || "(No textual diff)");
     } catch (e) {
       setDiffText(`Error loading diff: ${String(e)}`);
@@ -111,6 +142,15 @@ export function ChangesTab({
     } catch (e) {
       setGitFeedback({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
+  };
+
+  const switchView = (next: "uncommitted" | "branch") => {
+    if (next === view) return;
+    viewRef.current = next;
+    setView(next);
+    setSelectedChange(null);
+    setDiffText("");
+    void refresh();
   };
 
   const stagedCount = changes.filter((c) => c.staged).length;
@@ -161,6 +201,25 @@ export function ChangesTab({
 
   return (
     <div className="inspector-split">
+      {mergeOpen && summary && (
+        <MergeModal
+          worktreePath={worktreePath}
+          summary={summary}
+          dirtyCount={changes.length}
+          onClose={() => setMergeOpen(false)}
+          onAskAgent={(prompt) => {
+            setMergeOpen(false);
+            onSendCommentToAgent(prompt);
+            setGitFeedback({ ok: true, text: "Asked the agent to resolve merge conflicts" });
+          }}
+          onMerged={(cleaned) => {
+            setMergeOpen(false);
+            setGitFeedback({ ok: true, text: `Merged into ${summary.base}` });
+            onWorktreeMerged(worktreePath, cleaned);
+            void refresh();
+          }}
+        />
+      )}
       <div className="git-remote-bar">
         <button
           type="button"
@@ -202,6 +261,23 @@ export function ChangesTab({
           <GitPullRequest size={12} />
           <span>Create PR</span>
         </button>
+        {summary && (
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ padding: "3px 7px", fontSize: 11.5 }}
+            title={
+              summary.ahead === 0
+                ? `Nothing to merge into ${summary.base}`
+                : `Merge into ${summary.base}`
+            }
+            disabled={summary.ahead === 0}
+            onClick={() => setMergeOpen(true)}
+          >
+            <GitMerge size={12} />
+            <span>Merge</span>
+          </button>
+        )}
       </div>
 
       {prFormOpen && (
@@ -267,6 +343,33 @@ export function ChangesTab({
         </form>
       )}
 
+      {summary && (
+        <div className="view-switch" role="tablist" aria-label="Diff scope">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "uncommitted"}
+            className={view === "uncommitted" ? "active" : ""}
+            onClick={() => switchView("uncommitted")}
+          >
+            Uncommitted
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "branch"}
+            className={view === "branch" ? "active" : ""}
+            onClick={() => switchView("branch")}
+            title={`Committed changes since diverging from ${summary.base}`}
+          >
+            vs {summary.base}
+          </button>
+          <span className="view-switch-meta">
+            ↑{summary.ahead} ↓{summary.behind} · {summary.files} file{summary.files === 1 ? "" : "s"}
+          </span>
+        </div>
+      )}
+
       {gitFeedback && (
         <div className={`git-toast ${gitFeedback.ok ? "ok" : "err"}`}>
           <span>{gitFeedback.text}</span>
@@ -280,7 +383,25 @@ export function ChangesTab({
       )}
 
       <div className="inspector-list">
-        {changes.length === 0 ? (
+        {view === "branch" && summary ? (
+          branchChanges.length === 0 ? (
+            <div style={{ padding: 12, color: "var(--ink-subtle)", fontSize: 12 }}>
+              No committed changes against {summary.base}.
+            </div>
+          ) : (
+            branchChanges.map((c) => (
+              <div
+                key={c.path}
+                className={`change-row ${selectedChange === c.path ? "active" : ""}`}
+                onClick={() => void openDiff(c.path)}
+                title={c.path}
+              >
+                <span className={`st-badge st-${c.status}`}>{c.status}</span>
+                <span className="change-path">{c.path}</span>
+              </div>
+            ))
+          )
+        ) : changes.length === 0 ? (
           <div style={{ padding: 12, color: "var(--ink-subtle)", fontSize: 12 }}>
             Working tree is clean.
           </div>
