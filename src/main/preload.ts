@@ -15,6 +15,7 @@ import type {
   TerminalOutputEvent,
   UiLayoutState,
   WorkspaceTask,
+  UndoMergeParams,
 } from "../shared/types";
 
 const api: IdeApi = {
@@ -55,6 +56,7 @@ const api: IdeApi = {
     ipcRenderer.invoke("git:branch-diff", worktreePath, relPath, base),
   mergeWorktree: (worktreePath: string, strategy: string, message?: string, cleanup?: boolean) =>
     ipcRenderer.invoke("git:merge", worktreePath, strategy, message, cleanup),
+  undoMerge: (params: UndoMergeParams) => ipcRenderer.invoke("git:undo-merge", params),
   gitStatus: (worktreePath: string) => ipcRenderer.invoke("git:status", worktreePath),
   gitDiff: (worktreePath: string, relPath?: string) =>
     ipcRenderer.invoke("git:diff", worktreePath, relPath),

@@ -12,12 +12,12 @@ import {
   gitUnstage,
 } from "../git/actions";
 import { getBranchChanges, getBranchDiff, getBranchSummary } from "../git/branch";
-import { mergeWorktree } from "../git/merge";
+import { mergeWorktree, undoMerge } from "../git/merge";
 import { listWorktreeDir, readWorktreeFile, writeWorktreeFile } from "../git/files";
 import { listAllWorktreeFiles, searchWorktreeText } from "../git/search";
 import { discoverWorktreeTasks } from "../git/tasks";
 import type { PtyManager } from "../pty/manager";
-import type { MergeStrategy, WorkspaceTask } from "../../shared/types";
+import type { MergeStrategy, UndoMergeParams, WorkspaceTask } from "../../shared/types";
 
 export function registerGitAndFileIpc(ptyManager: PtyManager): void {
   ipcMain.handle("files:list", (_ev, worktreePath: string, relDir?: string) =>
@@ -57,6 +57,7 @@ export function registerGitAndFileIpc(ptyManager: PtyManager): void {
         ptyManager.closeAllForWorktree(worktreePath),
       ),
   );
+  ipcMain.handle("git:undo-merge", (_ev, params: UndoMergeParams) => undoMerge(params));
   ipcMain.handle("git:status", (_ev, worktreePath: string) => getGitStatus(worktreePath));
   ipcMain.handle("git:diff", (_ev, worktreePath: string, relPath?: string) =>
     getGitDiff(worktreePath, relPath),

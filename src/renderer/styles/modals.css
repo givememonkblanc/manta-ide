@@ -275,3 +275,11 @@
 .env-detail { color: var(--ink-muted); font: 11px var(--font-mono, monospace); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .env-action { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--primary-text); background: none; border: 1px solid var(--border, rgba(255,255,255,.1)); border-radius: 6px; padding: 4px 8px; cursor: pointer; text-decoration: none; }
 .env-action:hover { background: var(--surface-hover, rgba(255,255,255,.05)); }
+
+/* Undo-merge bar: above modals, so it is reachable right after the merge dialog closes. */
+.undo-bar { position: fixed; left: 50%; top: 56px; transform: translateX(-50%); z-index: 1000; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: min(640px, 92vw); padding: 9px 12px; background: var(--surface-3, #1b1d22); border: 1px solid var(--border, rgba(255,255,255,.14)); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.45); font-size: 13px; animation: undo-bar-in var(--motion-base, 180ms) ease-out; }
+.undo-bar code { font: 12px var(--font-mono, monospace); color: var(--primary-text); }
+.undo-bar .preset-btn { display: inline-flex; align-items: center; gap: 5px; }
+.undo-bar-error { flex-basis: 100%; color: var(--danger-text); font-size: 12px; line-height: 1.4; }
+@keyframes undo-bar-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce) { .undo-bar { animation: none; } }

@@ -25,6 +25,8 @@ import type {
   GitChangeEntry,
   MergeResult,
   MergeStrategy,
+  UndoMergeParams,
+  UndoMergeResult,
   RepoState,
   SearchMatch,
   UiLayoutState,
@@ -83,6 +85,8 @@ export interface IdeApi {
     message?: string,
     cleanup?: boolean,
   ): Promise<MergeResult>;
+  /** Resets the base branch to before the merge, if nothing newer would be lost. Rejects otherwise. */
+  undoMerge(params: UndoMergeParams): Promise<UndoMergeResult>;
   /** Runs a verification command in the worktree. Rejects when the command cannot be started. */
   runCheck(worktreePath: string, command: string, timeoutMs?: number): Promise<CheckResult>;
   checkEnvironment(): Promise<EnvironmentReport>;

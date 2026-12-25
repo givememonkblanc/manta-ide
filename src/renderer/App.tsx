@@ -15,6 +15,7 @@ import { CommandPalette, type PaletteCommand } from "./features/modals/CommandPa
 import { DeleteWorktreeModal } from "./features/modals/DeleteWorktreeModal";
 import { CompareModal } from "./features/fanout/CompareModal";
 import { FanoutModal } from "./features/fanout/FanoutModal";
+import { UndoMergeBar } from "./features/modals/UndoMergeBar";
 import { EnvironmentModal } from "./features/modals/EnvironmentModal";
 import { environmentVerdict } from "../shared/environment";
 import { NewWorktreeModal } from "./features/modals/NewWorktreeModal";
@@ -457,6 +458,7 @@ export function App() {
         />
       )}
 
+      <UndoMergeBar onUndone={() => void ws.refreshRepos()} />
       {paletteOpen && (
         <CommandPalette commands={paletteCommands} onClose={() => setPaletteOpen(false)} />
       )}
