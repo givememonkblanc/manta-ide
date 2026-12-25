@@ -8,7 +8,7 @@ Experimental native desktop shell replacing Electron (~142 MB installer / Chromi
 | --- | --- | --- |
 | **Desktop window** | Bundled Chromium (~120 MB) | OS WebView (`dlopen` GTK3 + WebKit2GTK on Linux, Edge `--app` on Windows, system WebView on macOS) |
 | **IPC & UI hosting** | Electron preload + Node main | Zero-dep Rust HTTP/1.1 + SSE localhost server (`127.0.0.1:0`, 256-bit Bearer token, CSP-safe `/__manta_bridge.js`) |
-| **PTY terminals** | `node-pty` / Python bridge | Direct Unix `openpty`/`fork`/`TIOCSWINSZ` C-ABI FFI (Windows ConPTY upgrade planned) |
+| **PTY terminals** | `node-pty` / Python bridge | Direct Unix `openpty`/`fork`/`TIOCSWINSZ` C-ABI FFI; Windows `CreatePseudoConsole` (ConPTY) FFI, exercised by the `windows-latest` CI tests |
 | **Git worktrees, diff, search, ACP chat** | TypeScript / Node.js | Pure Rust `std` (`src/git.rs`, `src/chat.rs`, `src/security.rs`) |
 | **Release binary size** | ~142 MB installer / ~163 MB ZIP | **~590 KB** (`manta-desktop`) + ~700 KB static React bundle (`dist/renderer/`) |
 | **Idle backend RSS** | ~180–260 MB | **~2.6 MB** (Rust server) + OS WebView process |

@@ -162,7 +162,19 @@ pub fn create_worktree(
     Ok(canonical_path(&target).to_string_lossy().to_string())
 }
 
-pub fn remove_worktree(repo_path: &str, wt_path: &str, force: bool) -> Result<(), String> {
+/// Removes a worktree. `branch_mode` controls its branch: `"none"` keeps it, `"safe"` deletes it only
+/// if already merged into the base branch (checked *before* anything is removed), `"force"` deletes
+/// it even with unmerged commits (recover with `git branch <name> <sha>`).
+pub fn remove_worktree(
+    repo_path: &str,
+    wt_path: &str,
+    force: bool,
+    branch_mode: &str,
+    before_remove: &dyn Fn(),
+) -> Result<(), String> {
+    if !matches!(branch_mode, "none" | "safe" | "force") {
+        return Err(format!("Unknown branch mode: '{branch_mode}'"));
+    }
     let (root, is_git) = resolve_workspace_path(repo_path)?;
     if !is_git {
         return Err("Not a Git repository".to_string());
@@ -172,10 +184,39 @@ pub fn remove_worktree(repo_path: &str, wt_path: &str, force: bool) -> Result<()
         return Err("Cannot remove primary repository worktree".to_string());
     }
     let target_s = target.to_string_lossy().to_string();
+
+    // Preflight: decide whether the branch may be deleted before touching the worktree.
+    let mut doomed_branch: Option<String> = None;
+    if branch_mode != "none" {
+        let branch = run_git(&target, &["rev-parse", "--abbrev-ref", "HEAD"])?.trim().to_string();
+        if branch.is_empty() || branch == "HEAD" {
+            return Err("Worktree is on a detached HEAD; there is no branch to delete".to_string());
+        }
+        let root_branch = run_git(&root, &["rev-parse", "--abbrev-ref", "HEAD"])?.trim().to_string();
+        if branch == root_branch {
+            return Err(format!("Refusing to delete '{branch}': it is the primary worktree's branch"));
+        }
+        if branch_mode == "safe" {
+            let merged = run_git(&root, &["merge-base", "--is-ancestor", &branch, &root_branch]).is_ok();
+            if !merged {
+                return Err(format!(
+                    "Branch '{branch}' has commits not merged into '{root_branch}'; merge it first or choose to delete it anyway"
+                ));
+            }
+        }
+        doomed_branch = Some(branch);
+    }
+
+    // Preflight passed: release terminals holding the directory (required on Windows).
+    before_remove();
     if force {
         run_git(&root, &["worktree", "remove", "--force", &target_s])?;
     } else {
         run_git(&root, &["worktree", "remove", &target_s])?;
+    }
+    if let Some(branch) = doomed_branch {
+        let flag = if branch_mode == "force" { "-D" } else { "-d" };
+        run_git(&root, &["branch", flag, &branch])?;
     }
     Ok(())
 }
@@ -409,6 +450,190 @@ pub fn git_diff(wt: &str, rel: Option<&str>) -> String {
         }
     }
     String::new()
+}
+
+/// Rejects option-like or unresolvable refs before they reach git.
+fn verify_ref(cwd: &Path, base: &str) -> Result<String, String> {
+    let clean = base.trim();
+    if clean.is_empty() || clean.starts_with('-') {
+        return Err(format!("Invalid base ref: '{base}'"));
+    }
+    run_git(cwd, &["rev-parse", "--verify", "--quiet", &format!("{clean}^{{commit}}")])
+        .map_err(|_| format!("Unknown base ref: '{clean}'"))?;
+    Ok(clean.to_string())
+}
+
+/// Default comparison base: the branch checked out in the primary worktree.
+/// `None` for the primary worktree itself, detached HEADs, or non-Git folders.
+pub fn detect_base_branch(wt: &str) -> Option<String> {
+    let (root, is_git) = resolve_workspace_path(wt).ok()?;
+    if !is_git {
+        return None;
+    }
+    let root_branch = run_git(&root, &["rev-parse", "--abbrev-ref", "HEAD"]).ok()?.trim().to_string();
+    let own_branch = run_git(Path::new(wt), &["rev-parse", "--abbrev-ref", "HEAD"]).ok()?.trim().to_string();
+    if root_branch.is_empty() || root_branch == "HEAD" || root_branch == own_branch {
+        return None;
+    }
+    Some(root_branch)
+}
+
+fn resolve_base(wt: &str, base: Option<&str>) -> Result<String, String> {
+    let chosen = match base {
+        Some(b) => b.to_string(),
+        None => detect_base_branch(wt).ok_or("No base branch to compare against")?,
+    };
+    verify_ref(Path::new(wt), &chosen)
+}
+
+/// Ahead/behind and changed-file count of a worktree branch relative to its base (`Null` if none).
+pub fn branch_summary(wt: &str, base: Option<&str>) -> Json {
+    let root = Path::new(wt);
+    let Ok(base) = resolve_base(wt, base) else {
+        return Json::Null;
+    };
+    let range = format!("{base}...HEAD");
+    let Ok(counts) = run_git(root, &["rev-list", "--left-right", "--count", &range]) else {
+        return Json::Null;
+    };
+    let mut parts = counts.split_whitespace().map(|n| n.parse::<usize>().unwrap_or(0));
+    let behind = parts.next().unwrap_or(0);
+    let ahead = parts.next().unwrap_or(0);
+    let files = run_git(root, &["diff", "--name-only", &range])
+        .map(|s| s.lines().filter(|l| !l.trim().is_empty()).count())
+        .unwrap_or(0);
+    let mut m = Json::obj();
+    m.insert("base".into(), Json::from(base));
+    m.insert("ahead".into(), Json::from(ahead));
+    m.insert("behind".into(), Json::from(behind));
+    m.insert("files".into(), Json::from(files));
+    Json::Obj(m)
+}
+
+/// Files changed on this branch since it diverged from `base` (committed changes only).
+pub fn branch_changes(wt: &str, base: Option<&str>) -> Result<Json, String> {
+    let base = resolve_base(wt, base)?;
+    let range = format!("{base}...HEAD");
+    let out = run_git(
+        Path::new(wt),
+        &["-c", "core.quotepath=false", "diff", "--name-status", "-M", &range],
+    )?;
+    let mut list = Vec::new();
+    for line in out.lines() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = line.split('\t').collect();
+        let code = parts.first().and_then(|c| c.chars().next()).unwrap_or('M');
+        let Some(file) = parts.last() else { continue };
+        let status = if code == 'R' { 'M' } else { code };
+        let mut m = Json::obj();
+        m.insert("path".into(), Json::from(*file));
+        m.insert("status".into(), Json::from(status.to_string()));
+        list.push(Json::Obj(m));
+    }
+    Ok(Json::Arr(list))
+}
+
+/// Unified diff of committed branch changes against the merge-base with `base`.
+pub fn branch_diff(wt: &str, rel: Option<&str>, base: Option<&str>) -> Result<String, String> {
+    let root = Path::new(wt);
+    let base = resolve_base(wt, base)?;
+    let range = format!("{base}...HEAD");
+    let mut args = vec!["-c", "core.quotepath=false", "diff", range.as_str()];
+    if let Some(r) = rel.filter(|s| !s.is_empty()) {
+        safe_resolve_inside(root, r)?;
+        args.push("--");
+        args.push(r);
+    }
+    run_git(root, &args)
+}
+
+/// Merges a worktree branch into its base branch (checked out in the primary worktree).
+///
+/// `strategy` is `"no-ff"` or `"squash"`. Refuses if either side has uncommitted changes or the
+/// branch has nothing new. On conflict the merge is aborted so the repository is left untouched
+/// and `{ merged: false, conflicts: [...] }` is returned. With `cleanup`, the worktree and its
+/// branch are removed after a successful merge; `branchTip` allows recovering the branch.
+pub fn merge_worktree(
+    wt: &str,
+    strategy: &str,
+    message: Option<&str>,
+    cleanup: bool,
+    before_cleanup: &dyn Fn(),
+) -> Result<Json, String> {
+    if strategy != "no-ff" && strategy != "squash" {
+        return Err(format!("Unknown merge strategy: '{strategy}'"));
+    }
+    let wt_path = Path::new(wt);
+    let (root, is_git) = resolve_workspace_path(wt)?;
+    if !is_git {
+        return Err("Not a Git repository".to_string());
+    }
+    let base = detect_base_branch(wt).ok_or("This worktree has no base branch to merge into")?;
+    let branch = run_git(wt_path, &["rev-parse", "--abbrev-ref", "HEAD"])?.trim().to_string();
+    if branch.is_empty() || branch == "HEAD" {
+        return Err("Cannot merge a detached HEAD".to_string());
+    }
+    if count_dirty(wt_path) > 0 {
+        return Err("Commit or discard uncommitted changes in the worktree before merging".to_string());
+    }
+    if count_dirty(&root) > 0 {
+        return Err(format!("The primary worktree ({base}) has uncommitted changes; clean it before merging"));
+    }
+    let ahead = branch_summary(wt, Some(&base)).get("ahead").and_then(Json::as_i64).unwrap_or(0);
+    if ahead == 0 {
+        return Err(format!("Nothing to merge: '{branch}' has no commits beyond '{base}'"));
+    }
+
+    let default_msg = format!("Merge branch '{branch}' into {base}");
+    let msg = message.map(str::trim).filter(|m| !m.is_empty()).unwrap_or(&default_msg).to_string();
+    let attempt = if strategy == "squash" {
+        run_git(&root, &["merge", "--squash", &branch])
+            .and_then(|_| run_git(&root, &["commit", "-m", &msg]))
+    } else {
+        run_git(&root, &["merge", "--no-ff", "-m", &msg, &branch])
+    };
+
+    let mut result = Json::obj();
+    result.insert("base".into(), Json::from(base.as_str()));
+    result.insert("branch".into(), Json::from(branch.as_str()));
+    if let Err(err) = attempt {
+        let conflicts: Vec<Json> = run_git(&root, &["diff", "--name-only", "--diff-filter=U"])
+            .unwrap_or_default()
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(Json::from)
+            .collect();
+        // Leave the primary worktree exactly as it was.
+        let _ = run_git(&root, &["merge", "--abort"]);
+        let _ = run_git(&root, &["reset", "--merge"]);
+        if conflicts.is_empty() {
+            return Err(err);
+        }
+        result.insert("merged".into(), Json::from(false));
+        result.insert("conflicts".into(), Json::Arr(conflicts));
+        result.insert("cleaned".into(), Json::from(false));
+        return Ok(Json::Obj(result));
+    }
+
+    result.insert("merged".into(), Json::from(true));
+    result.insert("conflicts".into(), Json::Arr(Vec::new()));
+    let tip = run_git(wt_path, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()).unwrap_or_default();
+    let mut cleaned = false;
+    if cleanup {
+        let root_s = root.to_string_lossy().to_string();
+        // Release terminals holding the directory (required on Windows) only once the merge landed.
+        before_cleanup();
+        remove_worktree(&root_s, wt, false, "none", &|| {})?;
+        // `-D`: a squash merge leaves the branch unmerged by ancestry even though its content landed.
+        run_git(&root, &["branch", "-D", &branch])?;
+        cleaned = true;
+        result.insert("branchTip".into(), Json::from(tip));
+    }
+    result.insert("cleaned".into(), Json::from(cleaned));
+    Ok(Json::Obj(result))
 }
 
 pub fn git_stage(wt: &str, rel: Option<&str>) -> Result<(), String> {
@@ -658,7 +883,192 @@ mod tests {
         assert!(git_diff(&wt, Some("hello.txt")).contains("+after"));
         assert!(git_status(&repo_s).as_arr().unwrap().is_empty());
 
-        remove_worktree(&repo_s, &wt, true).unwrap();
+        remove_worktree(&repo_s, &wt, true, "none", &|| {}).unwrap();
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn compares_branch_against_base_after_commit() {
+        let base = std::env::temp_dir().join(format!("manta-native-branch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let repo = base.join("demo");
+        fs::create_dir_all(&repo).unwrap();
+        let ident = ["-c", "user.name=Test", "-c", "user.email=test@example.org"];
+        let commit = |dir: &Path, msg: &str| {
+            let mut args = ident.to_vec();
+            args.extend(["commit", "-qm", msg]);
+            run_git(dir, &args).unwrap();
+        };
+        run_git(&repo, &["init", "-q", "-b", "main"]).unwrap();
+        fs::write(repo.join("hello.txt"), "before\n").unwrap();
+        run_git(&repo, &["add", "."]).unwrap();
+        commit(&repo, "init");
+
+        let repo_s = repo.to_string_lossy().to_string();
+        let wt = create_worktree(&repo_s, "feat/cmp", None).unwrap();
+        assert_eq!(detect_base_branch(&repo_s), None);
+        assert!(matches!(branch_summary(&repo_s, None), Json::Null));
+        assert_eq!(detect_base_branch(&wt).as_deref(), Some("main"));
+
+        write_file_safe(&wt, "new.txt", "hi\n").unwrap();
+        write_file_safe(&wt, "hello.txt", "before\nline3\n").unwrap();
+        run_git(Path::new(&wt), &["add", "-A"]).unwrap();
+        commit(Path::new(&wt), "agent work");
+
+        // Uncommitted view is empty after the commit; the branch view still shows the work.
+        assert!(git_status(&wt).as_arr().unwrap().is_empty());
+        let sum = branch_summary(&wt, None);
+        assert_eq!(sum.get("base").and_then(Json::as_str), Some("main"));
+        assert_eq!(sum.get("ahead").and_then(Json::as_i64), Some(1));
+        assert_eq!(sum.get("behind").and_then(Json::as_i64), Some(0));
+        assert_eq!(sum.get("files").and_then(Json::as_i64), Some(2));
+        let changes = branch_changes(&wt, None).unwrap();
+        let mut seen: Vec<String> = changes
+            .as_arr()
+            .unwrap()
+            .iter()
+            .map(|c| {
+                format!(
+                    "{}:{}",
+                    c.get("status").and_then(Json::as_str).unwrap(),
+                    c.get("path").and_then(Json::as_str).unwrap()
+                )
+            })
+            .collect();
+        seen.sort();
+        assert_eq!(seen, vec!["A:new.txt".to_string(), "M:hello.txt".to_string()]);
+        assert!(branch_diff(&wt, Some("hello.txt"), None).unwrap().contains("+line3"));
+
+        // Advancing main shows up as behind without leaking into the branch diff.
+        fs::write(repo.join("main-only.txt"), "x\n").unwrap();
+        run_git(&repo, &["add", "."]).unwrap();
+        commit(&repo, "main moves");
+        assert_eq!(branch_summary(&wt, None).get("behind").and_then(Json::as_i64), Some(1));
+        let after = branch_changes(&wt, None).unwrap();
+        assert!(!after
+            .as_arr()
+            .unwrap()
+            .iter()
+            .any(|c| c.get("path").and_then(Json::as_str) == Some("main-only.txt")));
+
+        // Option-like refs, unknown refs, and path escapes are rejected.
+        assert!(branch_diff(&wt, None, Some("--output=/tmp/x")).is_err());
+        assert!(branch_changes(&wt, Some("no-such-ref")).is_err());
+        assert!(branch_diff(&wt, Some("../escape.txt"), None).is_err());
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn merges_worktree_branch_and_aborts_on_conflict() {
+        let base = std::env::temp_dir().join(format!("manta-native-merge-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let repo = base.join("demo");
+        fs::create_dir_all(&repo).unwrap();
+        run_git(&repo, &["init", "-q", "-b", "main"]).unwrap();
+        run_git(&repo, &["config", "user.name", "Test"]).unwrap();
+        run_git(&repo, &["config", "user.email", "test@example.org"]).unwrap();
+        fs::write(repo.join("hello.txt"), "before\n").unwrap();
+        run_git(&repo, &["add", "."]).unwrap();
+        run_git(&repo, &["commit", "-qm", "init"]).unwrap();
+        let repo_s = repo.to_string_lossy().to_string();
+        let commit_all = |dir: &Path, msg: &str| {
+            run_git(dir, &["add", "-A"]).unwrap();
+            run_git(dir, &["commit", "-qm", msg]).unwrap();
+        };
+
+        // Guards: primary worktree, nothing to merge, bad strategy, dirty worktree.
+        assert!(merge_worktree(&repo_s, "no-ff", None, false, &|| {}).is_err());
+        let wt = create_worktree(&repo_s, "feat/ok", None).unwrap();
+        assert!(merge_worktree(&wt, "no-ff", None, false, &|| {}).unwrap_err().contains("Nothing to merge"));
+        assert!(merge_worktree(&wt, "rebase", None, false, &|| {}).is_err());
+        write_file_safe(&wt, "a.txt", "a\n").unwrap();
+        assert!(merge_worktree(&wt, "no-ff", None, false, &|| {}).unwrap_err().contains("uncommitted"));
+        commit_all(Path::new(&wt), "add a");
+
+        // Successful --no-ff merge with cleanup removes worktree and branch, keeps a merge commit.
+        let res = merge_worktree(&wt, "no-ff", None, true, &|| {}).unwrap();
+        assert_eq!(res.get("merged").and_then(Json::as_bool), Some(true));
+        assert_eq!(res.get("cleaned").and_then(Json::as_bool), Some(true));
+        assert!(repo.join("a.txt").exists());
+        assert!(!Path::new(&wt).exists());
+        assert!(!list_branches(&repo_s).contains(&"feat/ok".to_string()));
+        let parents = run_git(&repo, &["log", "-1", "--pretty=%P"]).unwrap();
+        assert_eq!(parents.split_whitespace().count(), 2);
+        let tip = res.get("branchTip").and_then(Json::as_str).unwrap().to_string();
+        run_git(&repo, &["branch", "recovered", &tip]).unwrap();
+
+        // Squash merge produces a single-parent commit with the given message.
+        let wt2 = create_worktree(&repo_s, "feat/squash", None).unwrap();
+        write_file_safe(&wt2, "b.txt", "1\n").unwrap();
+        commit_all(Path::new(&wt2), "b1");
+        write_file_safe(&wt2, "b.txt", "2\n").unwrap();
+        commit_all(Path::new(&wt2), "b2");
+        let res = merge_worktree(&wt2, "squash", Some("Add b"), false, &|| {}).unwrap();
+        assert_eq!(res.get("merged").and_then(Json::as_bool), Some(true));
+        assert_eq!(run_git(&repo, &["log", "-1", "--pretty=%s"]).unwrap().trim(), "Add b");
+        assert_eq!(run_git(&repo, &["log", "-1", "--pretty=%P"]).unwrap().split_whitespace().count(), 1);
+        assert!(Path::new(&wt2).exists(), "no cleanup requested");
+
+        // Conflict: merge is aborted, conflicts reported, primary worktree left clean.
+        let wt3 = create_worktree(&repo_s, "feat/conflict", None).unwrap();
+        write_file_safe(&wt3, "hello.txt", "branch side\n").unwrap();
+        commit_all(Path::new(&wt3), "branch edit");
+        fs::write(repo.join("hello.txt"), "main side\n").unwrap();
+        commit_all(&repo, "main edit");
+        let head_before = run_git(&repo, &["rev-parse", "HEAD"]).unwrap();
+        let res = merge_worktree(&wt3, "no-ff", None, true, &|| {}).unwrap();
+        assert_eq!(res.get("merged").and_then(Json::as_bool), Some(false));
+        let conflicts = res.get("conflicts").and_then(Json::as_arr).unwrap();
+        assert_eq!(conflicts[0].as_str(), Some("hello.txt"));
+        assert_eq!(count_dirty(&repo), 0);
+        assert_eq!(run_git(&repo, &["rev-parse", "HEAD"]).unwrap(), head_before);
+        assert!(Path::new(&wt3).exists(), "conflicting worktree must be kept");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn removes_worktree_with_branch_cleanup_modes() {
+        let base = std::env::temp_dir().join(format!("manta-native-rmbranch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let repo = base.join("demo");
+        fs::create_dir_all(&repo).unwrap();
+        run_git(&repo, &["init", "-q", "-b", "main"]).unwrap();
+        run_git(&repo, &["config", "user.name", "Test"]).unwrap();
+        run_git(&repo, &["config", "user.email", "test@example.org"]).unwrap();
+        fs::write(repo.join("hello.txt"), "x\n").unwrap();
+        run_git(&repo, &["add", "."]).unwrap();
+        run_git(&repo, &["commit", "-qm", "init"]).unwrap();
+        let repo_s = repo.to_string_lossy().to_string();
+        let branches = || list_branches(&repo_s);
+
+        assert!(remove_worktree(&repo_s, &repo_s, false, "none", &|| {}).is_err(), "primary is protected");
+        assert!(remove_worktree(&repo_s, &repo_s, false, "bogus", &|| {}).is_err());
+
+        // Unmerged commit: safe mode refuses *before* removing anything; force deletes both.
+        let wt = create_worktree(&repo_s, "feat/unmerged", None).unwrap();
+        write_file_safe(&wt, "n.txt", "n\n").unwrap();
+        run_git(Path::new(&wt), &["add", "-A"]).unwrap();
+        run_git(Path::new(&wt), &["commit", "-qm", "work"]).unwrap();
+        let tip = run_git(Path::new(&wt), &["rev-parse", "HEAD"]).unwrap().trim().to_string();
+        let err = remove_worktree(&repo_s, &wt, false, "safe", &|| {}).unwrap_err();
+        assert!(err.contains("not merged"), "{err}");
+        assert!(Path::new(&wt).exists() && branches().contains(&"feat/unmerged".to_string()));
+        remove_worktree(&repo_s, &wt, false, "none", &|| {}).unwrap();
+        assert!(branches().contains(&"feat/unmerged".to_string()), "none keeps the branch");
+        run_git(&repo, &["worktree", "prune"]).unwrap();
+        let wt = create_worktree(&repo_s, "feat/unmerged", None).unwrap();
+        remove_worktree(&repo_s, &wt, false, "force", &|| {}).unwrap();
+        assert!(!branches().contains(&"feat/unmerged".to_string()));
+        run_git(&repo, &["branch", "recovered", &tip]).unwrap();
+
+        // Already merged: safe mode deletes the branch along with the worktree.
+        let wt = create_worktree(&repo_s, "feat/merged", None).unwrap();
+        remove_worktree(&repo_s, &wt, false, "safe", &|| {}).unwrap();
+        assert!(!Path::new(&wt).exists());
+        assert!(!branches().contains(&"feat/merged".to_string()));
+
         let _ = fs::remove_dir_all(&base);
     }
 }
