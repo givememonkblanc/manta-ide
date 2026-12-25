@@ -1,4 +1,6 @@
-import { Folder, FolderGit2, FolderPlus, GitBranch, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Folder, FolderGit2, FolderPlus, GitBranch, Plus, RefreshCw, Split, Trash2 } from "lucide-react";
+
+import type { FanoutGroup } from "../../../shared/fanout";
 
 import type { RepoState, TerminalSessionInfo, WorktreeInfo } from "../../../shared/types";
 import { STATUS_LABEL, type WorktreeStatus } from "../../../shared/worktreeStatus";
@@ -11,6 +13,9 @@ interface SidebarProps {
   unreadIds: Set<string>;
   statuses: Map<string, WorktreeStatus>;
   statusCounts: Record<WorktreeStatus, number>;
+  fanoutGroups: FanoutGroup[];
+  onOpenFanout: (repo: RepoState) => void;
+  onOpenCompare: (group: FanoutGroup) => void;
   onSelectWorktree: (worktreePath: string) => void;
   onAddRepo: () => void;
   onRemoveRepo: (repoPath: string) => void;
@@ -27,6 +32,9 @@ export function Sidebar({
   unreadIds,
   statuses,
   statusCounts,
+  fanoutGroups,
+  onOpenFanout,
+  onOpenCompare,
   onSelectWorktree,
   onAddRepo,
   onRemoveRepo,
@@ -99,6 +107,16 @@ export function Sidebar({
                     <Plus size={13} />
                   </button>
                 )}
+                {repo.isGit && (
+                  <button
+                    className="icon-btn"
+                    style={{ padding: "2px 5px" }}
+                    onClick={() => onOpenFanout(repo)}
+                    title="Fan out a task to several agents and compare the results"
+                  >
+                    <Split size={13} />
+                  </button>
+                )}
                 <button
                   className="icon-btn"
                   style={{ padding: "2px 5px" }}
@@ -109,6 +127,24 @@ export function Sidebar({
                 </button>
               </div>
             </div>
+
+            {fanoutGroups.some((g) => g.repoPath === repo.path) && (
+              <div className="fanout-list">
+                {fanoutGroups
+                  .filter((g) => g.repoPath === repo.path)
+                  .map((g) => (
+                    <button
+                      key={g.group}
+                      className="fanout-row"
+                      onClick={() => onOpenCompare(g)}
+                      title="Compare the results side by side"
+                    >
+                      <span className="fanout-name">⑂ {g.group}</span>
+                      <span>{g.members.length} agents · Compare</span>
+                    </button>
+                  ))}
+              </div>
+            )}
 
             {repo.worktrees.map((wt) => {
               const isActive = wt.path === activeWorktree;

@@ -5,6 +5,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Added
+- **Fan out a task.** Send one prompt to several agents (chat or terminal), each in its own `fanout/<group>/<agent>` worktree, then **compare** their results side by side, merge the best one and discard the rest. Groups are recognized from branch names, so they survive restarts.
 - **Merge worktrees back.** A **Merge** action in **Changes** merges a worktree branch into its base branch with a merge commit or a squash. It refuses on uncommitted changes, aborts cleanly on conflict and leaves the primary checkout untouched. Optionally removes the worktree and branch afterwards. Also available as `POST /v1/worktrees/merge` on the local control API.
 - **Review committed work.** **Changes** now switches between *Uncommitted* and *vs base*, with ahead/behind and file counts, so an agent's commits stay reviewable.
 - **Ask the agent to resolve conflicts** directly from the merge dialog.
@@ -19,6 +20,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Native terminals decode UTF-8 correctly across read boundaries.
 
 ### Fixed
+- Native shell: `createWorktree` ignored the selected base branch (it read `baseBranch` while the UI sends `baseRef`) and never ran the setup script.
 - Native shell: opening a terminal could deadlock because the child process modified the environment between `fork` and `exec`.
 - Native shell: the Changes tab could fail to refresh because newer RPC methods were missing from the injected bridge. A test now guards against this.
 

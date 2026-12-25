@@ -179,8 +179,25 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
             let p = args.first().ok_or("Missing createWorktree params")?;
             let repo_path = p.get("repoPath").and_then(Json::as_str).ok_or("Missing repoPath")?;
             let branch = p.get("branchName").and_then(Json::as_str).ok_or("Missing branchName")?;
-            let base = p.get("baseBranch").and_then(Json::as_str);
+            // The renderer sends `baseRef`; `baseBranch` is accepted for older callers.
+            let base = p
+                .get("baseRef")
+                .or_else(|| p.get("baseBranch"))
+                .and_then(Json::as_str)
+                .filter(|b| !b.trim().is_empty());
             let created = git::create_worktree(repo_path, branch, base)?;
+            // Mirror Electron: run the optional setup script in a shell tab of the new worktree.
+            if let Some(setup) = p.get("setupScript").and_then(Json::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                if let Ok(info) = st.pty.spawn(&created, "shell", 110, 32, None, Some("setup".into())) {
+                    if let Some(id) = info.get("id").and_then(Json::as_str) {
+                        let (pty, id, cmd) = (st.pty.clone(), id.to_string(), format!("{setup}\n"));
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(300));
+                            pty.write(&id, &cmd);
+                        });
+                    }
+                }
+            }
             let repos = st.store.lock().unwrap().list_repos();
             let mut m = Json::obj();
             m.insert("repos".into(), repos);
@@ -396,6 +413,49 @@ mod bridge_parity {
             }
         }
         assert!(missing.is_empty(), "bridge calls without RPC handler: {missing:?}");
+    }
+
+    #[test]
+    fn create_worktree_rpc_honors_base_ref() {
+        use super::{dispatch_rpc, AppState};
+        use crate::json::Json;
+        use std::process::Command;
+        let base = std::env::temp_dir().join(format!("manta-rpc-baseref-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let repo = base.join("demo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let git = |args: &[&str]| {
+            let ok = Command::new("git")
+                .args(["-c", "user.name=T", "-c", "user.email=t@e.c"])
+                .args(args)
+                .current_dir(&repo)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok, "git {args:?} failed");
+        };
+        git(&["init", "-q", "-b", "main"]);
+        std::fs::write(repo.join("a.txt"), "a").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", "init"]);
+        git(&["checkout", "-qb", "other"]);
+        std::fs::write(repo.join("only-on-other.txt"), "x").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", "other"]);
+        git(&["checkout", "-q", "main"]);
+
+        let state = AppState::new("t".into(), std::env::temp_dir(), Some(base.join("cfg")));
+        let mut params = Json::obj();
+        params.insert("repoPath".into(), Json::from(repo.to_string_lossy().to_string()));
+        params.insert("branchName".into(), Json::from("feat/from-other"));
+        params.insert("baseRef".into(), Json::from("other"));
+        let res = dispatch_rpc("createWorktree", &[Json::Obj(params)], &state).unwrap();
+        let created = res.get("createdPath").and_then(Json::as_str).unwrap();
+        assert!(
+            std::path::Path::new(created).join("only-on-other.txt").exists(),
+            "the worktree must start from the requested baseRef, not HEAD"
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// The renderer reads `window.ide.capabilities` on every render; the native bridge must define

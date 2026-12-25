@@ -44,6 +44,7 @@ impl Utf8Chunker {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 /// Quotes one argument following the `CommandLineToArgvW` rules.
 pub fn quote_arg(arg: &str) -> String {
     if !arg.is_empty() && !arg.contains([' ', '\t', '\n', '\x0b', '"']) {
@@ -71,6 +72,7 @@ pub fn quote_arg(arg: &str) -> String {
     out
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 /// Builds a single Windows command line from an argv vector.
 pub fn build_command_line(cmd: &[String]) -> String {
     cmd.iter().map(|a| quote_arg(a)).collect::<Vec<_>>().join(" ")

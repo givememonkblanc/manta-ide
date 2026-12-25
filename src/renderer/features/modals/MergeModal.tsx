@@ -9,8 +9,8 @@ interface MergeModalProps {
   dirtyCount: number;
   onClose: () => void;
   onMerged: (cleaned: boolean) => void;
-  /** Sends a prompt to the worktree's active agent (used to resolve conflicts). */
-  onAskAgent: (prompt: string) => void;
+  /** Sends a prompt to the worktree's active agent (used to resolve conflicts). Omit to hide the button. */
+  onAskAgent?: (prompt: string) => void;
 }
 
 /** Prompt asking the agent to bring the base branch in and fix conflicts on the branch side. */
@@ -101,7 +101,7 @@ export function MergeModal({ worktreePath, summary, dirtyCount, onClose, onMerge
             to merge {summary.base} into this branch and resolve them, then try again.
           </div>
         )}
-        {conflicts.length > 0 && (
+        {conflicts.length > 0 && onAskAgent && (
           <button
             type="button"
             className="preset-btn"
