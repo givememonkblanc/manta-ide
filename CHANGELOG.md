@@ -4,6 +4,10 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Fixed
+
+- Release workflow: the publish job now checks out the repo so release notes can be generated.
+
 ## [0.1.0-preview.4] - 2026-12-25
 
 ### Added
