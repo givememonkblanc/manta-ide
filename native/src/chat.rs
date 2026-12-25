@@ -765,6 +765,32 @@ fn dispose_acp_session(sess_arc: Arc<Mutex<AcpSession>>, polite_cancel: bool) {
     }
 }
 
+/// Formats a deterministic RFC 4122 UUID (36 chars) for a chat thread ID so `manta`, `remora`,
+/// and `reef` all accept `MANTA_TRACE_ID` as a strict UUID with zero external crates.
+fn thread_trace_uuid(tid: &str) -> String {
+    let mut h1: u64 = 0xcbf29ce484222325;
+    let mut h2: u64 = 0x100000001b3u64.wrapping_mul(0x9e3779b97f4a7c15);
+    for (i, &b) in tid.as_bytes().iter().enumerate() {
+        h1 ^= b as u64;
+        h1 = h1.wrapping_mul(0x100000001b3);
+        h2 ^= (b as u64).wrapping_add(i as u64);
+        h2 = h2.rotate_left(7).wrapping_mul(0x9e3779b185ebca87);
+    }
+    let mut bytes = [0u8; 16];
+    bytes[..8].copy_from_slice(&h1.to_be_bytes());
+    bytes[8..].copy_from_slice(&h2.to_be_bytes());
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    format!(
+        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        bytes[0], bytes[1], bytes[2], bytes[3],
+        bytes[4], bytes[5],
+        bytes[6], bytes[7],
+        bytes[8], bytes[9],
+        bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+    )
+}
+
 fn run_codex_oneshot(
     mode: &str,
     cwd: &str,
@@ -783,12 +809,13 @@ fn run_codex_oneshot(
         prompt.into(),
         if mode == "plan" { "--plan" } else { "--auto" }.into(),
     ];
+    let trace_id = thread_trace_uuid(tid);
     let mut command = Command::new(&cmd);
     command
         .args(&args)
         .current_dir(cwd)
         .env("MANTA_REMORA_CLIENT", "ide")
-        .env("MANTA_TRACE_ID", format!("ide-{tid}"))
+        .env("MANTA_TRACE_ID", &trace_id)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -859,7 +886,7 @@ fn run_persistent_acp_turn(
                     vec!["--backend".into(), "native".into(), "acp".into()],
                 )
             };
-            let trace_id = format!("ide-{tid}");
+            let trace_id = thread_trace_uuid(tid);
             let fresh = Arc::new(Mutex::new(AcpSession::spawn(&cmd, &args, cwd, &trace_id)?));
             acp_sessions
                 .lock()
@@ -1203,5 +1230,24 @@ for line in sys.stdin:
 
         mgr.close_all();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn thread_trace_uuid_is_strict_rfc4122_36_char_uuid() {
+        let u1 = thread_trace_uuid("chat_000001");
+        let u2 = thread_trace_uuid("chat_000001");
+        let u3 = thread_trace_uuid("chat_000002");
+        assert_eq!(u1, u2);
+        assert_ne!(u1, u3);
+        assert_eq!(u1.len(), 36);
+        let parts: Vec<&str> = u1.split('-').collect();
+        assert_eq!(parts.len(), 5);
+        assert_eq!(
+            parts.iter().map(|p| p.len()).collect::<Vec<_>>(),
+            vec![8, 4, 4, 4, 12]
+        );
+        assert!(parts[2].starts_with('4'));
+        assert!(matches!(parts[3].chars().next(), Some('8' | '9' | 'a' | 'b')));
+        assert!(u1.bytes().all(|b| b == b'-' || b.is_ascii_hexdigit()));
     }
 }
