@@ -148,9 +148,11 @@ cd native && cargo test && cargo build --release
 ./target/release/manta-desktop --dist ../dist/renderer
 ```
 
-## Manta Ecosystem
+## Manta Ecosystem (Open-Source Rust AI Infrastructure Toolkit)
 
-- **[Manta CLI](https://github.com/givememonkblanc/manta)** — Scratch-built Rust coding agent with full-screen TUI, parallel DAG tools, and ACP server (bundled inside Manta IDE releases).
-- **[Remora](https://github.com/givememonkblanc/remora)** — Local LLM gateway and cost router that pairs with Manta CLI & Manta IDE.
+- **[Manta CLI](https://github.com/givememonkblanc/manta)** — Scratch-built Rust coding agent with full-screen TUI, parallel DAG tools, ACP server, and `--verify` exit-code contract (bundled inside Manta IDE releases).
+- **[Remora](https://github.com/givememonkblanc/remora)** — Local LLM gateway, OpenAI/Anthropic translator, cost router, and sliding-window rate-limit/moderation guard.
+- **[Fin](https://github.com/givememonkblanc/fin)** — Local-first personal & operational agent with human-in-the-loop approval cards, audit log, and external execution.
+- **[Manta Lab](https://github.com/givememonkblanc/manta-lab)** — Evaluation & telemetry suite (`Reef` traces, `Arena` benchmarks, `Coral` dataset catalog, `Tide` local CI).
 
 Licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE).
