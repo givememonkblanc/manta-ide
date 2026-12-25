@@ -51,6 +51,27 @@ export interface MergeResult {
   cleaned: boolean;
   /** Last commit of the removed branch; recover with `git branch <name> <sha>`. */
   branchTip?: string;
+  /** Present on success; together they let the merge be undone while that is still safe. */
+  repoPath?: string;
+  worktreePath?: string;
+  preMergeHead?: string;
+  mergedHead?: string;
+}
+
+export interface UndoMergeParams {
+  repoPath: string;
+  base: string;
+  branch: string;
+  preMergeHead: string;
+  mergedHead: string;
+  branchTip?: string;
+  worktreePath?: string;
+}
+
+export interface UndoMergeResult {
+  undone: boolean;
+  /** Set when the merge had removed the worktree and it was recreated. */
+  restoredWorktreePath: string | null;
 }
 
 export interface FileTreeEntry {

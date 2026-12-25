@@ -586,6 +586,7 @@ pub fn merge_worktree(
         return Err(format!("Nothing to merge: '{branch}' has no commits beyond '{base}'"));
     }
 
+    let pre_merge_head = run_git(&root, &["rev-parse", "HEAD"])?.trim().to_string();
     let default_msg = format!("Merge branch '{branch}' into {base}");
     let msg = message.map(str::trim).filter(|m| !m.is_empty()).unwrap_or(&default_msg).to_string();
     let attempt = if strategy == "squash" {
@@ -620,6 +621,14 @@ pub fn merge_worktree(
 
     result.insert("merged".into(), Json::from(true));
     result.insert("conflicts".into(), Json::Arr(Vec::new()));
+    // What "undo" needs: where the primary checkout was, and where the merge left it.
+    result.insert("repoPath".into(), Json::from(root.to_string_lossy().to_string()));
+    result.insert("worktreePath".into(), Json::from(wt));
+    result.insert("preMergeHead".into(), Json::from(pre_merge_head));
+    result.insert(
+        "mergedHead".into(),
+        Json::from(run_git(&root, &["rev-parse", "HEAD"])?.trim().to_string()),
+    );
     let tip = run_git(wt_path, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()).unwrap_or_default();
     let mut cleaned = false;
     if cleanup {
@@ -634,6 +643,66 @@ pub fn merge_worktree(
     }
     result.insert("cleaned".into(), Json::from(cleaned));
     Ok(Json::Obj(result))
+}
+
+fn is_commit_id(s: &str) -> bool {
+    (7..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Undoes a merge made by `merge_worktree`: resets the base branch to where it was before.
+///
+/// Only allowed while it is safe, so nothing newer can be lost: the primary checkout must still be
+/// on `base` at exactly the commit the merge produced, with no uncommitted changes. If the merge
+/// removed the worktree and branch, both are recreated from `branchTip`.
+pub fn undo_merge(p: &Json) -> Result<Json, String> {
+    let get = |k: &str| p.get(k).and_then(Json::as_str).filter(|v| !v.is_empty());
+    let repo = get("repoPath").ok_or("Missing repoPath")?;
+    let base = get("base").ok_or("Missing base")?;
+    let branch = get("branch").ok_or("Missing branch")?;
+    let pre = get("preMergeHead").ok_or("Missing preMergeHead")?;
+    let merged = get("mergedHead").ok_or("Missing mergedHead")?;
+    let tip = get("branchTip");
+    if !is_commit_id(pre) || !is_commit_id(merged) || tip.is_some_and(|t| !is_commit_id(t)) {
+        return Err("Invalid commit id".to_string());
+    }
+    if branch.starts_with('-') || branch.contains("..") || branch.contains(' ') {
+        return Err(format!("Invalid branch name: {branch}"));
+    }
+    let (root, is_git) = resolve_workspace_path(repo)?;
+    if !is_git {
+        return Err("Not a Git repository".to_string());
+    }
+    let current = run_git(&root, &["rev-parse", "--abbrev-ref", "HEAD"])?.trim().to_string();
+    if current != base {
+        return Err(format!("The primary checkout is on '{current}', not '{base}'; switch back to '{base}' to undo the merge"));
+    }
+    let head = run_git(&root, &["rev-parse", "HEAD"])?.trim().to_string();
+    if !head.starts_with(merged) && !merged.starts_with(&head) {
+        return Err(format!(
+            "'{base}' has new commits since this merge, so it cannot be undone automatically. Use `git revert -m 1 {merged}` instead."
+        ));
+    }
+    if count_dirty(&root) > 0 {
+        return Err(format!("The primary checkout ({base}) has uncommitted changes; clean it before undoing the merge"));
+    }
+    run_git(&root, &["reset", "--hard", pre])?;
+
+    let mut restored: Option<String> = None;
+    if let Some(tip) = tip {
+        if run_git(&root, &["show-ref", "--verify", &format!("refs/heads/{branch}")]).is_err() {
+            run_git(&root, &["branch", branch, tip])?;
+        }
+        if let Some(wt) = get("worktreePath") {
+            if !Path::new(wt).exists() {
+                run_git(&root, &["worktree", "add", wt, branch])?;
+                restored = Some(wt.to_string());
+            }
+        }
+    }
+    let mut out = Json::obj();
+    out.insert("undone".into(), Json::from(true));
+    out.insert("restoredWorktreePath".into(), restored.map(Json::from).unwrap_or(Json::Null));
+    Ok(Json::Obj(out))
 }
 
 pub fn git_stage(wt: &str, rel: Option<&str>) -> Result<(), String> {
@@ -956,6 +1025,71 @@ mod tests {
         assert!(branch_changes(&wt, Some("no-such-ref")).is_err());
         assert!(branch_diff(&wt, Some("../escape.txt"), None).is_err());
 
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn undoes_a_merge_only_while_it_is_safe_and_restores_the_worktree() {
+        let base = std::env::temp_dir().join(format!("manta-native-undo-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let repo = base.join("demo");
+        fs::create_dir_all(&repo).unwrap();
+        run_git(&repo, &["init", "-q", "-b", "main"]).unwrap();
+        run_git(&repo, &["config", "user.name", "Test"]).unwrap();
+        run_git(&repo, &["config", "user.email", "test@example.org"]).unwrap();
+        fs::write(repo.join("hello.txt"), "before\n").unwrap();
+        run_git(&repo, &["add", "."]).unwrap();
+        run_git(&repo, &["commit", "-qm", "init"]).unwrap();
+        let repo_s = repo.to_string_lossy().to_string();
+        let params = |res: &Json| {
+            let mut m = Json::obj();
+            m.insert("base".into(), Json::from("main"));
+            for k in ["repoPath", "worktreePath", "preMergeHead", "mergedHead", "branch", "branchTip"] {
+                if let Some(v) = res.get(k) {
+                    m.insert(k.into(), v.clone());
+                }
+            }
+            Json::Obj(m)
+        };
+        let commit_all = |dir: &Path, msg: &str| {
+            run_git(dir, &["add", "-A"]).unwrap();
+            run_git(dir, &["commit", "-qm", msg]).unwrap();
+        };
+        let init_head = run_git(&repo, &["rev-parse", "HEAD"]).unwrap();
+
+        // Merge with cleanup, then undo: main is back, branch and worktree are restored.
+        let wt = create_worktree(&repo_s, "feat/undo", None).unwrap();
+        write_file_safe(&wt, "a.txt", "a\n").unwrap();
+        commit_all(Path::new(&wt), "add a");
+        let res = merge_worktree(&wt, "no-ff", None, true, &|| {}).unwrap();
+        assert!(repo.join("a.txt").exists() && !Path::new(&wt).exists());
+        let out = undo_merge(&params(&res)).unwrap();
+        assert_eq!(run_git(&repo, &["rev-parse", "HEAD"]).unwrap(), init_head);
+        assert!(!repo.join("a.txt").exists(), "merged file is gone from main");
+        assert!(list_branches(&repo_s).contains(&"feat/undo".to_string()), "branch restored");
+        assert!(Path::new(&wt).join("a.txt").exists(), "worktree restored with the agent's work");
+        assert_eq!(out.get("restoredWorktreePath").and_then(Json::as_str), Some(wt.as_str()));
+
+        // Squash merge without cleanup undoes too (single-parent commit).
+        let res = merge_worktree(&wt, "squash", Some("Add a"), false, &|| {}).unwrap();
+        undo_merge(&params(&res)).unwrap();
+        assert_eq!(run_git(&repo, &["rev-parse", "HEAD"]).unwrap(), init_head);
+
+        // New commits on main after the merge make an automatic undo unsafe: refuse, change nothing.
+        let res = merge_worktree(&wt, "no-ff", None, false, &|| {}).unwrap();
+        fs::write(repo.join("later.txt"), "later\n").unwrap();
+        commit_all(&repo, "later work");
+        let head_after = run_git(&repo, &["rev-parse", "HEAD"]).unwrap();
+        let err = undo_merge(&params(&res)).unwrap_err();
+        assert!(err.contains("new commits"), "{err}");
+        assert_eq!(run_git(&repo, &["rev-parse", "HEAD"]).unwrap(), head_after);
+
+        // Rejects ids that are not commit hashes (they would otherwise reach git as arguments).
+        let mut bad = params(&res);
+        if let Json::Obj(m) = &mut bad {
+            m.insert("preMergeHead".into(), Json::from("--hard"));
+        }
+        assert!(undo_merge(&bad).unwrap_err().contains("Invalid commit id"));
         let _ = fs::remove_dir_all(&base);
     }
 

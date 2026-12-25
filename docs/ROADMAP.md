@@ -7,6 +7,7 @@ Direction, not a promise. Priorities follow one loop: **create a task → run ag
 - Compare a branch against its base, merge (merge commit or squash) with safe abort on conflict, branch cleanup on removal
 - **Fan out and compare**: one prompt to several agents in separate worktrees, side-by-side results, merge the best and discard the rest
 - Per-worktree status (working / needs you / failed / done) with notifications
+- Undo merge (safe while the base branch has not moved)
 - Per-attempt checks (tests/build) in the compare view
 - First-run environment check (git and agent CLIs) and quiet-then-type prompt delivery for terminal agents
 - Windows ConPTY and a ~600 KB zero-dependency native shell (experimental)
@@ -21,7 +22,7 @@ Direction, not a promise. Priorities follow one loop: **create a task → run ag
 ## User-journey gaps we know about
 - **Install:** verify the new Windows and macOS bundles on real machines; check installer signing (SmartScreen / Gatekeeper); more package channels (winget, Homebrew).
 - **First task:** an agent adapter table (what each agent supports for initial prompt and status signals); validate full-screen TUIs in the native Windows shell.
-- **Review:** one-click undo after a merge; show checks for a single worktree outside the compare view; remember the last result per commit.
+- **Review:** show checks for a single worktree outside the compare view; remember the last result per commit.
 - **Return visit:** restore open worktrees and tabs; clean up stale worktrees and merged branches in one go.
 - **Contribute:** in-app "report a problem" with version and OS prefilled; a set of `good first issue`s.
 

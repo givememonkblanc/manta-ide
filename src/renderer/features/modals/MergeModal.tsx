@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { announceMerge } from "../../lib/lastMerge";
 import type { BranchSummary, MergeResult, MergeStrategy } from "../../../shared/types";
 
 interface MergeModalProps {
@@ -44,6 +45,7 @@ export function MergeModal({ worktreePath, summary, dirtyCount, onClose, onMerge
         cleanup,
       );
       if (res.merged) {
+        announceMerge(res);
         onMerged(res.cleaned);
       } else {
         setConflicts(res.conflicts);

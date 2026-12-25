@@ -24,7 +24,7 @@ import {
   getBranchDiff,
   getBranchSummary,
 } from "../src/main/git/branch";
-import { mergeWorktree } from "../src/main/git/merge";
+import { mergeWorktree, undoMerge } from "../src/main/git/merge";
 import { listAllWorktreeFiles, searchWorktreeText } from "../src/main/git/search";
 import { discoverWorktreeTasks } from "../src/main/git/tasks";
 import {
@@ -99,6 +99,58 @@ describe("git worktree & inspector backend", () => {
       expect(git(repo, "branch", "--list", "feat/merged")).toBe("");
     } finally {
       fs.rmSync(path.dirname(repo), { recursive: true, force: true });
+    }
+  });
+
+  test("undoes a merge only while that is safe, restoring branch and worktree", async () => {
+    const repo = makeTempRepo();
+    const env = { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@e.com", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@e.com" };
+    const commitAll = (dir: string, msg: string) => {
+      execFileSync("git", ["add", "-A"], { cwd: dir });
+      execFileSync("git", ["commit", "-q", "-m", msg], { cwd: dir, env });
+    };
+    const git = (dir: string, ...args: string[]) => execFileSync("git", args, { cwd: dir, env }).toString().trim();
+    const params = (r: Awaited<ReturnType<typeof mergeWorktree>>) => ({
+      repoPath: r.repoPath!,
+      base: r.base,
+      branch: r.branch,
+      preMergeHead: r.preMergeHead!,
+      mergedHead: r.mergedHead!,
+      branchTip: r.branchTip,
+      worktreePath: r.worktreePath,
+    });
+    try {
+      const initHead = git(repo, "rev-parse", "HEAD");
+      const wt = await createWorktree({ repoPath: repo, branchName: "feat/undo", baseRef: "main" });
+      fs.writeFileSync(path.join(wt, "a.txt"), "a\n");
+      commitAll(wt, "add a");
+
+      // Merge with cleanup, then undo: main is back, and the agent's branch and worktree return.
+      const res = await mergeWorktree(wt, "no-ff", undefined, true);
+      expect(fs.existsSync(path.join(repo, "a.txt"))).toBe(true);
+      const out = await undoMerge(params(res));
+      expect(out.undone).toBe(true);
+      expect(git(repo, "rev-parse", "HEAD")).toBe(initHead);
+      expect(fs.existsSync(path.join(repo, "a.txt"))).toBe(false);
+      expect(git(repo, "branch", "--list", "feat/undo")).toContain("feat/undo");
+      expect(fs.existsSync(path.join(wt, "a.txt"))).toBe(true);
+      expect(out.restoredWorktreePath).toBe(wt);
+
+      // Squash merge without cleanup undoes as well.
+      const squash = await mergeWorktree(wt, "squash", "Add a", false);
+      await undoMerge(params(squash));
+      expect(git(repo, "rev-parse", "HEAD")).toBe(initHead);
+
+      // Newer commits on main make it unsafe: refuse and change nothing.
+      const res3 = await mergeWorktree(wt, "no-ff", undefined, false);
+      fs.writeFileSync(path.join(repo, "later.txt"), "later\n");
+      commitAll(repo, "later work");
+      const after = git(repo, "rev-parse", "HEAD");
+      await expect(undoMerge(params(res3))).rejects.toThrow(/new commits/);
+      expect(git(repo, "rev-parse", "HEAD")).toBe(after);
+      await expect(undoMerge({ ...params(res3), preMergeHead: "--hard" })).rejects.toThrow(/Invalid commit id/);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
     }
   });
 
