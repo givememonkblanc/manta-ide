@@ -86,8 +86,8 @@ jobs:
           if ($outText -notmatch "MANTA_SMOKE_OK") { throw "Missing MANTA_SMOKE_OK handshake" }
 
   native-macos:
-    runs-on: macos-latest
-    timeout-minutes: 15
+    runs-on: macos-14
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
