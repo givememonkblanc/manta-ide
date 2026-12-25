@@ -122,13 +122,19 @@ fn main() {
 
 #[cfg(windows)]
 fn attach_parent_console() {
+    use std::ffi::c_void;
     #[link(name = "kernel32")]
     extern "system" {
+        fn GetStdHandle(std_handle: u32) -> *mut c_void;
         fn AttachConsole(process_id: u32) -> i32;
     }
+    const STD_OUTPUT_HANDLE: u32 = 0xFFFF_FFF5; // -11i32 as u32
     const ATTACH_PARENT_PROCESS: u32 = 0xFFFF_FFFF;
     unsafe {
-        let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+        let h = GetStdHandle(STD_OUTPUT_HANDLE);
+        if h.is_null() || h == (-1isize as *mut c_void) {
+            let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+        }
     }
 }
 

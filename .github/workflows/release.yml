@@ -77,13 +77,16 @@ jobs:
           if ($LASTEXITCODE) { throw "Bundled manta.exe --help failed" }
           $env:MANTA_WEBVIEW_DATA_DIR = Join-Path $env:RUNNER_TEMP "manta-wv2-release"
           $cfgDir = Join-Path $env:RUNNER_TEMP "manta-cfg-release"
-          $out = & "$installDir\Manta IDE.exe" --config "$cfgDir" --smoke-test 2>&1
-          $code = $LASTEXITCODE
-          $text = ($out | Out-String)
-          Write-Host $text
-          if ($code -ne 0) { throw "Installed Manta IDE smoke test failed ($code)" }
-          if ($text -notmatch "MANTA_WEBVIEW=webview2") { throw "Expected embedded WebView2 window" }
-          if ($text -notmatch "MANTA_SMOKE_OK") { throw "Missing MANTA_SMOKE_OK handshake" }
+          $stdoutFile = Join-Path $env:RUNNER_TEMP "manta-release-out.txt"
+          $stderrFile = Join-Path $env:RUNNER_TEMP "manta-release-err.txt"
+          $proc = Start-Process "$installDir\Manta IDE.exe" -ArgumentList "--config", "`"$cfgDir`"", "--smoke-test" -PassThru -Wait -RedirectStandardOutput $stdoutFile -RedirectStandardError $stderrFile
+          $outText = if (Test-Path $stdoutFile) { Get-Content $stdoutFile -Raw } else { "" }
+          $errText = if (Test-Path $stderrFile) { Get-Content $stderrFile -Raw } else { "" }
+          Write-Host $outText
+          if ($errText) { Write-Host $errText }
+          if ($proc.ExitCode -ne 0) { throw "Installed Manta IDE smoke test failed ($($proc.ExitCode))" }
+          if ($outText -notmatch "MANTA_WEBVIEW=webview2") { throw "Expected embedded WebView2 window" }
+          if ($outText -notmatch "MANTA_SMOKE_OK") { throw "Missing MANTA_SMOKE_OK handshake" }
           if (-not (Test-Path "$installDir\unins000.exe")) { throw "Uninstaller missing" }
           $uninst = Start-Process "$installDir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru -Wait
           if ($uninst.ExitCode -ne 0) { throw "Uninstaller failed ($($uninst.ExitCode))" }

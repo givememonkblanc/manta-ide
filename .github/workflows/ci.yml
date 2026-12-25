@@ -70,10 +70,17 @@ jobs:
           Expand-Archive native-smoke.zip stage-smoke
           $env:MANTA_WEBVIEW_DATA_DIR = Join-Path $env:RUNNER_TEMP "manta-wv2-ci"
           $cfgDir = Join-Path $env:RUNNER_TEMP "manta-cfg-ci"
-          $out = & ".\stage-smoke\Manta IDE.exe" --config "$cfgDir" --smoke-test 2>&1
-          $code = $LASTEXITCODE
-          $text = ($out | Out-String)
-          Write-Host $text
-          if ($code -ne 0) { throw "Native Windows smoke test exited with $code" }
-          if ($text -notmatch "MANTA_WEBVIEW=webview2") { throw "Expected embedded WebView2 (got fallback)" }
-          if ($text -notmatch "MANTA_SMOKE_OK") { throw "Missing MANTA_SMOKE_OK handshake" }
+          $stdoutFile = Join-Path $env:RUNNER_TEMP "manta-smoke-out.txt"
+          $stderrFile = Join-Path $env:RUNNER_TEMP "manta-smoke-err.txt"
+          $proc = Start-Process ".\stage-smoke\Manta IDE.exe" -ArgumentList "--config", "`"$cfgDir`"", "--smoke-test" -PassThru -Wait -RedirectStandardOutput $stdoutFile -RedirectStandardError $stderrFile
+          $outText = if (Test-Path $stdoutFile) { Get-Content $stdoutFile -Raw } else { "" }
+          $errText = if (Test-Path $stderrFile) { Get-Content $stderrFile -Raw } else { "" }
+          Write-Host "=== STDOUT ==="
+          Write-Host $outText
+          if ($errText) {
+            Write-Host "=== STDERR ==="
+            Write-Host $errText
+          }
+          if ($proc.ExitCode -ne 0) { throw "Native Windows smoke test exited with $($proc.ExitCode)" }
+          if ($outText -notmatch "MANTA_WEBVIEW=webview2") { throw "Expected embedded WebView2 (got fallback)" }
+          if ($outText -notmatch "MANTA_SMOKE_OK") { throw "Missing MANTA_SMOKE_OK handshake" }
