@@ -4,6 +4,13 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.2.0-preview.4] - 2026-12-26
+
+### Added
+
+- **End-to-end `MANTA_TRACE_ID` propagation & bundled Manta CLI with Docker sandbox.** Native ACP/Codex chat threads propagate `MANTA_TRACE_ID=ide-<threadId>` through Manta CLI → Remora → Reef, and Windows releases bundle the latest Manta CLI (`--sandbox docker`, `MANTA_SANDBOX`, opt-in redacted trajectory logging).
+- **Full Manta AI Infrastructure Ecosystem docs.** Linked all 5 open-source Rust components (`manta-ide`, `manta`, `remora`, `fin`, `manta-lab`) in both English and Korean READMEs.
+
 ### Fixed
 
 - **Native shell persistent multi-turn ACP chat & tool cards.** Kept one long-lived `manta acp` process and `sessionId` per chat thread across turns, streamed and persisted `tool_call` / `tool_call_update` cards, enforced read/search-only approvals in `PLAN` mode, and set `MANTA_REMORA_CLIENT=ide` for native PTY sessions too.
@@ -89,7 +96,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Added
 - First public preview: Git worktree per agent, terminals with split panes, chat, diff review with line comments, local control API and optional mobile access.
 
-[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.3...HEAD
+[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.4...HEAD
+[0.2.0-preview.4]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.3...v0.2.0-preview.4
 [0.2.0-preview.3]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.2...v0.2.0-preview.3
 [0.2.0-preview.2]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.1...v0.2.0-preview.2
 [0.2.0-preview.1]: https://github.com/givememonkblanc/manta-ide/compare/v0.1.0-preview.4...v0.2.0-preview.1
