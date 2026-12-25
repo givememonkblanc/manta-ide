@@ -13,13 +13,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::json::Json;
-use crate::security::canonical_path;
+use crate::security::{canonical_path, hide_console_window};
 
 pub(super) fn run_git(cwd: &Path, args: &[&str]) -> Result<String, String> {
-    let out = Command::new("git")
-        .args(args)
-        .current_dir(cwd)
-        .env("GIT_TERMINAL_PROMPT", "0")
+    let mut cmd = Command::new("git");
+    cmd.args(args).current_dir(cwd).env("GIT_TERMINAL_PROMPT", "0");
+    hide_console_window(&mut cmd);
+    let out = cmd
         .output()
         .map_err(|e| format!("Failed to run git: {e}"))?;
     if !out.status.success() {
@@ -90,7 +90,7 @@ pub fn list_repo_state(repo_path: &str) -> Option<Json> {
                 m.insert("path".into(), Json::from(cps));
                 m.insert(
                     "branch".into(),
-                    Json::from(if b.is_empty() { "detached" } else { b }),
+                    Json::from(if b.is_empty() { "(detached)" } else { b }),
                 );
                 m.insert("head".into(), Json::from(h.chars().take(7).collect::<String>()));
                 m.insert("isMain".into(), Json::from(is_main));
@@ -284,6 +284,40 @@ mod tests {
         write_file_safe(&wt, "hello.txt", "after\n").unwrap();
         assert!(git_diff(&wt, Some("hello.txt")).contains("+after"));
         assert!(git_status(&repo_s).as_arr().unwrap().is_empty());
+
+        // Verify git_status reports staged/unstaged/untracked flags and expands untracked dirs.
+        write_file_safe(&wt, "nested/newfile.txt", "fresh\n").unwrap();
+        let st = git_status(&wt);
+        let items = st.as_arr().unwrap();
+        let hello = items.iter().find(|e| e.get("path").and_then(Json::as_str) == Some("hello.txt")).unwrap();
+        assert_eq!(hello.get("staged").and_then(Json::as_bool), Some(false));
+        assert_eq!(hello.get("unstaged").and_then(Json::as_bool), Some(true));
+        assert_eq!(hello.get("untracked").and_then(Json::as_bool), Some(false));
+        let nested = items.iter().find(|e| e.get("path").and_then(Json::as_str) == Some("nested/newfile.txt")).unwrap();
+        assert_eq!(nested.get("staged").and_then(Json::as_bool), Some(false));
+        assert_eq!(nested.get("unstaged").and_then(Json::as_bool), Some(false));
+        assert_eq!(nested.get("untracked").and_then(Json::as_bool), Some(true));
+
+        // Verify list_dir / search_files schema matches TypeScript renderer contract (`relPath`, `text`).
+        let dir_entries = list_dir(&wt, "").unwrap();
+        let hello_entry = dir_entries
+            .as_arr()
+            .unwrap()
+            .iter()
+            .find(|e| e.get("name").and_then(Json::as_str) == Some("hello.txt"))
+            .unwrap();
+        assert_eq!(hello_entry.get("relPath").and_then(Json::as_str), Some("hello.txt"));
+
+        let hits = search_files(&wt, "fresh");
+        let hit = &hits.as_arr().unwrap()[0];
+        assert_eq!(hit.get("relPath").and_then(Json::as_str), Some("nested/newfile.txt"));
+        assert_eq!(hit.get("line").and_then(Json::as_i64), Some(1));
+        assert_eq!(hit.get("text").and_then(Json::as_str), Some("fresh"));
+
+        // Verify git_discard blocks traversal and removes untracked files cleanly.
+        assert!(git_discard(&wt, "../escape.txt").is_err());
+        git_discard(&wt, "nested/newfile.txt").unwrap();
+        assert!(!Path::new(&wt).join("nested/newfile.txt").exists());
 
         remove_worktree(&repo_s, &wt, true, "none", &|| {}).unwrap();
         let _ = fs::remove_dir_all(&base);

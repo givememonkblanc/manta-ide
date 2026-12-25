@@ -4,6 +4,17 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.2.0-preview.2] - 2026-12-25
+
+### Fixed
+
+- **Windows console window flashing (`CREATE_NO_WINDOW`).** Background `git`, `gh`, `powershell`, `manta`, and `taskkill` invocations now set `CREATE_NO_WINDOW` on Windows so GUI builds never flash black console windows during polling or actions.
+- **Files tab & `Ctrl+Shift+F` search in the native Rust shell.** Fixed JSON field names (`relPath` in `listDir` / `searchFiles`, `text` in `searchFiles`) to match the renderer contract.
+- **Changes tab Stage/Discard buttons & untracked nested files.** `gitStatus` now runs `--porcelain=v1 -uall` and returns `staged`, `unstaged`, and `untracked` booleans.
+- **Worktree Push/Pull/Discard parity.** Native `gitPush` now runs `git push -u origin HEAD`, `gitPull` uses `--ff-only`, and `gitStage` / `gitUnstage` / `gitDiscard` validate paths inside the worktree before invoking git.
+- **Windows Check timeout cleanup.** `runCheck` now terminates the full Windows process tree via `taskkill /T /F /PID` on timeout so grandchildren cannot hold pipes open.
+- **Detached HEAD & chat polish.** Standardized detached worktree label to `(detached)`, emitted `thread-deleted` on `chatDelete`, normalized Cargo task source to `cargo`, and removed stale phone-sync copy from empty chat state.
+
 ## [0.2.0-preview.1] - 2026-12-25
 
 ### Added
@@ -66,7 +77,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Added
 - First public preview: Git worktree per agent, terminals with split panes, chat, diff review with line comments, local control API and optional mobile access.
 
-[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.1...HEAD
+[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.2...HEAD
+[0.2.0-preview.2]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.1...v0.2.0-preview.2
 [0.2.0-preview.1]: https://github.com/givememonkblanc/manta-ide/compare/v0.1.0-preview.4...v0.2.0-preview.1
 [0.1.0-preview.4]: https://github.com/givememonkblanc/manta-ide/compare/v0.1.0-preview.3...v0.1.0-preview.4
 [0.1.0-preview.3]: https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.3

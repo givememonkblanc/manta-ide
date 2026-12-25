@@ -141,6 +141,18 @@ pub fn config_dir(app_name: &str) -> PathBuf {
     }
 }
 
+/// Prevents Windows GUI-subsystem apps from flashing a console window when spawning
+/// background CLI tools (`git`, `gh`, `powershell`, `manta`, `taskkill`). No-op on Unix.
+pub fn hide_console_window(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
 pub fn write_private_file(path: &Path, content: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;

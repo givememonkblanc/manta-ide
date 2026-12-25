@@ -7,6 +7,8 @@ use std::process::Command;
 
 use crate::json::Json;
 use crate::security::{canonical_path, config_dir, write_private_file};
+#[cfg(windows)]
+use crate::security::hide_console_window;
 
 use super::{list_repo_state, resolve_workspace_path};
 
@@ -122,10 +124,10 @@ pub fn pick_folder_dialog() -> Option<String> {
     #[cfg(windows)]
     {
         let ps = "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq 'OK') { Write-Output $d.SelectedPath }";
-        if let Ok(out) = Command::new("powershell")
-            .args(["-NoProfile", "-STA", "-Command", ps])
-            .output()
-        {
+        let mut cmd = Command::new("powershell");
+        cmd.args(["-NoProfile", "-STA", "-Command", ps]);
+        hide_console_window(&mut cmd);
+        if let Ok(out) = cmd.output() {
             if out.status.success() {
                 let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
                 if !s.is_empty() {

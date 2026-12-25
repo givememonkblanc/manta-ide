@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::json::Json;
 use crate::pty::{resolve_manta_bin, EventSink};
-use crate::security::write_private_file;
+use crate::security::{hide_console_window, write_private_file};
 
 /// Bounds on what is written to disk: chat history must not grow without limit.
 const MAX_SAVED_THREADS: usize = 50;
@@ -140,6 +140,10 @@ impl ChatManager {
         self.cancel(thread_id);
         self.threads.lock().unwrap().remove(thread_id);
         self.persist();
+        let mut ev = Json::obj();
+        ev.insert("type".into(), Json::from("thread-deleted"));
+        ev.insert("threadId".into(), Json::from(thread_id));
+        (self.emit)("chat-event", Json::Obj(ev));
     }
 
     pub fn cancel(&self, thread_id: &str) {
@@ -300,6 +304,7 @@ fn run_acp_turn(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    hide_console_window(&mut command);
 
     let mut child = command.spawn().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
@@ -621,6 +626,24 @@ mod tests {
         let third = ChatManager::new(sink(), Some(file.clone()));
         assert_eq!(third.list(None).as_arr().unwrap().len(), 0);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delete_emits_thread_deleted_event() {
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let seen_ref = Arc::clone(&seen);
+        let emit: EventSink = Arc::new(move |ev, payload| {
+            if ev == "chat-event" {
+                if let Some(kind) = payload.get("type").and_then(Json::as_str) {
+                    seen_ref.lock().unwrap().push(kind.to_string());
+                }
+            }
+        });
+        let mgr = ChatManager::new(emit, None);
+        let created = mgr.create("/tmp", "manta-native", "build");
+        let id = created.get("id").and_then(Json::as_str).unwrap().to_string();
+        mgr.delete(&id);
+        assert!(seen.lock().unwrap().iter().any(|k| k == "thread-deleted"));
     }
 
     #[test]

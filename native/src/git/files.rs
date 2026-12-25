@@ -35,7 +35,7 @@ pub fn list_dir(wt: &str, rel: &str) -> Result<Json, String> {
         };
         let mut m = Json::obj();
         m.insert("name".into(), Json::from(name));
-        m.insert("path".into(), Json::from(entry_rel));
+        m.insert("relPath".into(), Json::from(entry_rel));
         m.insert("isDir".into(), Json::from(is_dir));
         entries.push(Json::Obj(m));
     }
@@ -100,10 +100,10 @@ pub fn search_files(wt: &str, query: &str) -> Json {
         for (idx, line) in text.lines().enumerate() {
             if line.to_lowercase().contains(&q_low) {
                 let mut m = Json::obj();
-                m.insert("path".into(), Json::from(rel.clone()));
+                m.insert("relPath".into(), Json::from(rel.clone()));
                 m.insert("line".into(), Json::from(idx + 1));
                 m.insert(
-                    "preview".into(),
+                    "text".into(),
                     Json::from(line.trim().chars().take(180).collect::<String>()),
                 );
                 matches.push(Json::Obj(m));
@@ -140,6 +140,24 @@ pub fn write_file_safe(wt: &str, rel: &str, content: &str) -> Result<(), String>
 pub fn list_tasks(wt: &str) -> Json {
     let root = Path::new(wt);
     let mut tasks = Vec::new();
+    if let Ok(raw) = fs::read_to_string(root.join("manta.json")) {
+        if let Ok(parsed) = Json::parse(&raw) {
+            if let Some(arr) = parsed.get("tasks").and_then(Json::as_arr) {
+                for item in arr {
+                    if let (Some(name), Some(cmd)) = (
+                        item.get("name").and_then(Json::as_str),
+                        item.get("command").and_then(Json::as_str),
+                    ) {
+                        let mut m = Json::obj();
+                        m.insert("name".into(), Json::from(name));
+                        m.insert("command".into(), Json::from(cmd));
+                        m.insert("source".into(), Json::from("manta"));
+                        tasks.push(Json::Obj(m));
+                    }
+                }
+            }
+        }
+    }
     if let Ok(raw) = fs::read_to_string(root.join("package.json")) {
         if let Ok(parsed) = Json::parse(&raw) {
             if let Some(scripts) = parsed.get("scripts").and_then(Json::as_obj) {
@@ -161,7 +179,7 @@ pub fn list_tasks(wt: &str) -> Json {
             let mut m = Json::obj();
             m.insert("name".into(), Json::from(name));
             m.insert("command".into(), Json::from(cmd));
-            m.insert("source".into(), Json::from("Cargo.toml"));
+            m.insert("source".into(), Json::from("cargo"));
             tasks.push(Json::Obj(m));
         }
     }

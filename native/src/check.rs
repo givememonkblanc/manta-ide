@@ -2,6 +2,7 @@
 //! Used by the compare view to show pass/fail next to each agent's diff.
 
 use crate::json::Json;
+use crate::security::hide_console_window;
 use std::io::Read;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -26,12 +27,14 @@ fn shell_command(command: &str) -> Command {
     {
         let mut c = Command::new("powershell.exe");
         c.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command]);
+        hide_console_window(&mut c);
         c
     }
     #[cfg(not(windows))]
     {
         let mut c = Command::new("/bin/sh");
         c.args(["-c", command]);
+        hide_console_window(&mut c);
         c
     }
 }
@@ -106,6 +109,16 @@ pub fn run_check(worktree: &str, command: &str, timeout: Duration) -> Result<Che
             #[cfg(unix)]
             unsafe {
                 kill(-(child.id() as i32), 9);
+            }
+            #[cfg(windows)]
+            {
+                let mut tk = Command::new("taskkill");
+                tk.args(["/T", "/F", "/PID", &child.id().to_string()])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null());
+                hide_console_window(&mut tk);
+                let _ = tk.status();
             }
             let _ = child.kill();
             break child.wait().ok();

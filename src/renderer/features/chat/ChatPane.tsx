@@ -169,7 +169,7 @@ export function ChatPane({
             <h2>What are we building today?</h2>
             <p className="empty-sub">
               Modern web-style agent chat — live streaming Markdown, collapsible tool calls &amp;
-              inline media synced to your phone.
+              side-by-side diff review inside each Git worktree.
             </p>
             <div className="starter-grid">
               {STARTER_PROMPTS.map((p) => (

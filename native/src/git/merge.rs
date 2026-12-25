@@ -5,13 +5,13 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::json::Json;
-use crate::security::safe_resolve_inside;
+use crate::security::{hide_console_window, safe_resolve_inside};
 
 use super::{count_dirty, remove_worktree, resolve_workspace_path, run_git};
 
 pub fn git_status(wt: &str) -> Json {
     let root = Path::new(wt);
-    let Ok(out) = run_git(root, &["-c", "core.quotepath=false", "status", "--porcelain"]) else {
+    let Ok(out) = run_git(root, &["-c", "core.quotepath=false", "status", "--porcelain=v1", "-uall"]) else {
         return Json::Arr(Vec::new());
     };
     let mut list = Vec::new();
@@ -27,18 +27,22 @@ pub fn git_status(wt: &str) -> Json {
         let file_path = file_path.trim_matches('"').to_string();
         let x = code.as_bytes()[0] as char;
         let y = code.as_bytes()[1] as char;
-        let staged = x != ' ' && x != '?';
-        let status = match (x, y) {
-            ('?', '?') => "?",
-            ('A', _) | (_, 'A') => "A",
-            ('D', _) | (_, 'D') => "D",
-            ('R', _) => "R",
-            _ => "M",
+        let untracked = x == '?' && y == '?';
+        let staged = !untracked && x != ' ';
+        let unstaged = !untracked && y != ' ';
+        let status = if untracked {
+            "?".to_string()
+        } else if y != ' ' {
+            y.to_string()
+        } else {
+            x.to_string()
         };
         let mut m = Json::obj();
         m.insert("path".into(), Json::from(file_path));
         m.insert("status".into(), Json::from(status));
         m.insert("staged".into(), Json::from(staged));
+        m.insert("unstaged".into(), Json::from(unstaged));
+        m.insert("untracked".into(), Json::from(untracked));
         list.push(Json::Obj(m));
     }
     Json::Arr(list)
@@ -339,7 +343,10 @@ pub fn undo_merge(p: &Json) -> Result<Json, String> {
 pub fn git_stage(wt: &str, rel: Option<&str>) -> Result<(), String> {
     let root = Path::new(wt);
     match rel.filter(|s| !s.is_empty()) {
-        Some(r) => run_git(root, &["add", "--", r]).map(|_| ()),
+        Some(r) => {
+            safe_resolve_inside(root, r)?;
+            run_git(root, &["add", "--", r]).map(|_| ())
+        }
         None => run_git(root, &["add", "-A"]).map(|_| ()),
     }
 }
@@ -347,20 +354,24 @@ pub fn git_stage(wt: &str, rel: Option<&str>) -> Result<(), String> {
 pub fn git_unstage(wt: &str, rel: Option<&str>) -> Result<(), String> {
     let root = Path::new(wt);
     match rel.filter(|s| !s.is_empty()) {
-        Some(r) => run_git(root, &["reset", "HEAD", "--", r]).map(|_| ()),
+        Some(r) => {
+            safe_resolve_inside(root, r)?;
+            run_git(root, &["reset", "HEAD", "--", r]).map(|_| ())
+        }
         None => run_git(root, &["reset", "HEAD"]).map(|_| ()),
     }
 }
 
 pub fn git_discard(wt: &str, rel: &str) -> Result<(), String> {
     let root = Path::new(wt);
-    if run_git(root, &["checkout", "--", rel]).is_err() {
-        let p = safe_resolve_inside(root, rel)?;
-        if p.exists() {
-            fs::remove_file(p).map_err(|e| e.to_string())?;
-        }
+    let p = safe_resolve_inside(root, rel)?;
+    if run_git(root, &["ls-files", "--error-unmatch", "--", rel]).is_ok() {
+        run_git(root, &["checkout", "--", rel]).map(|_| ())
+    } else if p.is_file() {
+        fs::remove_file(p).map_err(|e| e.to_string())
+    } else {
+        Ok(())
     }
-    Ok(())
 }
 
 pub fn git_commit(wt: &str, message: &str) -> Result<String, String> {
@@ -377,17 +388,29 @@ pub fn git_commit(wt: &str, message: &str) -> Result<String, String> {
 }
 
 pub fn git_push(wt: &str) -> Result<String, String> {
-    run_git(Path::new(wt), &["push"])
+    let out = run_git(Path::new(wt), &["push", "-u", "origin", "HEAD"])?;
+    let t = out.trim();
+    Ok(if t.is_empty() { "Pushed to origin".to_string() } else { t.to_string() })
 }
 
 pub fn git_pull(wt: &str) -> Result<String, String> {
-    run_git(Path::new(wt), &["pull"])
+    let out = run_git(Path::new(wt), &["pull", "--ff-only"])?;
+    let t = out.trim();
+    Ok(if t.is_empty() { "Already up to date".to_string() } else { t.to_string() })
 }
 
 pub fn git_create_pr(wt: &str, title: &str, body: &str) -> Result<String, String> {
-    let out = Command::new("gh")
-        .args(["pr", "create", "--title", title, "--body", body])
+    let clean_title = title.trim();
+    if clean_title.is_empty() {
+        return Err("PR title cannot be empty".to_string());
+    }
+    let body_text = if body.trim().is_empty() { "Created from Manta IDE" } else { body.trim() };
+    let mut cmd = Command::new("gh");
+    cmd.args(["pr", "create", "--title", clean_title, "--body", body_text])
         .current_dir(wt)
+        .env("GIT_TERMINAL_PROMPT", "0");
+    hide_console_window(&mut cmd);
+    let out = cmd
         .output()
         .map_err(|e| format!("GitHub CLI (gh) unavailable: {e}"))?;
     if !out.status.success() {
