@@ -90,6 +90,7 @@ powershell -File .\scripts\install-win.ps1
 | Run a project command | **Tasks** or Ctrl+K. Reads `manta.json`, `package.json`, `Cargo.toml` and Makefiles. |
 | Run a second agent | **Terminal** supports independent tabs and split panes. AGY and Codex require their own CLIs and accounts. |
 | Review and share changes | **Changes** provides staging, commits, pull and push, and a *vs base* view that keeps an agent's commits reviewable. Creating a pull request requires authenticated GitHub CLI (`gh`). |
+| Compare several agents | **Fan out** (sidebar, next to **+**) sends one prompt to several agents, each in its own worktree. **Compare** shows their results side by side so you can merge the best one and discard the rest. |
 | Merge a finished task | **Merge** in **Changes** merges the worktree branch into its base (merge commit or squash). Conflicts abort the merge and can be handed to the agent. Optionally removes the worktree and branch. |
 | Keep track of parallel agents | The sidebar shows which worktrees are *working*, *need you*, *failed* or *done*, with desktop notifications. |
 | Preview an app | **Preview** opens a running HTTP or HTTPS service. |

@@ -47,6 +47,10 @@ Each task is a `git worktree` on its own branch, created next to the repository 
 - *Merge* runs in the primary checkout (`--no-ff` or `--squash`). It refuses when either side is dirty, aborts the merge on conflict and returns the conflicting files, so a failed merge never leaves the repository half-merged.
 - Removing a worktree can also delete its branch. Branches with unmerged commits are only deleted on explicit request.
 
+## Fan-out
+
+`src/shared/fanout.ts` names worktrees `fanout/<group>/<agent>` and finds groups from branch names, so no extra state is stored. `runFanout` (renderer) creates the worktrees one at a time, then starts each agent: chat agents get the prompt through `chatSend`; terminal agents have it typed in after a short delay (a heuristic, since TUIs expose no "ready" signal). The compare view polls each worktree and reuses the branch comparison and merge APIs, so it works in both shells.
+
 ## Worktree status
 
 `src/shared/worktreeStatus.ts` derives `failed > waiting > working > done > idle` from terminal sessions and chat threads. "Waiting" for a terminal agent is a silence heuristic (no output for 8 s), not a protocol signal.

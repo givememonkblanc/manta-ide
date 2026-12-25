@@ -5,11 +5,12 @@ Direction, not a promise. Priorities follow one loop: **create a task → run ag
 ## Done
 - Git worktree per agent, terminals with split panes, chat, diff review with line comments
 - Compare a branch against its base, merge (merge commit or squash) with safe abort on conflict, branch cleanup on removal
+- **Fan out and compare**: one prompt to several agents in separate worktrees, side-by-side results, merge the best and discard the rest
 - Per-worktree status (working / needs you / failed / done) with notifications
 - Windows ConPTY and a ~600 KB zero-dependency native shell (experimental)
 
 ## Next
-1. **Compare agents.** Send one prompt to several agents or models, each in its own worktree, then review the results side by side and merge the best one.
+1. **Smarter fan-out.** Run the same agent several times, send each terminal agent its prompt reliably instead of typing it after a delay, and show test results per attempt.
 2. **Worktree templates.** Dependency install, `.env` copy and a free port per worktree.
 3. **Native shell parity.** Windows WebView2 embedding, OS notifications, Mobile Remote, Hub and PlatformIO.
 4. **Real "waiting for input" signal** from ACP permission requests instead of the silence heuristic.

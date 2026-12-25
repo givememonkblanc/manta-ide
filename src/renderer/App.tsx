@@ -13,12 +13,15 @@ import { ChatPane } from "./features/chat/ChatPane";
 import { InspectorPanel } from "./features/inspector/InspectorPanel";
 import { CommandPalette, type PaletteCommand } from "./features/modals/CommandPalette";
 import { DeleteWorktreeModal } from "./features/modals/DeleteWorktreeModal";
+import { CompareModal } from "./features/fanout/CompareModal";
+import { FanoutModal } from "./features/fanout/FanoutModal";
 import { NewWorktreeModal } from "./features/modals/NewWorktreeModal";
 import { QuickOpenModal, type QuickOpenMode } from "./features/modals/QuickOpenModal";
 import { RemoteModal } from "./features/remote/RemoteModal";
 import { Sidebar } from "./features/sidebar/Sidebar";
 import { AgentToolbar, type StageMode } from "./features/terminal/AgentToolbar";
 import { TerminalPane } from "./features/terminal/TerminalPane";
+import { collectFanoutGroups } from "../shared/fanout";
 import { useWorktreeStatus } from "./hooks/useWorktreeStatus";
 import { useChatState } from "./hooks/useChatState";
 import { useIdeShortcuts } from "./hooks/useIdeShortcuts";
@@ -71,6 +74,8 @@ export function App() {
   } | null>(null);
 
   const [modalRepo, setModalRepo] = useState<RepoState | null>(null);
+  const [fanoutRepo, setFanoutRepo] = useState<RepoState | null>(null);
+  const [compareKey, setCompareKey] = useState<{ repoPath: string; group: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{
     repoPath: string;
     worktree: WorktreeInfo;
@@ -118,6 +123,11 @@ export function App() {
     onToggleInspector: () => setInspectorOpen((v) => !v),
     onToggleSplit: () => void ws.toggleSplit(),
   });
+
+  const fanoutGroups = useMemo(() => collectFanoutGroups(ws.repos), [ws.repos]);
+  const compareGroup = compareKey
+    ? (fanoutGroups.find((g) => g.repoPath === compareKey.repoPath && g.group === compareKey.group) ?? null)
+    : null;
 
   const paletteCommands: PaletteCommand[] = useMemo(() => {
     const list: PaletteCommand[] = AGENT_PRESETS.map((preset) => ({
@@ -225,6 +235,12 @@ export function App() {
           label: `New Git Worktree in ${repo.name}...`,
           run: () => setModalRepo(repo),
         });
+        list.push({
+          id: `fanout-${repo.path}`,
+          group: "Worktree",
+          label: `Fan out a task to several agents in ${repo.name}...`,
+          run: () => setFanoutRepo(repo),
+        });
       }
       for (const wt of repo.worktrees) {
         list.push({
@@ -251,6 +267,9 @@ export function App() {
             unreadIds={ws.unreadIds}
             statuses={wtStatus.statuses}
             statusCounts={wtStatus.counts}
+            fanoutGroups={fanoutGroups}
+            onOpenFanout={setFanoutRepo}
+            onOpenCompare={(g) => setCompareKey({ repoPath: g.repoPath, group: g.group })}
             onSelectWorktree={ws.setActiveWorktreePath}
             onAddRepo={() => void ws.addRepo()}
             onRemoveRepo={(p) => void ws.removeRepo(p)}
@@ -428,6 +447,26 @@ export function App() {
           repo={modalRepo}
           onClose={() => setModalRepo(null)}
           onCreated={ws.createWorktree}
+        />
+      )}
+      {fanoutRepo && (
+        <FanoutModal
+          repo={fanoutRepo}
+          onClose={() => setFanoutRepo(null)}
+          onLaunched={(group) => {
+            const repoPath = fanoutRepo.path;
+            void ws.loadInitial().then(() => setCompareKey({ repoPath, group }));
+          }}
+        />
+      )}
+      {compareGroup && (
+        <CompareModal
+          group={compareGroup}
+          statuses={wtStatus.statuses}
+          onClose={() => setCompareKey(null)}
+          onOpenWorktree={ws.setActiveWorktreePath}
+          onWorktreeMerged={(path, cleaned) => void ws.worktreeMerged(path, cleaned)}
+          onChanged={() => void ws.refreshRepos()}
         />
       )}
       {deleteTarget && (
