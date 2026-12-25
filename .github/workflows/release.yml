@@ -93,7 +93,7 @@ jobs:
           if (-not (Test-Path "$installDir\unins000.exe")) { throw "Uninstaller missing" }
           $uninst = Start-Process "$installDir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru -Wait
           if ($uninst.ExitCode -ne 0) { throw "Uninstaller failed ($($uninst.ExitCode))" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-bundles
           path: |
@@ -142,7 +142,7 @@ jobs:
           echo "$OUT"
           echo "$OUT" | grep -q "MANTA_WEBVIEW=webkitgtk"
           echo "$OUT" | grep -q "MANTA_SMOKE_OK"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-bundle
           path: release/*.tar.gz
@@ -184,7 +184,7 @@ jobs:
           test -x "verify-macos/Manta IDE.app/Contents/MacOS/manta-ide"
           test -f "verify-macos/Manta IDE.app/Contents/Resources/renderer/index.html"
           test -x "verify-macos/Manta IDE.app/Contents/Resources/bin/manta"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-bundle
           path: release/*.zip
