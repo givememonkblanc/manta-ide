@@ -150,7 +150,17 @@ impl PtyManager {
             emit_exit("terminal-exit", Json::Obj(ev));
         });
 
+        // Hold the session table's lock from before the process starts until the session is
+        // registered. The reader and exit callbacks take the same lock, so a process that prints
+        // and exits instantly cannot report into a session that is not in the table yet (which
+        // used to drop its output and leave the session "running" forever). Callbacks only run on
+        // their own threads, never inside `spawn_os_pty`, so this cannot deadlock.
+        let mut table = self.sessions.lock().unwrap();
         let handle = spawn_os_pty(&cmd, worktree_path, cols.max(20), rows.max(8), on_data, on_exit)?;
+        #[cfg(test)]
+        std::thread::sleep(std::time::Duration::from_millis(
+            TEST_REGISTER_DELAY_MS.load(std::sync::atomic::Ordering::SeqCst),
+        ));
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
@@ -170,7 +180,7 @@ impl PtyManager {
             backend: handle,
         };
         let info = session_info_json(&session);
-        self.sessions.lock().unwrap().insert(id, session);
+        table.insert(id, session);
         Ok(info)
     }
 
@@ -251,6 +261,11 @@ fn session_info_json(s: &PtySession) -> Json {
     m.insert("createdAt".into(), Json::from(s.created_at));
     Json::Obj(m)
 }
+
+/// Test-only: widens the gap between starting a process and registering its session, so the
+/// "child finishes before it is registered" race is deterministic instead of one-in-a-thousand.
+#[cfg(test)]
+static TEST_REGISTER_DELAY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 pub fn resolve_manta_bin() -> String {
     if let Ok(exe) = std::env::current_exe() {
@@ -548,6 +563,53 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
         assert!(captured.lock().unwrap().contains("NATIVE_PTY_OK"));
+        mgr.close(&id);
+    }
+
+    /// A process that prints and exits before its session is registered must still have its output
+    /// recorded and its exit reported. (Previously both were silently dropped.)
+    #[test]
+    fn fast_exiting_process_is_not_lost_before_registration() {
+        use std::sync::atomic::Ordering;
+        TEST_REGISTER_DELAY_MS.store(300, Ordering::SeqCst);
+        let events = Arc::new(Mutex::new(Vec::<String>::new()));
+        let ev_ref = Arc::clone(&events);
+        let mgr = PtyManager::new(Arc::new(move |kind, payload| {
+            let tag = match kind {
+                "terminal-data" => payload.get("data").and_then(Json::as_str).unwrap_or("").to_string(),
+                other => other.to_string(),
+            };
+            ev_ref.lock().unwrap().push(tag);
+        }));
+        let cwd = std::env::temp_dir().to_string_lossy().to_string();
+        #[cfg(windows)]
+        let cmd = vec!["powershell.exe".into(), "-NoProfile".into(), "-Command".into(), "Write-Output FAST_OK".into()];
+        #[cfg(not(windows))]
+        let cmd = vec!["/bin/sh".into(), "-c".into(), "echo FAST_OK".into()];
+        let info = mgr.spawn(&cwd, "shell", 80, 24, Some(cmd), Some("fast".into())).unwrap();
+        TEST_REGISTER_DELAY_MS.store(0, Ordering::SeqCst);
+        let id = info.get("id").and_then(Json::as_str).unwrap().to_string();
+
+        let mut exited = false;
+        for _ in 0..120 {
+            let snapshot = mgr.get_buffer(&id);
+            let has_output = snapshot.get("buffer").and_then(Json::as_str).is_some_and(|b| b.contains("FAST_OK"));
+            exited = mgr
+                .list()
+                .as_arr()
+                .is_some_and(|l| l.iter().any(|s| s.get("id").and_then(Json::as_str) == Some(&id) && s.get("running") == Some(&Json::Bool(false))));
+            if has_output && exited {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let buffer = mgr.get_buffer(&id);
+        assert!(
+            buffer.get("buffer").and_then(Json::as_str).is_some_and(|b| b.contains("FAST_OK")),
+            "output lost: {buffer:?}"
+        );
+        assert!(exited, "exit was never recorded: session still reports running");
+        assert!(events.lock().unwrap().iter().any(|e| e == "terminal-exit"), "exit event not emitted");
         mgr.close(&id);
     }
 
