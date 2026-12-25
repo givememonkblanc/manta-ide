@@ -4,7 +4,7 @@
 set -eu
 
 REPO="givememonkblanc/manta-ide"
-TAG="${MANTA_IDE_TAG:-v0.1.0-preview.3}"
+TAG="${MANTA_IDE_TAG:-v0.1.0-preview.4}"
 OS="$(uname -s)"
 ARCH="$(uname -m)"
 
