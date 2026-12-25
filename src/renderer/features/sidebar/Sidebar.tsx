@@ -52,6 +52,8 @@ export function Sidebar({
   const hasUnreadFor = (wtPath: string) =>
     sessions.some((s) => s.worktreePath === wtPath && unreadIds.has(s.id));
 
+  const s = getStrings(lang);
+
   return (
     <aside className="sidebar" style={{ width }}>
       <div className="sidebar-header">
@@ -60,12 +62,17 @@ export function Sidebar({
           <span>Manta IDE</span>
         </div>
         <div className="repo-actions">
-          <button className="icon-btn" onClick={onRefresh} title="Refresh repos & worktrees">
+          <button className="icon-btn" onClick={onRefresh} title={s.refreshReposTitle}>
             <RefreshCw size={14} />
           </button>
-          <button className="icon-btn" onClick={onAddRepo} title="Add Git Repository or Folder">
+          <button
+            className="icon-btn"
+            disabled={openingFolder}
+            onClick={onAddRepo}
+            title={s.addRepoTitle}
+          >
             <FolderPlus size={14} />
-            <span>Add</span>
+            <span>{s.addShort}</span>
           </button>
         </div>
       </div>
@@ -73,13 +80,13 @@ export function Sidebar({
       {(statusCounts.waiting > 0 || statusCounts.working > 0 || statusCounts.failed > 0) && (
         <div className="status-board" aria-live="polite">
           {statusCounts.waiting > 0 && (
-            <span className="status-chip status-waiting">{statusCounts.waiting} need you</span>
+            <span className="status-chip status-waiting">{s.statusWaiting(statusCounts.waiting)}</span>
           )}
           {statusCounts.failed > 0 && (
-            <span className="status-chip status-failed">{statusCounts.failed} failed</span>
+            <span className="status-chip status-failed">{s.statusFailed(statusCounts.failed)}</span>
           )}
           {statusCounts.working > 0 && (
-            <span className="status-chip status-working">{statusCounts.working} working</span>
+            <span className="status-chip status-working">{s.statusWorking(statusCounts.working)}</span>
           )}
         </div>
       )}
@@ -87,10 +94,10 @@ export function Sidebar({
       <div className="sidebar-body">
         {repos.length === 0 && (
           <div className="empty-stage" style={{ height: "auto", padding: "32px 12px" }}>
-            <p style={{ margin: 0 }}>{getStrings(lang).sidebarEmpty}</p>
+            <p style={{ margin: 0 }}>{s.sidebarEmpty}</p>
             <button className="preset-btn primary" disabled={openingFolder} onClick={onAddRepo}>
               <FolderPlus size={14} />{" "}
-              {openingFolder ? getStrings(lang).openingFolder : getStrings(lang).openFolder}
+              {openingFolder ? s.openingFolder : s.openFolder}
             </button>
           </div>
         )}

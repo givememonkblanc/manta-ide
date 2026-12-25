@@ -38,12 +38,6 @@ const BACKENDS: Array<{ id: ChatBackendId; label: string }> = [
   { id: "manta-codex", label: "manta·codex" },
 ];
 
-const STARTER_PROMPTS = [
-  "Summarize this repository architecture and key entry points",
-  "Run the workspace test suite and explain any failures",
-  "Review current uncommitted git changes for bugs or risks",
-];
-
 export function ChatPane({
   worktreePath,
   threads,
@@ -173,10 +167,10 @@ export function ChatPane({
         <button
           className="icon-btn split-toggle"
           onClick={() => onCreateThread(backend, mode)}
-          title="Start a new chat thread"
+          title={s.newChat}
         >
           <Plus size={13} />
-          <span>New Chat</span>
+          <span>{s.newChat}</span>
         </button>
       </div>
 
@@ -184,13 +178,10 @@ export function ChatPane({
         {!activeThread || activeThread.messages.length === 0 ? (
           <div className="chat-empty">
             <img src="./manta-icon.png" alt="Manta" className="launcher-emblem" />
-            <h2>What are we building today?</h2>
-            <p className="empty-sub">
-              Modern web-style agent chat — live streaming Markdown, collapsible tool calls &amp;
-              side-by-side diff review inside each Git worktree.
-            </p>
+            <h2>{s.chatEmptyTitle}</h2>
+            <p className="empty-sub">{s.chatEmptySub}</p>
             <div className="starter-grid">
-              {STARTER_PROMPTS.map((p) => (
+              {s.starterPrompts.map((p) => (
                 <button
                   key={p}
                   type="button"
@@ -243,7 +234,7 @@ export function ChatPane({
                     {m.content ? (
                       <MarkdownBlock text={m.content} />
                     ) : m.streaming ? (
-                      <div className="chat-thinking">Thinking...</div>
+                      <div className="chat-thinking">{s.thinking}</div>
                     ) : null}
 
                     {m.error && onOpenTerminal && (
@@ -307,7 +298,7 @@ export function ChatPane({
             className="chat-textarea"
             rows={2}
             value={draft}
-            placeholder={`Ask ${backend} in ${mode.toUpperCase()} mode... (Enter to send, Shift+Enter for newline)`}
+            placeholder={s.chatPlaceholder(backend, mode.toUpperCase())}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
@@ -369,7 +360,7 @@ export function ChatPane({
                 onClick={() => onCancelTurn(activeThread.id)}
               >
                 <Square size={11} />
-                <span>Stop</span>
+                <span>{s.stop}</span>
               </button>
             ) : (
               <button
@@ -380,7 +371,7 @@ export function ChatPane({
                 onClick={() => handleSubmit()}
               >
                 <ArrowUp size={13} />
-                <span>Send</span>
+                <span>{s.send}</span>
               </button>
             )}
           </div>

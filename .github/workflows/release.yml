@@ -120,8 +120,8 @@ jobs:
       - name: Fetch verified Linux Manta CLI and package native bundle
         run: |
           mkdir -p manta-bin release
-          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.1.0/SHA256SUMS -o manta-bin/SHA256SUMS
-          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.1.0/manta-x86_64-unknown-linux-gnu.tar.gz -o manta-bin/manta-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.2.0/SHA256SUMS -o manta-bin/SHA256SUMS
+          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.2.0/manta-x86_64-unknown-linux-gnu.tar.gz -o manta-bin/manta-x86_64-unknown-linux-gnu.tar.gz
           (cd manta-bin && grep manta-x86_64-unknown-linux-gnu.tar.gz SHA256SUMS | sha256sum -c -)
           tar -xzf manta-bin/manta-x86_64-unknown-linux-gnu.tar.gz -C manta-bin
           CLI_BIN="$(find manta-bin -maxdepth 2 -type f -name manta | head -1)"
@@ -169,8 +169,8 @@ jobs:
       - name: Fetch verified macOS Manta CLI and package native bundle
         run: |
           mkdir -p manta-bin release
-          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.1.0/SHA256SUMS -o manta-bin/SHA256SUMS
-          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.1.0/manta-aarch64-apple-darwin.tar.gz -o manta-bin/manta-aarch64-apple-darwin.tar.gz
+          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.2.0/SHA256SUMS -o manta-bin/SHA256SUMS
+          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.2.0/manta-aarch64-apple-darwin.tar.gz -o manta-bin/manta-aarch64-apple-darwin.tar.gz
           (cd manta-bin && grep manta-aarch64-apple-darwin.tar.gz SHA256SUMS | shasum -a 256 -c -)
           tar -xzf manta-bin/manta-aarch64-apple-darwin.tar.gz -C manta-bin
           CLI_BIN="$(find manta-bin -maxdepth 2 -type f -name manta | head -1)"
