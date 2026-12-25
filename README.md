@@ -153,6 +153,7 @@ cd native && cargo test && cargo build --release
 - **[Manta CLI](https://github.com/givememonkblanc/manta)** — Scratch-built Rust coding agent with full-screen TUI, parallel DAG tools, ACP server, and `--verify` exit-code contract (bundled inside Manta IDE releases).
 - **[Remora](https://github.com/givememonkblanc/remora)** — Local LLM gateway, OpenAI/Anthropic translator, cost router, and sliding-window rate-limit/moderation guard.
 - **[Fin](https://github.com/givememonkblanc/fin)** — Local-first personal & operational agent with human-in-the-loop approval cards, audit log, and external execution.
-- **[Manta Lab](https://github.com/givememonkblanc/manta-lab)** — Evaluation & telemetry suite (`Reef` traces, `Arena` benchmarks, `Coral` dataset catalog, `Tide` local CI).
+- **[Manta Lab](https://github.com/givememonkblanc/manta-lab)** — Evaluation & telemetry suite (`Reef` traces/trajectory export, `Arena` multi-turn & red-team benchmarks, `Coral` dataset catalog, `Tide` automated flywheel CI).
+- **[Manta Train](https://github.com/givememonkblanc/manta-train)** — PyTorch LoRA/QLoRA training, fail-closed data flywheel curation, and zero-regression GGUF promotion/rollback for `remora-serving`.
 
 Licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE).

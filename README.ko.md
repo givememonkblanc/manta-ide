@@ -125,6 +125,7 @@ cd native && cargo test && cargo build --release
 - **[Manta CLI](https://github.com/givememonkblanc/manta)** — 풀스크린 TUI, 병렬 DAG 도구, ACP 서버, `--verify` 종료코드 계약을 갖춘 Rust 코딩 에이전트 (Manta IDE 릴리스에 기본 포함).
 - **[Remora](https://github.com/givememonkblanc/remora)** — 로컬 LLM 게이트웨이, OpenAI/Anthropic 변환, 비용 라우터, 슬라이딩 윈도우 레이트리밋·모더레이션 가드.
 - **[Fin](https://github.com/givememonkblanc/fin)** — 실행 전 승인 카드와 감사 로그를 갖춘 로컬-퍼스트 개인·운영 에이전트.
-- **[Manta Lab](https://github.com/givememonkblanc/manta-lab)** — 평가·관측 스위트(`Reef` 트레이스, `Arena` 벤치마크, `Coral` 데이터셋, `Tide` 로컬 CI).
+- **[Manta Lab](https://github.com/givememonkblanc/manta-lab)** — 평가·관측 스위트(`Reef` 트레이스·궤적 익스포트, `Arena` 멀티턴·레드팀 벤치마크, `Coral` 데이터셋, `Tide` 자동 플라이휠 CI).
+- **[Manta Train](https://github.com/givememonkblanc/manta-train)** — PyTorch LoRA/QLoRA 학습, 시크릿 차단 데이터 플라이휠, `remora-serving` 무회귀 GGUF 승격·롤백.
 
 [Apache-2.0 라이선스](LICENSE) · [고지](NOTICE)
