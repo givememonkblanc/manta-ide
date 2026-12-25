@@ -15,6 +15,10 @@ Keep your current checkout open while Manta or Codex works on another branch. Sw
 
 *Unscripted recording of the 60-second walkthrough below: create a `dusk` worktree, apply `dusk.patch` in the terminal, inspect `palette.css` in **Changes**, and switch back to untouched `main`.*
 
+![Fan-out one task to two agents, compare their branches side by side, merge the winner, discard the rest](docs/fanout-merge.gif)
+
+*Fan-out → compare → merge → discard. Staged walkthrough on a demo repo (agent commits were simulated for the recording); the flow and UI are the real ones.*
+
 ## Try it without an API key
 
 Install in one command with SHA-256 verification (no browser warning, no admin required):
