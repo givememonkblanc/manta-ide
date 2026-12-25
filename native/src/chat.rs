@@ -65,12 +65,13 @@ struct AcpSession {
 }
 
 impl AcpSession {
-    fn spawn(cmd: &str, args: &[String], cwd: &str) -> Result<Self, String> {
+    fn spawn(cmd: &str, args: &[String], cwd: &str, trace_id: &str) -> Result<Self, String> {
         let mut command = Command::new(cmd);
         command
             .args(args)
             .current_dir(cwd)
             .env("MANTA_REMORA_CLIENT", "ide")
+            .env("MANTA_TRACE_ID", trace_id)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -787,6 +788,7 @@ fn run_codex_oneshot(
         .args(&args)
         .current_dir(cwd)
         .env("MANTA_REMORA_CLIENT", "ide")
+        .env("MANTA_TRACE_ID", format!("ide-{tid}"))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -857,7 +859,8 @@ fn run_persistent_acp_turn(
                     vec!["--backend".into(), "native".into(), "acp".into()],
                 )
             };
-            let fresh = Arc::new(Mutex::new(AcpSession::spawn(&cmd, &args, cwd)?));
+            let trace_id = format!("ide-{tid}");
+            let fresh = Arc::new(Mutex::new(AcpSession::spawn(&cmd, &args, cwd, &trace_id)?));
             acp_sessions
                 .lock()
                 .unwrap()
