@@ -1,10 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 
-import { EmbeddedTab } from "./embedded/EmbeddedTab";
-import type { InspectorTabId, TerminalSessionInfo } from "../../../shared/types";
+import type { InspectorTabId } from "../../../shared/types";
 import { ChangesTab } from "./changes/ChangesTab";
-import { DevicesTab } from "./devices/DevicesTab";
 import { FilesTab } from "./files/FilesTab";
 import { PreviewTab } from "./preview/PreviewTab";
 
@@ -20,7 +18,6 @@ interface InspectorPanelProps {
   onSendCommentToAgent: (comment: string) => void;
   onGitChanged: () => void;
   onWorktreeMerged: (worktreePath: string, cleaned: boolean) => void;
-  onEmbeddedSession: (session: TerminalSessionInfo) => void;
 }
 
 export function InspectorPanel({
@@ -35,18 +32,9 @@ export function InspectorPanel({
   onSendCommentToAgent,
   onGitChanged,
   onWorktreeMerged,
-  onEmbeddedSession,
 }: InspectorPanelProps) {
-  const caps = window.ide.capabilities;
   const [changeCount, setChangeCount] = useState(0);
   const [refreshTick, setRefreshTick] = useState(0);
-
-  // A layout saved by another shell may restore a tab this shell does not provide.
-  useEffect(() => {
-    if ((activeTab === "devices" && !caps.hub) || (activeTab === "embedded" && !caps.embedded)) {
-      onTabChange("changes");
-    }
-  }, [activeTab, caps.hub, caps.embedded, onTabChange]);
 
   return (
     <aside className="inspector" style={{ width }}>
@@ -70,22 +58,6 @@ export function InspectorPanel({
           >
             Preview
           </button>
-          {caps.hub && (
-            <button
-              className={`seg-btn ${activeTab === "devices" ? "active" : ""}`}
-              onClick={() => onTabChange("devices")}
-            >
-              Devices
-            </button>
-          )}
-          {caps.embedded && (
-            <button
-              className={`seg-btn ${activeTab === "embedded" ? "active" : ""}`}
-              onClick={() => onTabChange("embedded")}
-            >
-              Embedded
-            </button>
-          )}
         </div>
         <button
           className="icon-btn"
@@ -96,16 +68,12 @@ export function InspectorPanel({
         </button>
       </div>
 
-      {activeTab === "devices" ? (
-        <DevicesTab />
-      ) : activeTab === "preview" ? (
+      {activeTab === "preview" ? (
         <PreviewTab url={previewUrl} onUrlChange={onPreviewUrlChange} />
       ) : !worktreePath ? (
         <div className="empty-stage" style={{ fontSize: 12 }}>
           No active worktree selected.
         </div>
-      ) : activeTab === "embedded" ? (
-        <EmbeddedTab key={worktreePath} dir={worktreePath} refreshTick={refreshTick} onSession={onEmbeddedSession} />
       ) : activeTab === "changes" ? (
         <ChangesTab
           worktreePath={worktreePath}

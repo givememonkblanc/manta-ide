@@ -83,7 +83,7 @@ powershell -File .\scripts\install-win.ps1
 3. 기본 채팅을 사용하려면 [Manta CLI](https://github.com/givememonkblanc/manta)에 모델을 연결합니다. 소스에서 실행할 경우 CLI를 별도로 설치하세요. 터미널에서 `manta --help`가 동작하는지 확인하세요.
 4. **Chat**에서 작업을 요청하고 **Changes**에서 수정 파일을 선택합니다. 변경된 줄을 클릭하면 에이전트에게 검토 의견을 보낼 수 있습니다. 스테이징한 파일이 없으면 **Commit**이 모든 변경을 스테이징하므로 먼저 목록을 확인하세요.
 
-**BUILD**에서는 도구 요청이 자동 승인될 수 있습니다. **PLAN**도 운영체제 수준에서 실행을 격리하지 않습니다. **Mobile**을 켜면 모든 IPv4 인터페이스에서 연결을 받습니다. 접속 URL에 인증 토큰이 있으니 외부에 공유하지 마세요.
+**BUILD**에서는 도구 요청이 자동 승인될 수 있습니다. **PLAN**도 운영체제 수준에서 실행을 격리하지 않습니다.
 
 ## 주요 기능
 
@@ -92,8 +92,7 @@ powershell -File .\scripts\install-win.ps1
 - 사이드바에서 병렬 에이전트의 상태(*working*, *needs you*, *failed*, *done*)를 한눈에 보고, 보고 있지 않은 워크트리는 데스크톱 알림을 받습니다.
 - **Ctrl+P**로 파일을 열고 **Ctrl+Shift+F**로 전체 텍스트를 검색합니다. **Ctrl+K**는 명령 팔레트입니다.
 - **Terminal**에서 여러 탭과 분할 화면을 사용합니다. AGY와 Codex는 해당 CLI와 계정이 필요합니다.
-- **Preview**는 실행 중인 웹 앱을 표시합니다. **Devices**는 Manta Hub에 연결합니다(Devices, Embedded, Mobile은 Electron 빌드 전용).
-- **Embedded**에서 PlatformIO 프로젝트를 빌드하고 보드에 업로드합니다. 빈 폴더에서 ESP32 또는 STM32 예제를 만들 수도 있습니다. 업로드 전에 포트를 확인하고 시리얼 모니터를 닫으세요.
+- **Preview**는 실행 중인 웹 앱을 표시합니다.
 - [Remora](https://github.com/givememonkblanc/remora)로 모델을 연결하면 IDE가 CLI에 제품 식별자 `ide`를 전달합니다. 로컬 Reef 발신함이 있으면 AGY 직접 연결의 실행 시간과 사용량을 기록할 수 있습니다.
 
 IDE 실행 중 저장소 루트에서 `bun run ctl worktrees`와 `bun run ctl terminals`로 현재 상태를 조회합니다. 개발 모드는 `bun run dev`, 타입 검사·테스트·빌드는 `bun run check`로 실행합니다.
@@ -102,15 +101,13 @@ IDE 실행 중 저장소 루트에서 `bun run ctl worktrees`와 `bun run ctl te
 
 [`native/`](native/README.md)는 외부 크레이트 0개(`[dependencies]` 비어 있음)로 직접 작성한 **~600KB Rust 데스크톱 셸**입니다. 같은 React UI를 번들 Chromium 대신 OS WebView(Linux GTK3+WebKit2GTK, Windows Edge `--app`)에서 실행합니다.
 
-| | Electron 빌드 (권장) | 네이티브 셸 (실험적) |
+| | 기존 Electron 빌드 (동결) | Rust 네이티브 셸 (정식 전환 대상) |
 | --- | --- | --- |
-| 워크트리, 터미널, 채팅, diff 검토, 병합 | 지원 | 지원 |
-| Windows 터미널 | node-pty ConPTY | `CreatePseudoConsole` ConPTY, 현재는 CI로만 검증 |
-| Mobile, Devices, Embedded, 이미지 첨부 | 지원 | 아직 없음(UI에서 숨김) |
-| 데스크톱 알림 | 지원 | 아직 없음 |
+| 워크트리, 터미널, 채팅, diff 검토, 팬아웃, 병합/되돌리기 | 지원 | 지원 |
+| Windows 터미널 | `node-pty` ConPTY | 네이티브 `CreatePseudoConsole` ConPTY |
 | 설치 크기 | ~142MB | ~600KB + UI 번들 ~700KB |
 
-평소 사용에는 Electron 릴리스를 권장합니다. 방향은 [로드맵](docs/ROADMAP.md)을 참고하세요.
+`src/main/`(Electron)은 버그 수정만 허용하는 동결 상태이며, 모든 차기 백엔드 작업은 [`native/`](native/README.md)에 집중합니다. 방향은 [로드맵](docs/ROADMAP.md)을 참고하세요.
 
 ```sh
 bun run build:renderer

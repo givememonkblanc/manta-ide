@@ -6,7 +6,6 @@ import {
   PanelRightOpen,
   Play,
   Search,
-  Smartphone,
   Sparkles,
   Terminal,
 } from "lucide-react";
@@ -29,11 +28,8 @@ interface AgentToolbarProps {
   stageMode: StageMode;
   tasks: WorkspaceTask[];
   inspectorOpen: boolean;
-  remoteRunning: boolean;
   onStageModeChange: (mode: StageMode) => void;
   onToggleInspector: () => void;
-  /** Omitted when the host shell has no phone access; the Mobile button is then hidden. */
-  onOpenRemote?: () => void;
   onOpenQuickSearch: () => void;
   onRunTask: (task: WorkspaceTask) => void;
   onSpawnPreset: (preset: AgentPresetId) => void;
@@ -44,10 +40,8 @@ export function AgentToolbar({
   stageMode,
   tasks,
   inspectorOpen,
-  remoteRunning,
   onStageModeChange,
   onToggleInspector,
-  onOpenRemote,
   onOpenQuickSearch,
   onRunTask,
   onSpawnPreset,
@@ -159,19 +153,6 @@ export function AgentToolbar({
             title="Quick Open / Cross-file Search (Ctrl+P / Ctrl+Shift+F)"
           >
             <Search size={14} />
-          </button>
-        )}
-
-        {onOpenRemote && (
-          <button
-            className={`icon-btn ${remoteRunning ? "split-toggle active" : ""}`}
-            style={{ marginBottom: 0 }}
-            onClick={onOpenRemote}
-            title="Manta Remote — Control agents from your phone (Hapi mode)"
-          >
-            <span className={`status-dot ${remoteRunning ? "live" : ""}`} />
-            <Smartphone size={13} />
-            <span>Mobile</span>
           </button>
         )}
 

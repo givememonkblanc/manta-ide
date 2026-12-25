@@ -7,10 +7,7 @@ import type {
   ChatMode,
   ChatStreamEvent,
   CreateWorktreeParams,
-  HubConfig,
-  HubNodeCommand,
   IdeApi,
-  SharedMediaItem,
   TerminalExitEvent,
   TerminalOutputEvent,
   UiLayoutState,
@@ -19,10 +16,7 @@ import type {
 } from "../shared/types";
 
 const api: IdeApi = {
-  capabilities: { remote: true, hub: true, embedded: true, imagePicker: true },
-  inspectEmbedded: (dir) => ipcRenderer.invoke("embedded:inspect", dir),
-  createEmbedded: (dir, board) => ipcRenderer.invoke("embedded:create", dir, board),
-  runEmbedded: (dir, action, environment, port) => ipcRenderer.invoke("embedded:run", dir, action, environment, port),
+  capabilities: { imagePicker: true },
   listRepos: () => ipcRenderer.invoke("repos:list"),
   pickRepoFolder: () => ipcRenderer.invoke("repos:pick"),
   addRepo: (repoPath: string) => ipcRenderer.invoke("repos:add", repoPath),
@@ -114,16 +108,6 @@ const api: IdeApi = {
     ipcRenderer.on("ide:preview-open", listener);
     return () => ipcRenderer.removeListener("ide:preview-open", listener);
   },
-  onMediaAdded: (cb: (item: SharedMediaItem) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, item: SharedMediaItem) => cb(item);
-    ipcRenderer.on("ide:media-added", listener);
-    return () => ipcRenderer.removeListener("ide:media-added", listener);
-  },
-
-  remoteStatus: () => ipcRenderer.invoke("remote:status"),
-  remoteStart: (port?: number) => ipcRenderer.invoke("remote:start", port),
-  remoteStop: () => ipcRenderer.invoke("remote:stop"),
-  mediaList: () => ipcRenderer.invoke("media:list"),
 
   chatList: (worktreePath?: string) => ipcRenderer.invoke("chat:list", worktreePath),
   chatCreate: (worktreePath: string, backend?: ChatBackendId, mode?: ChatMode) =>
@@ -140,20 +124,6 @@ const api: IdeApi = {
     ipcRenderer.on("chat:event", listener);
     return () => ipcRenderer.removeListener("chat:event", listener);
   },
-
-  hubGetConfig: () => ipcRenderer.invoke("hub:get-config"),
-  hubSetConfig: (cfg: HubConfig) => ipcRenderer.invoke("hub:set-config", cfg),
-  hubStartLocal: (backend?: "agy" | "codex" | "auto") =>
-    ipcRenderer.invoke("hub:start-local", backend),
-  hubStopLocal: () => ipcRenderer.invoke("hub:stop-local"),
-  hubListDevices: () => ipcRenderer.invoke("hub:devices"),
-  hubGetScreen: (nodeId: string) => ipcRenderer.invoke("hub:screen", nodeId),
-  hubSendCommand: (nodeId: string, cmd: HubNodeCommand) =>
-    ipcRenderer.invoke("hub:command", nodeId, cmd),
-  hubGetChat: () => ipcRenderer.invoke("hub:chat-list"),
-  hubPostChat: (device: string | undefined, message: string) =>
-    ipcRenderer.invoke("hub:chat-post", device, message),
-  hubResolveHelp: (nodeId: string) => ipcRenderer.invoke("hub:resolve-help", nodeId),
 };
 
 contextBridge.exposeInMainWorld("ide", api);

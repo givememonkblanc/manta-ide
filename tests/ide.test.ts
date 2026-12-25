@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 
@@ -34,9 +33,7 @@ import {
   removeWorktree,
   resolveRepoRoot,
 } from "../src/main/git/worktrees";
-import { ChatManager } from "../src/main/chat/manager";
 import { IdeControlServer } from "../src/main/control/server";
-import { HubBridge } from "../src/main/hub/client";
 import {
   buildUserPath,
   getConfigDir,
@@ -44,8 +41,6 @@ import {
   safeWritePrivateFile,
 } from "../src/main/platform";
 import { PtyManager } from "../src/main/pty/manager";
-import { MediaStore } from "../src/main/remote/media";
-import { MantaRemoteServer } from "../src/main/remote/server";
 import { WorkspaceStore } from "../src/main/store";
 
 function makeTempRepo(): string {
@@ -588,7 +583,7 @@ describe("localhost Agent Control API", () => {
   });
 });
 
-describe("WorkspaceStore & HubBridge", () => {
+describe("WorkspaceStore", () => {
   test("WorkspaceStore persists with 0600 permissions and recovers from corrupt JSON", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "manta-store-test-"));
     const stateFile = path.join(dir, "state.json");
@@ -597,15 +592,12 @@ describe("WorkspaceStore & HubBridge", () => {
       expect(store.load().repoPaths).toEqual([]);
       store.save({
         repoPaths: [dir],
-        hubUrl: "http://127.0.0.1:7700",
-        hubToken: "secret-hub-tok",
         layout: { sidebarWidth: 300, inspectorTab: "preview" },
       });
 
       expect(fs.statSync(stateFile).mode & 0o777).toBe(0o600);
       const loaded = store.load();
       expect(loaded.repoPaths).toEqual([dir]);
-      expect(loaded.hubToken).toBe("secret-hub-tok");
       expect(loaded.layout?.inspectorTab).toBe("preview");
 
       // Corrupt JSON falls back cleanly without throwing.
@@ -614,93 +606,6 @@ describe("WorkspaceStore & HubBridge", () => {
       expect(recovered.repoPaths).toEqual([]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("HubBridge sends Bearer auth, handles 404/200 screens, commands, chat, and help resolve", async () => {
-    let seenAuth = "";
-    let resolvedHelp = false;
-    const srv = http.createServer((req, res) => {
-      seenAuth = req.headers.authorization || "";
-      if (req.url === "/api/devices") {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(
-          JSON.stringify([
-            {
-              capabilities: {
-                node_id: "n1",
-                name: "home-pc",
-                kind: "desktop",
-                os: "linux",
-                arch: "x86_64",
-                tags: [],
-                screen_width: 1920,
-                screen_height: 1080,
-                has_screen: true,
-                has_shell: true,
-              },
-              online: true,
-              leased_by: null,
-              screen_version: 1,
-            },
-          ]),
-        );
-        return;
-      }
-      if (req.url === "/api/devices/missing/screen") {
-        res.writeHead(404);
-        res.end();
-        return;
-      }
-      if (req.url === "/api/devices/n1/screen") {
-        res.writeHead(200, { "Content-Type": "image/png" });
-        res.end(Buffer.from("PNGDATA"));
-        return;
-      }
-      if (req.url === "/api/devices/n1/command" && req.method === "POST") {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ ok: true, output: "clicked" }));
-        return;
-      }
-      if (req.url === "/api/devices/n1/help/resolve" && req.method === "POST") {
-        resolvedHelp = true;
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ ok: true }));
-        return;
-      }
-      if (req.url === "/api/chat" && req.method === "POST") {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ sender: "agy", device: "home-pc", text: "ok", tool_events: [] }));
-        return;
-      }
-      res.writeHead(404);
-      res.end();
-    });
-
-    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
-    const addr = srv.address();
-    if (!addr || typeof addr === "string") throw new Error("Failed to bind mock hub");
-
-    try {
-      const hub = new HubBridge({ url: `http://127.0.0.1:${addr.port}/`, token: "tok123" });
-      const devs = await hub.listDevices();
-      expect(seenAuth).toBe("Bearer tok123");
-      expect(devs[0]?.capabilities.name).toBe("home-pc");
-
-      expect(await hub.getScreenDataUrl("missing")).toBeNull();
-      const dataUrl = await hub.getScreenDataUrl("n1");
-      expect(dataUrl).toBe(`data:image/png;base64,${Buffer.from("PNGDATA").toString("base64")}`);
-
-      const cmdRes = await hub.sendCommand("n1", { action: "click", x: 10, y: 20, button: "left" });
-      expect(cmdRes.ok).toBe(true);
-
-      const chatRes = await hub.postChat("home-pc", "hi");
-      expect(chatRes.text).toBe("ok");
-
-      await hub.resolveHelp("n1");
-      expect(resolvedHelp).toBe(true);
-    } finally {
-      srv.close();
     }
   });
 });
@@ -769,149 +674,6 @@ describe("Workspace Search, Task Discovery & PTY Rename/Restart", () => {
       expect(mgr.getSession(s2.id)?.running).toBe(true);
     } finally {
       mgr.disposeAll();
-    }
-  });
-});
-
-describe("Hapi Mode: MantaRemoteServer, MediaStore (display-image) & Peers", () => {
-  test("serves Mobile PWA, enforces Bearer auth, streams media/PTYs, and bridges display-image & ping-peer", async () => {
-    const repo = makeTempRepo();
-    const imgPath = path.join(repo, "shot.png");
-    const pngBytes = Buffer.from("FAKE_PNG_BYTES_12345");
-    fs.writeFileSync(imgPath, pngBytes);
-    fs.writeFileSync(path.join(repo, "bad.exe"), "nope");
-
-    const mgr = new PtyManager(() => {}, () => {});
-    const media = new MediaStore();
-    const hub = new HubBridge({ url: "http://127.0.0.1:1", token: "" });
-    const chat = new ChatManager((_thread, prompt, cb) => ({
-      promise: (async () => {
-        cb.onToolCall({ id: "t1", name: "git_status", status: "running", args: "{}" });
-        cb.onToolCall({ id: "t1", name: "git_status", status: "completed", output: "clean" });
-        cb.onTextDelta(`**Manta reply:** received \`${prompt}\``);
-      })(),
-      cancel: () => {},
-    }));
-
-    expect(() => media.addFile(path.join(repo, "bad.exe"))).toThrow();
-
-    const remote = new MantaRemoteServer({
-      pty: mgr,
-      chat,
-      media,
-      hub,
-      listRepos: async () => [await listRepoWorktrees(repo)],
-      onStateChanged: () => {},
-    });
-
-    const ctl = new IdeControlServer(
-      mgr,
-      {
-        listRepos: async () => [await listRepoWorktrees(repo)],
-        createWorktree,
-        removeWorktree,
-        mergeWorktree,
-        onStateChanged: () => {},
-      },
-      null,
-      media,
-    );
-
-    try {
-      const remoteSt = await remote.start(0);
-      const ctlEp = await ctl.start();
-      const remoteBase = `http://127.0.0.1:${remoteSt.port}`;
-      const remoteAuth = { Authorization: `Bearer ${remoteSt.token}` };
-      const ctlAuth = {
-        Authorization: `Bearer ${ctlEp.token}`,
-        "Content-Type": "application/json",
-      };
-
-      // Mobile PWA HTML is served on /
-      const htmlRes = await fetch(`${remoteBase}/`);
-      expect(htmlRes.status).toBe(200);
-      expect(await htmlRes.text()).toContain("Manta Remote");
-
-      // Unauthenticated API requests are blocked (401)
-      expect((await fetch(`${remoteBase}/api/state`)).status).toBe(401);
-      expect((await fetch(`${remoteBase}/api/media`)).status).toBe(401);
-
-      // Agent calls `display-image` via Control API -> immediately served on Mobile Remote!
-      const dispRes = await fetch(`${ctlEp.url}/v1/media/display`, {
-        method: "POST",
-        headers: ctlAuth,
-        body: JSON.stringify({ filePath: imgPath, caption: "Live Build Preview" }),
-      });
-      expect(dispRes.status).toBe(200);
-      const { item } = (await dispRes.json()) as { item: { id: string; caption: string } };
-      expect(item.caption).toBe("Live Build Preview");
-
-      const imgRes = await fetch(`${remoteBase}/api/media/${item.id}`, { headers: remoteAuth });
-      expect(imgRes.status).toBe(200);
-      expect(imgRes.headers.get("x-content-type-options")).toBe("nosniff");
-      expect(Buffer.from(await imgRes.arrayBuffer()).equals(pngBytes)).toBe(true);
-
-      // Mobile spawns a terminal, Control API lists it in /v1/peers and pings it!
-      const spawnRes = await fetch(`${remoteBase}/api/terminals/spawn`, {
-        method: "POST",
-        headers: { ...remoteAuth, "Content-Type": "application/json" },
-        body: JSON.stringify({ worktreePath: repo, preset: "shell", command: ["/bin/sh"] }),
-      });
-      expect(spawnRes.status).toBe(200);
-      const { session } = (await spawnRes.json()) as { session: { id: string } };
-
-      const peersRes = await fetch(`${ctlEp.url}/v1/peers`, { headers: ctlAuth });
-      const { peers } = (await peersRes.json()) as { peers: Array<{ id: string }> };
-      expect(peers.some((p) => p.id === session.id)).toBe(true);
-
-      const pingRes = await fetch(`${ctlEp.url}/v1/peers/${encodeURIComponent(session.id)}/ping`, {
-        method: "POST",
-        headers: ctlAuth,
-        body: JSON.stringify({ from: "reviewer", message: "PEER_PING_OK" }),
-      });
-      expect(pingRes.status).toBe(200);
-
-      // Verify structured Web Chat threads work over Mobile Remote API too!
-      const createChatRes = await fetch(`${remoteBase}/api/chat/threads`, {
-        method: "POST",
-        headers: { ...remoteAuth, "Content-Type": "application/json" },
-        body: JSON.stringify({ worktreePath: repo, backend: "manta-agy", mode: "build" }),
-      });
-      expect(createChatRes.status).toBe(200);
-      const { thread } = (await createChatRes.json()) as { thread: { id: string } };
-
-      const sendChatRes = await fetch(
-        `${remoteBase}/api/chat/threads/${encodeURIComponent(thread.id)}/send`,
-        {
-          method: "POST",
-          headers: { ...remoteAuth, "Content-Type": "application/json" },
-          body: JSON.stringify({ text: "hello web chat" }),
-        },
-      );
-      expect(sendChatRes.status).toBe(200);
-      await new Promise((r) => setTimeout(r, 80));
-
-      const afterChat = chat.get(thread.id);
-      expect(afterChat?.messages.length).toBe(2);
-      expect(afterChat?.messages[1]?.content).toContain("hello web chat");
-      expect(afterChat?.messages[1]?.toolCalls?.[0]?.status).toBe("completed");
-
-      // Verify state endpoint shows live chat + terminal + inline media
-      const stRes = await fetch(`${remoteBase}/api/state`, { headers: remoteAuth });
-      const stJson = (await stRes.json()) as {
-        chats: unknown[];
-        terminals: unknown[];
-        media: unknown[];
-      };
-      expect(stJson.chats.length).toBe(1);
-      expect(stJson.terminals.length).toBe(1);
-      expect(stJson.media.length).toBe(1);
-    } finally {
-      chat.disposeAll();
-      remote.stop();
-      ctl.stop();
-      mgr.disposeAll();
-      fs.rmSync(path.dirname(repo), { recursive: true, force: true });
     }
   });
 });

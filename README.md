@@ -84,7 +84,7 @@ powershell -File .\scripts\install-win.ps1
 3. For native chat, configure the [Manta CLI](https://github.com/givememonkblanc/manta). Install it separately when running from source. Make sure `manta --help` works in your terminal. Select **Chat** to send a task or **Terminal** for an interactive session.
 4. Open **Changes** and select a file to inspect its diff. Click a line to send a review comment to the agent. Check the staged files before committing. When nothing is staged, **Commit** stages all changes.
 
-**BUILD** can approve tool requests automatically. **PLAN** limits approvals, but it is not a sandbox. Use a disposable checkout for unfamiliar projects. See [security and private data](SECURITY.md) before enabling mobile access.
+**BUILD** can approve tool requests automatically. **PLAN** limits approvals, but it is not a sandbox. Use a disposable checkout for unfamiliar projects. See [security and private data](SECURITY.md).
 
 ## Tools
 
@@ -98,8 +98,6 @@ powershell -File .\scripts\install-win.ps1
 | Merge a finished task | **Merge** in **Changes** merges the worktree branch into its base (merge commit or squash). Conflicts abort the merge and can be handed to the agent. Optionally removes the worktree and branch. |
 | Keep track of parallel agents | The sidebar shows which worktrees are *working*, *need you*, *failed* or *done*, with desktop notifications. |
 | Preview an app | **Preview** opens a running HTTP or HTTPS service. |
-| Work with hardware | **Embedded** uses [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html). Open a folder with `platformio.ini` or create an ESP32 or STM32 starter in an empty folder. Select an environment, build and check the port before uploading. Close the serial monitor before flashing. |
-| Inspect a remote device | **Devices** connects to a separately configured Manta Hub. **Mobile** starts an optional phone interface. Both are available in the Electron build only. |
 
 ### Model routing and traces
 
@@ -133,15 +131,13 @@ bun audit
 
 [`native/`](native/README.md) is a **~600 KB**, **zero-dependency** Rust desktop shell (`[dependencies]` is empty) that runs the same React UI in the OS WebView instead of bundled Chromium: GTK3 + WebKit2GTK on Linux, an Edge `--app` window on Windows, with direct `openpty` / ConPTY FFI and a loopback HTTP/SSE bridge.
 
-| | Electron build (recommended) | Native shell (experimental) |
+| | Legacy Electron build (frozen) | Native Rust shell (forward path) |
 | --- | --- | --- |
-| Worktrees, terminals, chat, diff review, merge | Yes | Yes |
-| Windows terminal | ConPTY via node-pty | ConPTY via `CreatePseudoConsole`, verified by CI only so far |
-| Mobile, Devices (Hub), Embedded (PlatformIO), image attach | Yes | Not yet (hidden in the UI) |
-| Desktop notifications | Yes | Not yet |
+| Worktrees, terminals, chat, diff review, fan-out, merge/undo | Yes | Yes |
+| Windows terminal | ConPTY via `node-pty` | Native `CreatePseudoConsole` ConPTY |
 | Install size | ~142 MB | ~600 KB + ~700 KB UI bundle |
 
-Use the Electron release for daily work. Try the native shell to follow where the project is going. See the [roadmap](docs/ROADMAP.md).
+`src/main/` (Electron) is frozen for maintenance fixes; all forward backend work lives in [`native/`](native/README.md). See the [roadmap](docs/ROADMAP.md).
 
 ```sh
 bun run build:renderer

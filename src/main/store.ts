@@ -6,8 +6,6 @@ import { getConfigDir, safeWritePrivateFile } from "./platform";
 
 export interface PersistedState {
   repoPaths: string[];
-  hubUrl?: string;
-  hubToken?: string;
   layout?: UiLayoutState;
 }
 
@@ -41,8 +39,6 @@ export class WorkspaceStore {
               repoPaths: raw.repoPaths.filter(
                 (p): p is string => typeof p === "string" && p.trim().length > 0 && fs.existsSync(p),
               ),
-              hubUrl: typeof raw.hubUrl === "string" ? raw.hubUrl : undefined,
-              hubToken: typeof raw.hubToken === "string" ? raw.hubToken : undefined,
               layout: raw.layout && typeof raw.layout === "object" ? raw.layout : undefined,
             };
           }
@@ -52,7 +48,7 @@ export class WorkspaceStore {
       }
     }
 
-    return { repoPaths: [], hubUrl: "http://127.0.0.1:7700" };
+    return { repoPaths: [] };
   }
 
   save(state: PersistedState): void {

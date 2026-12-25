@@ -10,7 +10,6 @@ import type {
   ChatStreamEvent,
   ChatThread,
   ChatToolCall,
-  SharedMediaItem,
 } from "../../shared/types";
 import { resolveBinary, safeWritePrivateFile } from "../platform";
 import { AcpChatClient } from "./acp-client";
@@ -184,32 +183,6 @@ export class ChatManager {
     const snap = this.cloneThread(t);
     this.emit({ type: "thread-updated", threadId, thread: snap });
     return snap;
-  }
-
-  attachMediaToActiveThread(item: SharedMediaItem, dataUrl: string): void {
-    // Attach agent-emitted `display-image` inline to the currently busy thread (or most recent thread).
-    const all = Array.from(this.threads.values());
-    const target = all.find((t) => t.busy) ?? all[all.length - 1];
-    if (!target) return;
-    const lastAssistant = [...target.messages].reverse().find((m) => m.role === "assistant");
-    const attachment: ChatImageAttachment = {
-      id: item.id,
-      fileName: item.fileName,
-      caption: item.caption,
-      dataUrl,
-    };
-    if (lastAssistant) {
-      lastAssistant.images = [...(lastAssistant.images ?? []), attachment];
-    } else {
-      target.messages.push({
-        id: `msg_${crypto.randomBytes(4).toString("hex")}`,
-        role: "assistant",
-        content: item.caption || item.fileName,
-        createdAt: Date.now(),
-        images: [attachment],
-      });
-    }
-    this.emit({ type: "thread-updated", threadId: target.id, thread: this.cloneThread(target) });
   }
 
   async send(

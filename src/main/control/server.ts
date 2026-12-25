@@ -8,13 +8,10 @@ import type {
   MergeResult,
   MergeStrategy,
   RepoState,
-  SharedMediaItem,
 } from "../../shared/types";
 import { safeWritePrivateFile } from "../platform";
 import type { PtyManager } from "../pty/manager";
-import type { MediaStore } from "../remote/media";
 import { constantTimeTokenEq, defaultControlFile, sendJson } from "./http";
-import { handleMediaAndPeerRoutes } from "./routes/media";
 import { handleTerminalRoutes } from "./routes/terminals";
 import { handleWorktreeAndPreviewRoutes } from "./routes/worktrees";
 
@@ -35,7 +32,6 @@ export interface ControlServerCallbacks {
   ) => Promise<MergeResult>;
   onStateChanged: () => void;
   onPreviewOpen?: (url: string) => void;
-  onMediaAdded?: (item: SharedMediaItem) => void;
 }
 
 export interface ControlEndpointInfo {
@@ -52,7 +48,6 @@ export class IdeControlServer {
   private readonly pty: PtyManager;
   private readonly cb: ControlServerCallbacks;
   private readonly controlFile: string | null;
-  private readonly media?: MediaStore;
   private server: http.Server | null = null;
   private url = "";
 
@@ -60,13 +55,11 @@ export class IdeControlServer {
     pty: PtyManager,
     callbacks: ControlServerCallbacks,
     controlFile: string | null = defaultControlFile(),
-    media?: MediaStore,
   ) {
     this.token = crypto.randomBytes(24).toString("hex");
     this.pty = pty;
     this.cb = callbacks;
     this.controlFile = controlFile;
-    this.media = media;
   }
 
   async start(): Promise<ControlEndpointInfo> {
@@ -133,7 +126,6 @@ export class IdeControlServer {
 
     try {
       if (await handleWorktreeAndPreviewRoutes(method, parsed, req, res, this.cb)) return;
-      if (await handleMediaAndPeerRoutes(method, parsed.pathname, req, res, this.pty, this.media, this.cb)) return;
       if (await handleTerminalRoutes(method, parsed, req, res, this.pty, this.cb)) return;
       sendJson(res, 404, { error: `Unknown route: ${method} ${parsed.pathname}` });
     } catch (err) {

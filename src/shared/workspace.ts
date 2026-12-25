@@ -99,7 +99,7 @@ export interface CreateWorktreeParams {
   setupScript?: string;
 }
 
-export type InspectorTabId = "changes" | "files" | "preview" | "devices" | "embedded";
+export type InspectorTabId = "changes" | "files" | "preview";
 
 export type SplitDirection = "horizontal" | "vertical";
 

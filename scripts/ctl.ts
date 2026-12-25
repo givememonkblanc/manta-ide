@@ -225,46 +225,6 @@ switch (cmd) {
     );
     break;
   }
-  case "display-image": {
-    const [filePath, ...captionParts] = args;
-    if (!filePath) {
-      console.error("Usage: manta-ctl display-image <imagePath> [caption...]");
-      process.exit(1);
-    }
-    console.log(
-      JSON.stringify(
-        await api("POST", "/v1/media/display", {
-          filePath: path.resolve(filePath),
-          caption: captionParts.join(" "),
-        }),
-        null,
-        2,
-      ),
-    );
-    break;
-  }
-  case "peers": {
-    console.log(JSON.stringify(await api("GET", "/v1/peers"), null, 2));
-    break;
-  }
-  case "ping-peer": {
-    const [targetId, ...msgParts] = args;
-    if (!targetId || msgParts.length === 0) {
-      console.error("Usage: manta-ctl ping-peer <sessionId> <message...>");
-      process.exit(1);
-    }
-    console.log(
-      JSON.stringify(
-        await api("POST", `/v1/peers/${encodeURIComponent(targetId)}/ping`, {
-          from: process.env.MANTA_AGENT_NAME || "agent",
-          message: msgParts.join(" "),
-        }),
-        null,
-        2,
-      ),
-    );
-    break;
-  }
   default: {
     console.log(`manta-ctl — agent control CLI for Manta IDE
 

@@ -65,4 +65,5 @@ Each task is a `git worktree` on its own branch, created next to the repository 
 
 - Zero crates: only `std` and direct OS FFI (`openpty`/`fork` on Unix, `CreatePseudoConsole` on Windows, `dlopen` for GTK/WebKit on Linux).
 - After `fork`, the child may only call async-signal-safe functions. Environment variables for children are set once at startup (`pty::init_terminal_env`).
-- Not provided yet: Mobile Remote, Hub devices, PlatformIO, native image picker, OS notifications.
+- Remaining parity items: native image picker, OS notifications, embedded Windows WebView2.
+- All forward backend work targets `native/`; `src/main/` (Electron) is frozen for maintenance fixes only.

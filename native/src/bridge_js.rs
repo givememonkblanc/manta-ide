@@ -11,7 +11,6 @@ pub fn render_bridge_js(token: &str) -> String {
     "terminal-exit": new Set(),
     "state-changed": new Set(),
     "preview-open": new Set(),
-    "media-added": new Set(),
     "chat-event": new Set(),
   }};
 
@@ -95,12 +94,7 @@ pub fn render_bridge_js(token: &str) -> String {
     onTerminalExit: (cb) => sub("terminal-exit", cb),
     onStateChanged: (cb) => sub("state-changed", cb),
     onPreviewOpen: (cb) => sub("preview-open", cb),
-    onMediaAdded: (cb) => sub("media-added", cb),
-    capabilities: {{ remote: false, hub: false, embedded: false, imagePicker: false }},
-    remoteStatus: async () => ({{ running: false, url: "", token: "", port: 0 }}),
-    remoteStart: async () => ({{ running: false, url: "", token: "", port: 0 }}),
-    remoteStop: async () => ({{ running: false, url: "", token: "", port: 0 }}),
-    mediaList: async () => [],
+    capabilities: {{ imagePicker: false }},
     chatList: (w) => call("chatList", [w || ""]),
     chatCreate: (w, b, m) => call("chatCreate", [w, b || "manta-native", m || "build"]),
     chatSetMode: (id, m) => call("chatSetMode", [id, m]),
@@ -109,19 +103,6 @@ pub fn render_bridge_js(token: &str) -> String {
     chatDelete: (id) => call("chatDelete", [id]),
     chatPickImage: async () => null,
     onChatEvent: (cb) => sub("chat-event", cb),
-    inspectEmbedded: async () => ({{ hasPlatformio: false, environments: [], ports: [] }}),
-    createEmbedded: async () => {{}},
-    runEmbedded: () => call("spawnTerminal", [".", "shell", 110, 32]),
-    hubGetConfig: async () => ({{ url: "", token: "", localRunning: false }}),
-    hubSetConfig: async (c) => ({{ ...c, localRunning: false }}),
-    hubStartLocal: async () => ({{ url: "", token: "", localRunning: false }}),
-    hubStopLocal: async () => ({{ url: "", token: "", localRunning: false }}),
-    hubListDevices: async () => [],
-    hubGetScreen: async () => null,
-    hubSendCommand: async () => ({{ ok: false, output: "Hub not configured" }}),
-    hubGetChat: async () => [],
-    hubPostChat: async () => ({{ sender: "manta", device: "", text: "", tool_events: [] }}),
-    hubResolveHelp: async () => {{}},
   }};
 }})();"#
     )

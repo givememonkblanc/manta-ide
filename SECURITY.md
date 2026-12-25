@@ -7,8 +7,7 @@ Manta IDE runs tools with the desktop user's permissions. Only open trusted work
 - **BUILD** can approve tool requests automatically. The Codex backend runs with automatic approval in this mode. In **PLAN**, the IDE limits ACP approvals to read and search requests. Agent implementations can differ. PLAN is not an operating-system sandbox.
 - Configured agents may send prompts, code and attachments to model providers. Check the provider, gateway and credentials before sending sensitive data. When configured, Reef can receive execution metadata. Direct AGY reporting uses the local Reef outbox.
 - **Local control** binds to an ephemeral port on 127.0.0.1. Its bearer token allows workspace and terminal control. The IDE passes credentials to child sessions through their environment. Treat agents, terminal commands and their descendants as trusted software.
-- **Mobile** is off at startup. When enabled it serves HTTP on all IPv4 interfaces, normally port 7800, with a fallback to a free port. The public page is a login shell. The connection URL contains the API token. Anyone with that token and network access can control sessions. Use a trusted private network, restrict other interfaces with firewall rules and stop the server after use. Restart the desktop to rotate its token. Do not expose the port to the internet.
-- Only use trusted URLs in Preview and trusted Hub endpoints. Leave development URL overrides unset outside local development.
+- Only use trusted URLs in Preview. Leave development URL overrides unset outside local development.
 
 ## Release integrity and code signing policy
 

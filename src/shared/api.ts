@@ -7,9 +7,7 @@ import type {
   ChatStreamEvent,
   ChatThread,
 } from "./chat";
-import type { HubChatEntry, HubConfig, HubDeviceView, HubNodeCommand } from "./hub";
 import type { AgentPresetId } from "./presets";
-import type { RemoteServerStatus, SharedMediaItem } from "./remote";
 import type {
   TerminalBufferSnapshot,
   TerminalExitEvent,
@@ -33,29 +31,13 @@ import type {
   WorkspaceTask,
 } from "./workspace";
 
-import type { EmbeddedAction, EmbeddedBoard, EmbeddedProject } from "./embedded";
-
-/**
- * Features that depend on the host shell. The Electron build supports everything; the native Rust
- * shell leaves out what it has not implemented yet, and the UI hides those entry points instead of
- * showing controls that silently do nothing.
- */
 export interface IdeCapabilities {
-  /** Phone access via Manta Remote. */
-  remote: boolean;
-  /** Remote devices (manta-hub) tab. */
-  hub: boolean;
-  /** PlatformIO embedded tab. */
-  embedded: boolean;
   /** Native file dialog for attaching images to chat. */
   imagePicker: boolean;
 }
 
 export interface IdeApi {
   capabilities: IdeCapabilities;
-  inspectEmbedded(dir: string): Promise<EmbeddedProject>;
-  createEmbedded(dir: string, board: EmbeddedBoard): Promise<void>;
-  runEmbedded(dir: string, action: EmbeddedAction, environment: string, port: string): Promise<TerminalSessionInfo>;
   // Repos & Git Worktrees
   listRepos(): Promise<RepoState[]>;
   pickRepoFolder(): Promise<string | null>;
@@ -131,13 +113,6 @@ export interface IdeApi {
   onTerminalExit(cb: (ev: TerminalExitEvent) => void): () => void;
   onStateChanged(cb: () => void): () => void;
   onPreviewOpen(cb: (url: string) => void): () => void;
-  onMediaAdded(cb: (item: SharedMediaItem) => void): () => void;
-
-  // Hapi-style Mobile Remote Server & Inline Media
-  remoteStatus(): Promise<RemoteServerStatus>;
-  remoteStart(port?: number): Promise<RemoteServerStatus>;
-  remoteStop(): Promise<RemoteServerStatus>;
-  mediaList(): Promise<SharedMediaItem[]>;
 
   // Modern Web-Style Structured Agent Chat
   chatList(worktreePath?: string): Promise<ChatThread[]>;
@@ -148,16 +123,4 @@ export interface IdeApi {
   chatDelete(threadId: string): Promise<void>;
   chatPickImage(): Promise<ChatImageAttachment | null>;
   onChatEvent(cb: (ev: ChatStreamEvent) => void): () => void;
-
-  // manta-hub Remote Device Control Room
-  hubGetConfig(): Promise<HubConfig & { localRunning: boolean }>;
-  hubSetConfig(cfg: HubConfig): Promise<HubConfig & { localRunning: boolean }>;
-  hubStartLocal(backend?: "agy" | "codex" | "auto"): Promise<HubConfig & { localRunning: boolean }>;
-  hubStopLocal(): Promise<HubConfig & { localRunning: boolean }>;
-  hubListDevices(): Promise<HubDeviceView[]>;
-  hubGetScreen(nodeId: string): Promise<string | null>;
-  hubSendCommand(nodeId: string, cmd: HubNodeCommand): Promise<{ ok: boolean; output: string }>;
-  hubGetChat(): Promise<HubChatEntry[]>;
-  hubPostChat(device: string | undefined, message: string): Promise<HubChatEntry>;
-  hubResolveHelp(nodeId: string): Promise<void>;
 }

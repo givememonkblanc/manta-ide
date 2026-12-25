@@ -470,8 +470,6 @@ mod bridge_parity {
     #[test]
     fn bridge_declares_every_capability() {
         let bridge = include_str!("bridge_js.rs");
-        for flag in ["remote", "hub", "embedded", "imagePicker"] {
-            assert!(bridge.contains(&format!("{flag}: false")), "missing capability: {flag}");
-        }
+        assert!(bridge.contains("imagePicker: false"), "missing capability: imagePicker");
     }
 }
