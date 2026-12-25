@@ -186,6 +186,12 @@ export function ChatPane({
           </div>
         ) : (
           <div className="chat-thread-body">
+            {activeThread.restored && (
+              <div className="chat-restored-note" role="note">
+                Restored from your last session. The agent starts fresh and does not remember this
+                conversation, so repeat any context it needs.
+              </div>
+            )}
             {activeThread.messages.map((m) => (
               <div key={m.id} className={`chat-row chat-row-${m.role}`}>
                 {m.role === "user" ? (

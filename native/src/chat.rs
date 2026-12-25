@@ -2,13 +2,18 @@
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::json::Json;
 use crate::pty::{resolve_manta_bin, EventSink};
+use crate::security::write_private_file;
+
+/// Bounds on what is written to disk: chat history must not grow without limit.
+const MAX_SAVED_THREADS: usize = 50;
+const MAX_SAVED_MESSAGES: usize = 500;
 
 #[derive(Clone)]
 struct ChatMessage {
@@ -30,6 +35,8 @@ struct ChatThread {
     busy: bool,
     created_at: u64,
     messages: Vec<ChatMessage>,
+    /// Loaded from disk after a restart. The agent process is new, so it does not remember it.
+    restored: bool,
 }
 
 pub struct ChatManager {
@@ -37,15 +44,34 @@ pub struct ChatManager {
     active_procs: Arc<Mutex<BTreeMap<String, Arc<Mutex<Child>>>>>,
     seq: Arc<Mutex<u64>>,
     emit: EventSink,
+    store: Option<PathBuf>,
 }
 
 impl ChatManager {
-    pub fn new(emit: EventSink) -> Self {
+    /// `store` is the file chat history is saved to (and loaded from); `None` keeps it in memory only.
+    pub fn new(emit: EventSink, store: Option<PathBuf>) -> Self {
+        let threads = store.as_deref().map(load_threads).unwrap_or_default();
+        // Ids are `<prefix>_<hex counter>`; continue after the highest one already on disk.
+        let next = threads
+            .values()
+            .flat_map(|t| std::iter::once(t.id.as_str()).chain(t.messages.iter().map(|m| m.id.as_str())))
+            .filter_map(|id| u64::from_str_radix(id.rsplit('_').next()?, 16).ok())
+            .max()
+            .map_or(1, |m| m + 1);
         Self {
-            threads: Arc::new(Mutex::new(BTreeMap::new())),
+            threads: Arc::new(Mutex::new(threads)),
             active_procs: Arc::new(Mutex::new(BTreeMap::new())),
-            seq: Arc::new(Mutex::new(1)),
+            seq: Arc::new(Mutex::new(next)),
             emit,
+            store,
+        }
+    }
+
+    /// Writes history to disk. Called after structural changes and finished turns, not per streamed
+    /// token. Failures are ignored: losing history must never break chatting.
+    fn persist(&self) {
+        if let Some(path) = &self.store {
+            save_threads(path, &self.threads.lock().unwrap());
         }
     }
 
@@ -88,9 +114,11 @@ impl ChatManager {
             busy: false,
             created_at: Self::now_ms(),
             messages: Vec::new(),
+            restored: false,
         };
         let snap = thread_to_json(&thread);
         self.threads.lock().unwrap().insert(id.clone(), thread);
+        self.persist();
         self.emit_thread("thread-updated", &id, snap.clone());
         snap
     }
@@ -100,6 +128,8 @@ impl ChatManager {
         if let Some(t) = guard.get_mut(thread_id) {
             t.mode = mode.to_string();
             let snap = thread_to_json(t);
+            drop(guard);
+            self.persist();
             self.emit_thread("thread-updated", thread_id, snap.clone());
             return snap;
         }
@@ -109,6 +139,7 @@ impl ChatManager {
     pub fn delete(&self, thread_id: &str) {
         self.cancel(thread_id);
         self.threads.lock().unwrap().remove(thread_id);
+        self.persist();
     }
 
     pub fn cancel(&self, thread_id: &str) {
@@ -152,9 +183,11 @@ impl ChatManager {
             t.busy = true;
             (t.worktree_path.clone(), t.backend.clone(), t.mode.clone(), thread_to_json(t))
         };
+        self.persist(); // the prompt is saved right away, so a crash mid-turn does not lose it
         self.emit_thread("thread-updated", thread_id, snap.clone());
 
         let threads = Arc::clone(&self.threads);
+        let store = self.store.clone();
         let active_procs = Arc::clone(&self.active_procs);
         let emit = Arc::clone(&self.emit);
         let tid = thread_id.to_string();
@@ -203,11 +236,15 @@ impl ChatManager {
                         }
                     }
                     t.busy = false;
+                    t.restored = false; // it has talked to the live agent since
                     Some(thread_to_json(t))
                 } else {
                     None
                 }
             };
+            if let Some(path) = &store {
+                save_threads(path, &threads.lock().unwrap());
+            }
             if let Some(s) = final_snap {
                 let mut ev = Json::obj();
                 ev.insert("type".into(), Json::from("turn-done"));
@@ -421,6 +458,9 @@ fn thread_to_json(t: &ChatThread) -> Json {
     m.insert("mode".into(), Json::from(t.mode.as_str()));
     m.insert("busy".into(), Json::from(t.busy));
     m.insert("createdAt".into(), Json::from(t.created_at));
+    if t.restored {
+        m.insert("restored".into(), Json::from(true));
+    }
     let msgs: Vec<Json> = t
         .messages
         .iter()
@@ -439,4 +479,158 @@ fn thread_to_json(t: &ChatThread) -> Json {
         .collect();
     m.insert("messages".into(), Json::Arr(msgs));
     Json::Obj(m)
+}
+
+fn save_threads(path: &Path, threads: &BTreeMap<String, ChatThread>) {
+    // Newest threads win when over the cap; each thread keeps its latest messages.
+    let mut all: Vec<&ChatThread> = threads.values().collect();
+    all.sort_by_key(|t| std::cmp::Reverse(t.created_at));
+    let items: Vec<Json> = all
+        .into_iter()
+        .take(MAX_SAVED_THREADS)
+        .map(|t| {
+            let mut copy = t.clone();
+            let skip = copy.messages.len().saturating_sub(MAX_SAVED_MESSAGES);
+            copy.messages.drain(..skip);
+            thread_to_json(&copy)
+        })
+        .collect();
+    let mut root = Json::obj();
+    root.insert("version".into(), Json::from(1i64));
+    root.insert("threads".into(), Json::Arr(items));
+    // Write-then-rename so a crash mid-write cannot leave a truncated history file.
+    let tmp = path.with_extension("json.tmp");
+    if write_private_file(&tmp, &Json::Obj(root).stringify()).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
+    }
+}
+
+/// Reads saved history. Threads whose worktree is gone are dropped; a turn that was in flight when
+/// the app stopped is closed off with an explanation instead of streaming forever.
+fn load_threads(path: &Path) -> BTreeMap<String, ChatThread> {
+    let mut out = BTreeMap::new();
+    let Ok(raw) = std::fs::read_to_string(path) else { return out };
+    let Ok(root) = Json::parse(&raw) else { return out };
+    let Some(items) = root.get("threads").and_then(Json::as_arr) else { return out };
+    for item in items {
+        let str_of = |k: &str| item.get(k).and_then(Json::as_str).unwrap_or("").to_string();
+        let (id, wt) = (str_of("id"), str_of("worktreePath"));
+        if id.is_empty() || !Path::new(&wt).is_dir() {
+            continue;
+        }
+        let messages = item
+            .get("messages")
+            .and_then(Json::as_arr)
+            .unwrap_or(&[])
+            .iter()
+            .map(|m| {
+                let g = |k: &str| m.get(k).and_then(Json::as_str).unwrap_or("").to_string();
+                let interrupted = m.get("streaming").and_then(Json::as_bool).unwrap_or(false);
+                let mut content = g("content");
+                let error = m.get("error").and_then(Json::as_str).map(str::to_string);
+                if interrupted {
+                    // A note in the text, not `error`: the UI treats `error` as a login problem.
+                    if !content.is_empty() {
+                        content.push_str("\n\n");
+                    }
+                    content.push_str("*Interrupted — the app was closed while this reply was being written.*");
+                }
+                ChatMessage {
+                    id: g("id"),
+                    role: g("role"),
+                    content,
+                    created_at: m.get("createdAt").and_then(Json::as_i64).unwrap_or(0) as u64,
+                    streaming: false,
+                    error,
+                }
+            })
+            .collect();
+        let or = |v: String, d: &str| if v.is_empty() { d.to_string() } else { v };
+        out.insert(
+            id.clone(),
+            ChatThread {
+                id,
+                worktree_path: wt,
+                title: or(str_of("title"), "Chat"),
+                backend: or(str_of("backend"), "manta-native"),
+                mode: or(str_of("mode"), "build"),
+                busy: false,
+                created_at: item.get("createdAt").and_then(Json::as_i64).unwrap_or(0) as u64,
+                messages,
+                restored: true,
+            },
+        );
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sink() -> EventSink {
+        Arc::new(|_, _| {})
+    }
+
+    #[test]
+    fn history_survives_a_restart_and_ids_do_not_collide() {
+        let dir = std::env::temp_dir().join(format!("manta-chat-store-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let wt = dir.join("wt");
+        std::fs::create_dir_all(&wt).unwrap();
+        let wt_s = wt.to_string_lossy().to_string();
+        let file = dir.join("chat.json");
+
+        let first = ChatManager::new(sink(), Some(file.clone()));
+        let created = first.create(&wt_s, "manta-native", "plan");
+        let old_id = created.get("id").and_then(Json::as_str).unwrap().to_string();
+        {
+            let mut g = first.threads.lock().unwrap();
+            let t = g.get_mut(&old_id).unwrap();
+            t.title = "Fix the bug".into();
+            t.messages.push(ChatMessage { id: "msg_000007".into(), role: "user".into(), content: "hi".into(), created_at: 1, streaming: false, error: None });
+            t.messages.push(ChatMessage { id: "msg_000008".into(), role: "assistant".into(), content: "half".into(), created_at: 2, streaming: true, error: None });
+        }
+        first.persist();
+        drop(first);
+
+        let second = ChatManager::new(sink(), Some(file.clone()));
+        let list = second.list(Some(&wt_s));
+        let threads = list.as_arr().unwrap();
+        assert_eq!(threads.len(), 1);
+        let t = &threads[0];
+        assert_eq!(t.get("title").and_then(Json::as_str), Some("Fix the bug"));
+        assert_eq!(t.get("mode").and_then(Json::as_str), Some("plan"));
+        assert_eq!(t.get("restored").and_then(Json::as_bool), Some(true));
+        assert_eq!(t.get("busy").and_then(Json::as_bool), Some(false));
+        let msgs = t.get("messages").and_then(Json::as_arr).unwrap();
+        assert_eq!(msgs[0].get("content").and_then(Json::as_str), Some("hi"));
+        // The reply that was streaming when the app stopped is closed off, not left "streaming".
+        assert_eq!(msgs[1].get("streaming").and_then(Json::as_bool), Some(false));
+        assert!(msgs[1].get("content").and_then(Json::as_str).unwrap().contains("Interrupted"));
+        assert!(msgs[1].get("error").is_none(), "an interrupt is not a login error");
+
+        // New threads and messages continue after the saved ids.
+        let fresh = second.create(&wt_s, "manta-native", "build");
+        assert_ne!(fresh.get("id").and_then(Json::as_str), Some(old_id.as_str()));
+        assert!(second.next_id("msg").as_str() > "msg_000008");
+
+        // A thread whose worktree no longer exists is dropped; deleting persists.
+        std::fs::remove_dir_all(&wt).unwrap();
+        let third = ChatManager::new(sink(), Some(file.clone()));
+        assert_eq!(third.list(None).as_arr().unwrap().len(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn corrupt_or_missing_history_file_is_ignored() {
+        let dir = std::env::temp_dir().join(format!("manta-chat-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("chat.json");
+        assert_eq!(ChatManager::new(sink(), Some(file.clone())).list(None).as_arr().unwrap().len(), 0);
+        std::fs::write(&file, "{ not json").unwrap();
+        assert_eq!(ChatManager::new(sink(), Some(file)).list(None).as_arr().unwrap().len(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
