@@ -96,13 +96,14 @@ fn main() {
                     println!("MANTA_SMOKE_OK");
                     let _ = std::io::Write::flush(&mut std::io::stdout());
                     pty.close_all();
-                    std::process::exit(0);
+                    fast_exit(0);
                 }
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
             eprintln!("MANTA_SMOKE_TIMEOUT: renderer never completed authenticated RPC handshake");
+            let _ = std::io::Write::flush(&mut std::io::stderr());
             pty.close_all();
-            std::process::exit(1);
+            fast_exit(1);
         });
     }
 
@@ -140,6 +141,22 @@ fn attach_parent_console() {
 
 #[cfg(not(windows))]
 fn attach_parent_console() {}
+
+/// Exits from the smoke-test watchdog without running C++ `atexit` destructors while the main
+/// thread is still inside GTK/WebKitGTK (which can race and SIGSEGV on Linux).
+fn fast_exit(code: i32) -> ! {
+    #[cfg(unix)]
+    unsafe {
+        extern "C" {
+            fn _exit(status: i32) -> !;
+        }
+        _exit(code)
+    }
+    #[cfg(not(unix))]
+    {
+        std::process::exit(code)
+    }
+}
 
 fn resolve_default_dist() -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {
