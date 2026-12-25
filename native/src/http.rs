@@ -34,7 +34,11 @@ impl AppState {
         });
 
         let pty = PtyManager::new(Arc::clone(&emit));
-        let chat = ChatManager::new(emit);
+        let chat_file = config_dir
+            .clone()
+            .unwrap_or_else(|| crate::security::config_dir("manta-ide"))
+            .join("chat.json");
+        let chat = ChatManager::new(emit, Some(chat_file));
         let store = Mutex::new(WorkspaceStore::load(config_dir));
         Arc::new(Self {
             token,

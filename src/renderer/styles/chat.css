@@ -397,3 +397,5 @@
   padding: 3px 7px;
   outline: none;
 }
+
+.chat-restored-note { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--border, rgba(255,255,255,.12)); border-radius: 8px; background: color-mix(in srgb, var(--primary) 8%, transparent); color: var(--ink-muted); font-size: 12px; line-height: 1.5; }

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
 
 import type {
@@ -11,9 +12,15 @@ import type {
   ChatToolCall,
   SharedMediaItem,
 } from "../../shared/types";
-import { resolveBinary } from "../platform";
+import { resolveBinary, safeWritePrivateFile } from "../platform";
 import { AcpChatClient } from "./acp-client";
 import { runCliTurn } from "./cli-runner";
+
+/** Bounds on what is written to disk: chat history must not grow without limit. */
+const MAX_SAVED_THREADS = 50;
+const MAX_SAVED_MESSAGES = 500;
+const MAX_SAVED_IMAGE_CHARS = 200_000;
+const MAX_SAVED_TOOL_OUTPUT = 4_000;
 
 export type CustomTurnRunner = (
   thread: ChatThread,
@@ -36,8 +43,85 @@ export class ChatManager {
   private extraEnv: Record<string, string> = {};
   private customRunner?: CustomTurnRunner;
 
-  constructor(customRunner?: CustomTurnRunner) {
+  /**
+   * `storePath` is the file history is saved to and loaded from; omit it to keep chats in memory only.
+   */
+  constructor(
+    customRunner?: CustomTurnRunner,
+    private readonly storePath?: string,
+  ) {
     this.customRunner = customRunner;
+    if (storePath) this.load(storePath);
+  }
+
+  private load(file: string): void {
+    let raw: { threads?: unknown };
+    try {
+      raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch {
+      return; // missing or corrupt: start empty
+    }
+    if (!Array.isArray(raw.threads)) return;
+    for (const item of raw.threads as ChatThread[]) {
+      if (!item || typeof item.id !== "string" || typeof item.worktreePath !== "string") continue;
+      if (!fs.existsSync(item.worktreePath)) continue; // its worktree is gone
+      const messages: ChatMessage[] = (Array.isArray(item.messages) ? item.messages : []).map((m) => {
+        if (!m.streaming) return { ...m, streaming: false };
+        // A reply that was being written when the app stopped: close it off with an explanation.
+        // (A note in the text, not `error`: the UI treats `error` as a login problem.)
+        return {
+          ...m,
+          streaming: false,
+          content: `${m.content ? `${m.content}\n\n` : ""}*Interrupted — the app was closed while this reply was being written.*`,
+        };
+      });
+      this.threads.set(item.id, {
+        id: item.id,
+        worktreePath: item.worktreePath,
+        title: item.title || "Chat",
+        backend: item.backend || "manta-native",
+        mode: item.mode || "build",
+        busy: false,
+        createdAt: item.createdAt || 0,
+        messages,
+        // The agent process is new, so it does not remember this conversation.
+        restored: true,
+      });
+    }
+  }
+
+  /** Writes history to disk. Called after structural changes and finished turns, never per token. */
+  private persist(): void {
+    if (!this.storePath) return;
+    try {
+      const threads = Array.from(this.threads.values())
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .slice(0, MAX_SAVED_THREADS)
+        .map((t) => ({
+          id: t.id,
+          worktreePath: t.worktreePath,
+          title: t.title,
+          backend: t.backend,
+          mode: t.mode,
+          createdAt: t.createdAt,
+          messages: t.messages.slice(-MAX_SAVED_MESSAGES).map((m) => ({
+            ...m,
+            streaming: m.streaming,
+            // Big inline images would bloat the file; keep small ones only.
+            images: m.images?.filter((im) => im.dataUrl.length <= MAX_SAVED_IMAGE_CHARS),
+            toolCalls: m.toolCalls?.map((tc) => ({
+              ...tc,
+              output: tc.output && tc.output.length > MAX_SAVED_TOOL_OUTPUT ? `${tc.output.slice(0, MAX_SAVED_TOOL_OUTPUT)}…` : tc.output,
+            })),
+          })),
+        }));
+      // Write-then-rename so a crash mid-write cannot leave a truncated history file.
+      const tmp = `${this.storePath}.tmp`;
+      safeWritePrivateFile(tmp, JSON.stringify({ version: 1, threads }));
+      fs.renameSync(tmp, this.storePath);
+    } catch {
+      // Losing history must never break chatting.
+    }
   }
 
   setExtraEnv(env: Record<string, string>): void {
@@ -85,6 +169,7 @@ export class ChatManager {
       messages: [],
     };
     this.threads.set(id, thread);
+    this.persist();
     const snap = this.cloneThread(thread);
     this.emit({ type: "thread-updated", threadId: id, thread: snap });
     return snap;
@@ -95,6 +180,7 @@ export class ChatManager {
     if (!t) return null;
     t.mode = mode;
     this.acpClients.get(threadId)?.setMode(mode);
+    this.persist();
     const snap = this.cloneThread(t);
     this.emit({ type: "thread-updated", threadId, thread: snap });
     return snap;
@@ -162,6 +248,7 @@ export class ChatManager {
     };
     thread.messages.push(userMsg, assistantMsg);
     thread.busy = true;
+    this.persist(); // the prompt is saved right away, so a crash mid-turn does not lose it
     this.emit({ type: "thread-updated", threadId, thread: this.cloneThread(thread) });
 
     const onTextDelta = (delta: string) => {
@@ -231,6 +318,8 @@ export class ChatManager {
       this.activeCancels.delete(threadId);
       assistantMsg.streaming = false;
       thread.busy = false;
+      thread.restored = false; // it has talked to the live agent since
+      this.persist();
       const snap = this.cloneThread(thread);
       this.emit({ type: "turn-done", threadId, thread: snap });
     }
@@ -247,12 +336,16 @@ export class ChatManager {
     this.acpClients.get(threadId)?.dispose();
     this.acpClients.delete(threadId);
     this.threads.delete(threadId);
+    this.persist();
     this.emit({ type: "thread-deleted", threadId });
   }
 
+  /** On shutdown: stop agent processes but keep the history, which is restored on the next start. */
   disposeAll(): void {
     for (const id of Array.from(this.threads.keys())) {
-      this.delete(id);
+      this.cancel(id);
+      this.acpClients.get(id)?.dispose();
+      this.acpClients.delete(id);
     }
   }
 

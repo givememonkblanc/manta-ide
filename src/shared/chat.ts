@@ -36,6 +36,8 @@ export interface ChatThread {
   busy: boolean;
   createdAt: number;
   messages: ChatMessage[];
+  /** Loaded from disk after a restart: the history is shown, but the agent does not remember it. */
+  restored?: boolean;
 }
 
 export interface ChatStreamEvent {

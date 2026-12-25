@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { app, type BrowserWindow, Notification } from "electron";
 
 import type { RepoState, SharedMediaItem } from "../shared/types";
@@ -8,6 +10,7 @@ import { createWorktree, listRepoWorktrees, removeWorktree } from "./git/worktre
 import { HubBridge } from "./hub/client";
 import { registerAllIpc } from "./ipc";
 import { PtyManager } from "./pty/manager";
+import { getConfigDir } from "./platform";
 import { MediaStore } from "./remote/media";
 import { MantaRemoteServer } from "./remote/server";
 import { WorkspaceStore } from "./store";
@@ -17,7 +20,7 @@ let mainWindow: BrowserWindow | null = null;
 const store = new WorkspaceStore();
 let persisted = store.load();
 const mediaStore = new MediaStore();
-const chatManager = new ChatManager();
+const chatManager = new ChatManager(undefined, path.join(getConfigDir("manta-ide"), "chat.json"));
 const hubBridge = new HubBridge({
   url: persisted.hubUrl || "http://127.0.0.1:7700",
   token: persisted.hubToken || "",
