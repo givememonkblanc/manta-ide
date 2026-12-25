@@ -133,6 +133,8 @@ pub mod win {
     const CREATE_UNICODE_ENVIRONMENT: u32 = 0x0000_0400;
     const PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE: usize = 0x0002_0016;
     const INFINITE: u32 = 0xFFFF_FFFF;
+    const STARTF_USESTDHANDLES: u32 = 0x0000_0100;
+    const INVALID_HANDLE_VALUE: Handle = -1isize as Handle;
 
     #[link(name = "kernel32")]
     extern "system" {
@@ -321,6 +323,13 @@ pub mod win {
             let mut si: StartupInfoExW = std::mem::zeroed();
             si.startup_info.cb = std::mem::size_of::<StartupInfoExW>() as u32;
             si.attribute_list = attr_list;
+            // If our own stdio is redirected (CI, pipes), the child would otherwise inherit those
+            // handles instead of the pseudo console. Marking all three as invalid makes it use the
+            // console attached through the attribute list.
+            si.startup_info.flags = STARTF_USESTDHANDLES;
+            si.startup_info.std_input = INVALID_HANDLE_VALUE;
+            si.startup_info.std_output = INVALID_HANDLE_VALUE;
+            si.startup_info.std_error = INVALID_HANDLE_VALUE;
             let mut pi: ProcessInformation = std::mem::zeroed();
             let mut cmdline = wide(&build_command_line(cmd));
             let cwd_w = wide(cwd);
