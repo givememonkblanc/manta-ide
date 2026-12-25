@@ -1,12 +1,12 @@
 {
-  "version": "0.2.0-preview.2",
+  "version": "0.2.0-preview.3",
   "description": "Run coding agents in separate Git worktrees and review diffs beside each conversation, with native PowerShell on Windows.",
   "homepage": "https://github.com/givememonkblanc/manta-ide",
   "license": "Apache-2.0",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-Windows-x64.zip",
-      "hash": "acec12ea72abf469bff53e1c942f20a44d069d10c58f3afdc4e065c3a932e5e4"
+      "url": "https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.3/Manta-IDE-Windows-x64.zip",
+      "hash": "0e9ac633c61140864896e91e8763444d6ee367f27fe4e83592e4eb369aa021c9"
     }
   },
   "bin": [
