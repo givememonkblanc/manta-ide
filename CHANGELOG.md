@@ -14,6 +14,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Fixed
 
+- Native shell: a command that printed and exited immediately (for example a missing agent CLI's error) could lose its output, and its session stayed "running" forever, because the terminal session was registered after the process started. Sessions are now registered before any output can arrive.
 - Release workflow: the publish job now checks out the repo so release notes can be generated.
 
 ## [0.1.0-preview.4] - 2026-12-25
