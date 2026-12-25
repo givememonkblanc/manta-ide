@@ -123,7 +123,7 @@ export function QuickOpenModal({
         }}
       >
         <div className="cmd-input-row">
-          <Search size={14} color="#6e88ff" />
+          <Search size={14} color="var(--primary-hover)" />
           <input
             autoFocus
             className="cmd-input"
@@ -168,7 +168,7 @@ export function QuickOpenModal({
                   onMouseEnter={() => setSelectedIdx(idx)}
                   onClick={() => openSelected(idx)}
                 >
-                  <FileCode2 size={13} color="#8a8f98" style={{ flexShrink: 0 }} />
+                  <FileCode2 size={13} color="var(--ink-subtle)" style={{ flexShrink: 0 }} />
                   <span className="cmd-label" style={{ fontFamily: "var(--font-mono)", fontSize: 12 }}>
                     {file}
                   </span>

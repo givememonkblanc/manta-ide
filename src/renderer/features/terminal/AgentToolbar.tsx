@@ -32,7 +32,8 @@ interface AgentToolbarProps {
   remoteRunning: boolean;
   onStageModeChange: (mode: StageMode) => void;
   onToggleInspector: () => void;
-  onOpenRemote: () => void;
+  /** Omitted when the host shell has no phone access; the Mobile button is then hidden. */
+  onOpenRemote?: () => void;
   onOpenQuickSearch: () => void;
   onRunTask: (task: WorkspaceTask) => void;
   onSpawnPreset: (preset: AgentPresetId) => void;
@@ -71,7 +72,7 @@ export function AgentToolbar({
         {worktree ? (
           <>
             <span className="toolbar-branch">
-              <GitBranch size={12} color="#6e88ff" />
+              <GitBranch size={12} color="var(--primary-hover)" />
               {worktree.branch}
             </span>
             <span className="toolbar-path" title={worktree.path}>
@@ -161,16 +162,18 @@ export function AgentToolbar({
           </button>
         )}
 
-        <button
-          className={`icon-btn ${remoteRunning ? "split-toggle active" : ""}`}
-          style={{ marginBottom: 0 }}
-          onClick={onOpenRemote}
-          title="Manta Remote — Control agents from your phone (Hapi mode)"
-        >
-          <span className={`status-dot ${remoteRunning ? "live" : ""}`} />
-          <Smartphone size={13} />
-          <span>Mobile</span>
-        </button>
+        {onOpenRemote && (
+          <button
+            className={`icon-btn ${remoteRunning ? "split-toggle active" : ""}`}
+            style={{ marginBottom: 0 }}
+            onClick={onOpenRemote}
+            title="Manta Remote — Control agents from your phone (Hapi mode)"
+          >
+            <span className={`status-dot ${remoteRunning ? "live" : ""}`} />
+            <Smartphone size={13} />
+            <span>Mobile</span>
+          </button>
+        )}
 
         <button
           className="icon-btn"

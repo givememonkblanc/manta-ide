@@ -5,6 +5,8 @@ import type { FileTreeEntry } from "../../shared/types";
 import { resolveSafePath } from "./paths";
 
 export * from "./actions";
+export * from "./branch";
+export * from "./merge";
 export { resolveSafePath } from "./paths";
 
 const IGNORED_DIRS = new Set([

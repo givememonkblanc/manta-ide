@@ -18,6 +18,13 @@ import {
   resolveSafePath,
   writeWorktreeFile,
 } from "../src/main/git/files";
+import {
+  detectBaseBranch,
+  getBranchChanges,
+  getBranchDiff,
+  getBranchSummary,
+} from "../src/main/git/branch";
+import { mergeWorktree } from "../src/main/git/merge";
 import { listAllWorktreeFiles, searchWorktreeText } from "../src/main/git/search";
 import { discoverWorktreeTasks } from "../src/main/git/tasks";
 import {
@@ -55,6 +62,150 @@ function makeTempRepo(): string {
 }
 
 describe("git worktree & inspector backend", () => {
+  test("removes a worktree with branch cleanup modes", async () => {
+    const repo = makeTempRepo();
+    const env = { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@e.com", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@e.com" };
+    const git = (dir: string, ...args: string[]) =>
+      execFileSync("git", args, { cwd: dir, env }).toString().trim();
+    try {
+      await expect(removeWorktree(repo, repo, false, "none")).rejects.toThrow();
+      await expect(removeWorktree(repo, repo, false, "bogus" as never)).rejects.toThrow();
+
+      // Unmerged commit: safe mode refuses before closing terminals or removing anything.
+      const wt = await createWorktree({ repoPath: repo, branchName: "feat/unmerged", baseRef: "main" });
+      fs.writeFileSync(path.join(wt, "n.txt"), "n\n");
+      git(wt, "add", "-A");
+      git(wt, "commit", "-q", "-m", "work");
+      const tip = git(wt, "rev-parse", "HEAD");
+      let closed = 0;
+      await expect(removeWorktree(repo, wt, false, "safe", () => { closed += 1; })).rejects.toThrow(/not merged/);
+      expect(closed).toBe(0);
+      expect(fs.existsSync(wt)).toBe(true);
+
+      await removeWorktree(repo, wt, false, "none", () => { closed += 1; });
+      expect(closed).toBe(1);
+      expect(git(repo, "branch", "--list", "feat/unmerged")).toContain("feat/unmerged");
+      git(repo, "worktree", "prune");
+
+      const again = await createWorktree({ repoPath: repo, branchName: "feat/unmerged", baseRef: "main" });
+      await removeWorktree(repo, again, false, "force");
+      expect(git(repo, "branch", "--list", "feat/unmerged")).toBe("");
+      git(repo, "branch", "recovered", tip);
+
+      // Already merged: safe mode deletes the branch with the worktree.
+      const merged = await createWorktree({ repoPath: repo, branchName: "feat/merged", baseRef: "main" });
+      await removeWorktree(repo, merged, false, "safe");
+      expect(fs.existsSync(merged)).toBe(false);
+      expect(git(repo, "branch", "--list", "feat/merged")).toBe("");
+    } finally {
+      fs.rmSync(path.dirname(repo), { recursive: true, force: true });
+    }
+  });
+
+  test("merges a worktree branch, aborting cleanly on conflict", async () => {
+    const repo = makeTempRepo();
+    const env = { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@e.com", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@e.com" };
+    const commitAll = (dir: string, msg: string) => {
+      execFileSync("git", ["add", "-A"], { cwd: dir });
+      execFileSync("git", ["commit", "-q", "-m", msg], { cwd: dir, env });
+    };
+    const git = (dir: string, ...args: string[]) =>
+      execFileSync("git", args, { cwd: dir, env }).toString().trim();
+    try {
+      await expect(mergeWorktree(repo, "no-ff", undefined, false)).rejects.toThrow();
+      const wt = await createWorktree({ repoPath: repo, branchName: "feat/ok", baseRef: "main" });
+      await expect(mergeWorktree(wt, "no-ff", undefined, false)).rejects.toThrow(/Nothing to merge/);
+      await expect(mergeWorktree(wt, "rebase" as never, undefined, false)).rejects.toThrow();
+      fs.writeFileSync(path.join(wt, "a.txt"), "a\n");
+      await expect(mergeWorktree(wt, "no-ff", undefined, false)).rejects.toThrow(/uncommitted/);
+      commitAll(wt, "add a");
+
+      let closed = 0;
+      const res = await mergeWorktree(wt, "no-ff", undefined, true, () => {
+        closed += 1;
+      });
+      expect(res.merged).toBe(true);
+      expect(res.cleaned).toBe(true);
+      expect(closed).toBe(1);
+      expect(fs.existsSync(path.join(repo, "a.txt"))).toBe(true);
+      expect(fs.existsSync(wt)).toBe(false);
+      expect(git(repo, "branch", "--list", "feat/ok")).toBe("");
+      expect(git(repo, "log", "-1", "--pretty=%P").split(" ").length).toBe(2);
+      git(repo, "branch", "recovered", res.branchTip!);
+
+      const wt2 = await createWorktree({ repoPath: repo, branchName: "feat/squash", baseRef: "main" });
+      fs.writeFileSync(path.join(wt2, "b.txt"), "1\n");
+      commitAll(wt2, "b1");
+      fs.writeFileSync(path.join(wt2, "b.txt"), "2\n");
+      commitAll(wt2, "b2");
+      expect((await mergeWorktree(wt2, "squash", "Add b", false)).merged).toBe(true);
+      expect(git(repo, "log", "-1", "--pretty=%s")).toBe("Add b");
+      expect(git(repo, "log", "-1", "--pretty=%P").split(" ").length).toBe(1);
+      expect(fs.existsSync(wt2)).toBe(true);
+
+      const wt3 = await createWorktree({ repoPath: repo, branchName: "feat/conflict", baseRef: "main" });
+      fs.writeFileSync(path.join(wt3, "hello.txt"), "branch side\n");
+      commitAll(wt3, "branch edit");
+      fs.writeFileSync(path.join(repo, "hello.txt"), "main side\n");
+      commitAll(repo, "main edit");
+      const headBefore = git(repo, "rev-parse", "HEAD");
+      let closedOnConflict = 0;
+      const conflict = await mergeWorktree(wt3, "no-ff", undefined, true, () => {
+        closedOnConflict += 1;
+      });
+      expect(conflict.merged).toBe(false);
+      expect(conflict.conflicts).toEqual(["hello.txt"]);
+      expect(closedOnConflict).toBe(0);
+      expect(git(repo, "status", "--porcelain")).toBe("");
+      expect(git(repo, "rev-parse", "HEAD")).toBe(headBefore);
+      expect(fs.existsSync(wt3)).toBe(true);
+    } finally {
+      fs.rmSync(path.dirname(repo), { recursive: true, force: true });
+    }
+  });
+
+  test("compares a worktree branch against its base after commits", async () => {
+    const repo = makeTempRepo();
+    try {
+      const wt = await createWorktree({ repoPath: repo, branchName: "feat/cmp", baseRef: "main" });
+      expect(await detectBaseBranch(repo)).toBeNull();
+      expect(await getBranchSummary(repo)).toBeNull();
+      expect(await detectBaseBranch(wt)).toBe("main");
+
+      fs.writeFileSync(path.join(wt, "new.txt"), "hi\n");
+      fs.appendFileSync(path.join(wt, "hello.txt"), "line3\n");
+      execFileSync("git", ["add", "-A"], { cwd: wt });
+      execFileSync("git", ["commit", "-q", "-m", "agent work"], {
+        cwd: wt,
+        env: { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@e.com", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@e.com" },
+      });
+
+      // Uncommitted view is empty after the commit, branch view still shows the work.
+      expect((await getGitStatus(wt)).length).toBe(0);
+      expect(await getBranchSummary(wt)).toEqual({ base: "main", ahead: 1, behind: 0, files: 2 });
+      const changes = await getBranchChanges(wt);
+      expect(changes.map((c) => `${c.status}:${c.path}`).sort()).toEqual(["A:new.txt", "M:hello.txt"]);
+      expect(await getBranchDiff(wt, "hello.txt")).toContain("+line3");
+
+      // Advancing main shows up as behind, and does not leak into the branch diff.
+      fs.writeFileSync(path.join(repo, "main-only.txt"), "x\n");
+      execFileSync("git", ["add", "-A"], { cwd: repo });
+      execFileSync("git", ["commit", "-q", "-m", "main moves"], {
+        cwd: repo,
+        env: { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@e.com", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@e.com" },
+      });
+      expect((await getBranchSummary(wt))?.behind).toBe(1);
+      expect((await getBranchChanges(wt)).some((c) => c.path === "main-only.txt")).toBe(false);
+
+      // Option-like or unknown refs and path escapes are rejected.
+      await expect(getBranchDiff(wt, undefined, "--output=/tmp/x")).rejects.toThrow();
+      await expect(getBranchChanges(wt, "no-such-ref")).rejects.toThrow();
+      await expect(getBranchDiff(wt, "../escape.txt")).rejects.toThrow();
+    } finally {
+      fs.rmSync(path.dirname(repo), { recursive: true, force: true });
+    }
+  });
+
   test("creates, lists, and removes child git worktrees safely", async () => {
     const repo = makeTempRepo();
     try {
@@ -228,6 +379,7 @@ describe("localhost Agent Control API", () => {
         listRepos: async () => [await listRepoWorktrees(repo)],
         createWorktree,
         removeWorktree,
+        mergeWorktree,
         onStateChanged: () => {
           stateChanges += 1;
         },
@@ -271,6 +423,31 @@ describe("localhost Agent Control API", () => {
       expect(wtRes.status).toBe(200);
       const wtJson = (await wtRes.json()) as { repos: { name: string }[] };
       expect(wtJson.repos[0]?.name).toBe("demo-repo");
+
+      // Merge route: validates input, merges a committed worktree branch, reports conflicts.
+      const noPath = await fetch(`${url}/v1/worktrees/merge`, {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({}),
+      });
+      expect(noPath.status).toBe(400);
+      const mwt = await createWorktree({ repoPath: repo, branchName: "feat/ctl-merge", baseRef: "main" });
+      fs.writeFileSync(path.join(mwt, "ctl.txt"), "ctl\n");
+      execFileSync("git", ["add", "-A"], { cwd: mwt });
+      execFileSync("git", ["commit", "-q", "-m", "ctl work"], {
+        cwd: mwt,
+        env: { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@e.com", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@e.com" },
+      });
+      const mergeRes = await fetch(`${url}/v1/worktrees/merge`, {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ worktreePath: mwt, strategy: "squash", message: "ctl merge", cleanup: true }),
+      });
+      expect(mergeRes.status).toBe(200);
+      const mergeJson = (await mergeRes.json()) as { merged: boolean; cleaned: boolean; base: string };
+      expect(mergeJson).toMatchObject({ merged: true, cleaned: true, base: "main" });
+      expect(fs.existsSync(path.join(repo, "ctl.txt"))).toBe(true);
+      expect(fs.existsSync(mwt)).toBe(false);
 
       // Spawns a real PTY with injected env vars, sends a command, and waits via /wait regex.
       const spawnRes = await fetch(`${url}/v1/terminals/spawn`, {
@@ -581,6 +758,7 @@ describe("Hapi Mode: MantaRemoteServer, MediaStore (display-image) & Peers", () 
         listRepos: async () => [await listRepoWorktrees(repo)],
         createWorktree,
         removeWorktree,
+        mergeWorktree,
         onStateChanged: () => {},
       },
       null,

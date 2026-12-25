@@ -16,11 +16,11 @@ export function ToolCallCard({ toolCall }: { toolCall: ChatToolCall }) {
         style={{ cursor: hasDetails ? "pointer" : "default" }}
       >
         {toolCall.status === "completed" ? (
-          <Check size={12} color="#4ade80" />
+          <Check size={12} color="var(--success-text)" />
         ) : toolCall.status === "failed" ? (
-          <XCircle size={12} color="#f87171" />
+          <XCircle size={12} color="var(--danger-text)" />
         ) : (
-          <Loader2 size={12} color="#6e88ff" className="spin" />
+          <Loader2 size={12} color="var(--primary-hover)" className="spin" />
         )}
         <span className="tool-card-name">{toolCall.name}</span>
         {toolCall.args && !open && (

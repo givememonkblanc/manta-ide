@@ -65,7 +65,7 @@ export function RemoteModal({
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Smartphone size={16} color="#6e88ff" />
+            <Smartphone size={16} color="var(--primary-hover)" />
             <span>Manta Remote (Hapi Mobile Mode)</span>
           </h3>
           <button

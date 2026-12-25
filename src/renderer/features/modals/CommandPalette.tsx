@@ -61,7 +61,7 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
         }}
       >
         <div className="cmd-input-row">
-          <Search size={14} color="#8a8f98" />
+          <Search size={14} color="var(--ink-subtle)" />
           <input
             autoFocus
             className="cmd-input"

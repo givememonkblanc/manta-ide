@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/) once it leaves preview.
+
+## [Unreleased]
+
+### Added
+- **Merge worktrees back.** A **Merge** action in **Changes** merges a worktree branch into its base branch with a merge commit or a squash. It refuses on uncommitted changes, aborts cleanly on conflict and leaves the primary checkout untouched. Optionally removes the worktree and branch afterwards. Also available as `POST /v1/worktrees/merge` on the local control API.
+- **Review committed work.** **Changes** now switches between *Uncommitted* and *vs base*, with ahead/behind and file counts, so an agent's commits stay reviewable.
+- **Ask the agent to resolve conflicts** directly from the merge dialog.
+- **Delete a worktree's branch** together with the worktree. Branches with unmerged commits need an explicit choice and show a recovery command.
+- **Worktree status board.** Each worktree shows *working*, *needs you*, *failed* or *done*, with a sidebar summary and desktop notifications for worktrees you are not looking at.
+- **Windows ConPTY** in the native Rust shell (`CreatePseudoConsole`), so full-screen terminal programs can run there.
+- Keyboard focus rings on all controls and subtle motion (disabled by `prefers-reduced-motion`).
+
+### Changed
+- Controls the native Rust shell does not provide yet (Mobile, Devices, Embedded, image attach) are hidden instead of doing nothing.
+- Terminal sessions are closed only after a worktree removal or merge has passed its safety checks.
+- Native terminals decode UTF-8 correctly across read boundaries.
+
+### Fixed
+- Native shell: opening a terminal could deadlock because the child process modified the environment between `fork` and `exec`.
+- Native shell: the Changes tab could fail to refresh because newer RPC methods were missing from the injected bridge. A test now guards against this.
+
+## [0.1.0-preview.3] - 2026-12-25
+
+### Added
+- Bundled Manta CLI in release builds and clearer errors when it is missing.
+- One-line installers (`install.ps1`, `install.sh`) with SHA-256 verification and a Scoop bucket.
+- Experimental zero-dependency Rust desktop shell in [`native/`](native/README.md).
+
+## [0.1.0-preview.2] - 2026-12-24
+
+### Added
+- Windows x64 `.exe` installer (per-user, no administrator rights) and Linux x64 bundle.
+- Unscripted worktree demo and first-run feedback forms.
+
+## [0.1.0-preview.1] - 2026-12-24
+
+### Added
+- First public preview: Git worktree per agent, terminals with split panes, chat, diff review with line comments, local control API and optional mobile access.
+
+[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.1.0-preview.3...HEAD
+[0.1.0-preview.3]: https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.3

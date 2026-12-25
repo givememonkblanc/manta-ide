@@ -89,10 +89,12 @@ powershell -File .\scripts\install-win.ps1
 | Find a file or search across files | Ctrl+P or Ctrl+Shift+F |
 | Run a project command | **Tasks** or Ctrl+K. Reads `manta.json`, `package.json`, `Cargo.toml` and Makefiles. |
 | Run a second agent | **Terminal** supports independent tabs and split panes. AGY and Codex require their own CLIs and accounts. |
-| Review and share changes | **Changes** provides staging, commits, pull and push. Creating a pull request requires authenticated GitHub CLI (`gh`). |
+| Review and share changes | **Changes** provides staging, commits, pull and push, and a *vs base* view that keeps an agent's commits reviewable. Creating a pull request requires authenticated GitHub CLI (`gh`). |
+| Merge a finished task | **Merge** in **Changes** merges the worktree branch into its base (merge commit or squash). Conflicts abort the merge and can be handed to the agent. Optionally removes the worktree and branch. |
+| Keep track of parallel agents | The sidebar shows which worktrees are *working*, *need you*, *failed* or *done*, with desktop notifications. |
 | Preview an app | **Preview** opens a running HTTP or HTTPS service. |
 | Work with hardware | **Embedded** uses [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html). Open a folder with `platformio.ini` or create an ESP32 or STM32 starter in an empty folder. Select an environment, build and check the port before uploading. Close the serial monitor before flashing. |
-| Inspect a remote device | **Devices** connects to a separately configured Manta Hub. **Mobile** starts an optional phone interface. |
+| Inspect a remote device | **Devices** connects to a separately configured Manta Hub. **Mobile** starts an optional phone interface. Both are available in the Electron build only. |
 
 ### Model routing and traces
 
@@ -108,6 +110,10 @@ bun run ctl terminals
 bun run ctl tasks .
 ```
 
+## Docs
+
+[Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Windows notes](docs/windows.md)
+
 ## Development
 
 ```sh
@@ -118,9 +124,19 @@ bun audit
 
 `check` runs TypeScript, the Bun tests and the production build. See [CONTRIBUTING.md](CONTRIBUTING.md) for platform checks and the source layout.
 
-## Scratch-built native Rust shell (experimental, no Electron)
+## Native Rust shell (experimental, no Electron)
 
-We are actively replacing the 142 MB Electron runtime with [`native/`](native/README.md) — a **~591 KB**, **zero-dependency** Rust desktop shell (`[dependencies]` is empty) using OS WebViews (`dlopen` GTK3+WebKit2GTK on Linux, Edge `--app` on Windows), direct Unix `openpty` FFI, and a pure-Rust HTTP/SSE local bridge (~2.6 MB idle backend RSS):
+[`native/`](native/README.md) is a **~600 KB**, **zero-dependency** Rust desktop shell (`[dependencies]` is empty) that runs the same React UI in the OS WebView instead of bundled Chromium: GTK3 + WebKit2GTK on Linux, an Edge `--app` window on Windows, with direct `openpty` / ConPTY FFI and a loopback HTTP/SSE bridge.
+
+| | Electron build (recommended) | Native shell (experimental) |
+| --- | --- | --- |
+| Worktrees, terminals, chat, diff review, merge | Yes | Yes |
+| Windows terminal | ConPTY via node-pty | ConPTY via `CreatePseudoConsole`, verified by CI only so far |
+| Mobile, Devices (Hub), Embedded (PlatformIO), image attach | Yes | Not yet (hidden in the UI) |
+| Desktop notifications | Yes | Not yet |
+| Install size | ~142 MB | ~600 KB + ~700 KB UI bundle |
+
+Use the Electron release for daily work. Try the native shell to follow where the project is going. See the [roadmap](docs/ROADMAP.md).
 
 ```sh
 bun run build:renderer

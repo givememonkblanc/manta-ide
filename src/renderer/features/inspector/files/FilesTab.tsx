@@ -142,12 +142,12 @@ export function FilesTab({ worktreePath, refreshTick, jumpTarget, onFileSaved }:
             {entry.isDir ? (
               <>
                 {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                <Folder size={13} color="#6e88ff" />
+                <Folder size={13} color="var(--primary-hover)" />
               </>
             ) : (
               <>
                 <span style={{ width: 13 }} />
-                <FileCode2 size={13} color="#8a8f98" />
+                <FileCode2 size={13} color="var(--ink-subtle)" />
               </>
             )}
             <span className="change-path">{entry.name}</span>

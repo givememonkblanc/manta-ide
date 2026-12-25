@@ -3,6 +3,7 @@ import { app, type BrowserWindow, Notification } from "electron";
 import type { RepoState, SharedMediaItem } from "../shared/types";
 import { ChatManager } from "./chat/manager";
 import { IdeControlServer } from "./control/server";
+import { mergeWorktree } from "./git/merge";
 import { createWorktree, listRepoWorktrees, removeWorktree } from "./git/worktrees";
 import { HubBridge } from "./hub/client";
 import { registerAllIpc } from "./ipc";
@@ -116,10 +117,15 @@ const controlServer = new IdeControlServer(
   {
     listRepos: loadAllRepos,
     createWorktree,
-    removeWorktree: async (repoPath, worktreePath, force) => {
-      ptyManager.closeAllForWorktree(worktreePath);
-      await removeWorktree(repoPath, worktreePath, force);
+    removeWorktree: async (repoPath, worktreePath, force, branchMode) => {
+      await removeWorktree(repoPath, worktreePath, force, branchMode, () =>
+        ptyManager.closeAllForWorktree(worktreePath),
+      );
     },
+    mergeWorktree: (worktreePath, strategy, message, cleanup) =>
+      mergeWorktree(worktreePath, strategy, message, cleanup, () =>
+        ptyManager.closeAllForWorktree(worktreePath),
+      ),
     onStateChanged: notifyStateChanged,
     onPreviewOpen: notifyPreviewOpen,
     onMediaAdded: notifyMediaAdded,

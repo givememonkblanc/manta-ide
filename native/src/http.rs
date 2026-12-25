@@ -189,8 +189,13 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
         }
         "removeWorktree" => {
             let force = args.get(2).and_then(Json::as_bool).unwrap_or(false);
-            git::remove_worktree(s(0), s(1), force)?;
+            let branch_mode = args.get(3).and_then(Json::as_str).filter(|v| !v.is_empty()).unwrap_or("none");
+            git::remove_worktree(s(0), s(1), force, branch_mode, &|| st.pty.close_all_for_worktree(s(1)))?;
             Ok(st.store.lock().unwrap().list_repos())
+        }
+        "mergeWorktree" => {
+            let cleanup = args.get(3).and_then(Json::as_bool).unwrap_or(false);
+            git::merge_worktree(s(0), s(1), opt_s(2), cleanup, &|| st.pty.close_all_for_worktree(s(0)))
         }
         "listBranches" => Ok(Json::Arr(git::list_branches(s(0)).into_iter().map(Json::Str).collect())),
         "detectSetupScript" => Ok(git::detect_setup_script(s(0)).map(Json::Str).unwrap_or(Json::Null)),
@@ -214,6 +219,9 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
             git::write_file_safe(s(0), s(1), s(2))?;
             Ok(Json::Null)
         }
+        "gitBranchSummary" => Ok(git::branch_summary(s(0), opt_s(1))),
+        "gitBranchChanges" => git::branch_changes(s(0), opt_s(1)),
+        "gitBranchDiff" => git::branch_diff(s(0), opt_s(1), opt_s(2)).map(Json::from),
         "gitStatus" => Ok(git::git_status(s(0))),
         "gitDiff" => Ok(Json::from(git::git_diff(s(0), opt_s(1)))),
         "gitStage" => {
@@ -370,4 +378,33 @@ fn write_bytes(stream: &mut TcpStream, status: u16, mime: &str, body: &[u8]) {
     let _ = stream.write_all(head.as_bytes());
     let _ = stream.write_all(body);
     let _ = stream.flush();
+}
+
+#[cfg(test)]
+mod bridge_parity {
+    /// Every `call("x", ...)` in the injected bridge must have a matching RPC handler, so a method
+    /// the renderer calls can never be silently missing in the native shell.
+    #[test]
+    fn every_bridge_call_has_an_rpc_handler() {
+        let bridge = include_str!("bridge_js.rs");
+        let http = include_str!("http.rs");
+        let mut missing = Vec::new();
+        for part in bridge.split("call(\"").skip(1) {
+            let name = part.split('"').next().unwrap_or("");
+            if !name.is_empty() && !http.contains(&format!("\"{name}\" =>")) {
+                missing.push(name.to_string());
+            }
+        }
+        assert!(missing.is_empty(), "bridge calls without RPC handler: {missing:?}");
+    }
+
+    /// The renderer reads `window.ide.capabilities` on every render; the native bridge must define
+    /// each flag explicitly (false for what the Rust shell does not implement yet).
+    #[test]
+    fn bridge_declares_every_capability() {
+        let bridge = include_str!("bridge_js.rs");
+        for flag in ["remote", "hub", "embedded", "imagePicker"] {
+            assert!(bridge.contains(&format!("{flag}: false")), "missing capability: {flag}");
+        }
+    }
 }

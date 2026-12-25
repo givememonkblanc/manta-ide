@@ -23,7 +23,13 @@
   --primary-focus: #3f5cf0;
   --primary-soft: rgba(77, 107, 254, 0.16);
 
+  --on-primary: #ffffff;
+  --focus-ring: rgba(63, 92, 240, 0.5);
   --success: #27a644;
+  --success-text: #86efac;
+  --danger-text: #fca5a5;
+  --danger-hover: #f06059;
+  --primary-text: #a5b4fc;
   --amber: #e5a93c;
   --danger: #e5534b;
 
@@ -84,6 +90,17 @@ body,
 
 ::-webkit-scrollbar-corner {
   background: transparent;
+}
+
+/* Keyboard focus: 2px primary-focus ring at 50% (Linear DESIGN.md elevation level 4) */
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 button {

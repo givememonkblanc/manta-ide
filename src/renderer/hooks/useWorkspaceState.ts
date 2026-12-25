@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   AgentPresetId,
+  BranchCleanup,
   InspectorTabId,
   RepoState,
   SplitDirection,
@@ -329,8 +330,8 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
   );
 
   const removeWorktree = useCallback(
-    async (repoPath: string, worktreePath: string, force: boolean) => {
-      const updated = await window.ide.removeWorktree(repoPath, worktreePath, force);
+    async (repoPath: string, worktreePath: string, force: boolean, branchMode: BranchCleanup) => {
+      const updated = await window.ide.removeWorktree(repoPath, worktreePath, force, branchMode);
       setRepos(updated);
       setSessions((prev) => prev.filter((s) => s.worktreePath !== worktreePath));
       if (activeWorktreePath === worktreePath) {
@@ -338,6 +339,22 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
       }
     },
     [activeWorktreePath],
+  );
+
+  /** Syncs UI state after a merge; when the worktree was cleaned up, move focus to its repo's main worktree. */
+  const worktreeMerged = useCallback(
+    async (worktreePath: string, cleaned: boolean) => {
+      const owner = repos.find((r) => r.worktrees.some((w) => w.path === worktreePath));
+      const updated = await window.ide.listRepos();
+      setRepos(updated);
+      if (!cleaned) return;
+      setSessions((prev) => prev.filter((s) => s.worktreePath !== worktreePath));
+      if (activeWorktreePath === worktreePath) {
+        const next = updated.find((r) => r.path === owner?.path) ?? updated[0];
+        setActiveWorktreePath(next?.worktrees.find((w) => w.isMain)?.path ?? next?.worktrees[0]?.path ?? null);
+      }
+    },
+    [repos, activeWorktreePath],
   );
 
   const sendCommentToAgent = useCallback(
@@ -425,6 +442,7 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
     removeRepo,
     createWorktree,
     removeWorktree,
+    worktreeMerged,
     sendCommentToAgent,
   };
 }

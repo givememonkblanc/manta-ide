@@ -3,6 +3,7 @@
 
 mod bridge_js;
 mod chat;
+mod conpty;
 mod git;
 mod http;
 mod json;
@@ -13,6 +14,7 @@ mod webview;
 use std::path::PathBuf;
 
 fn main() {
+    pty::init_terminal_env();
     let args: Vec<String> = std::env::args().collect();
     let mut dist_dir: Option<PathBuf> = None;
     let mut config_dir: Option<PathBuf> = None;

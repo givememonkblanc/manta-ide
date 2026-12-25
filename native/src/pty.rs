@@ -27,7 +27,14 @@ pub struct PtySession {
     backend: Box<dyn PtyHandle + Send>,
 }
 
-trait PtyHandle {
+/// Sets the terminal type children inherit. Must run before any thread is spawned (see `fork`
+/// handling in `spawn_os_pty`), i.e. at the very start of `main`.
+pub fn init_terminal_env() {
+    std::env::set_var("TERM", "xterm-256color");
+    std::env::set_var("COLORTERM", "truecolor");
+}
+
+pub(crate) trait PtyHandle {
     fn write_all(&mut self, data: &[u8]);
     fn resize(&mut self, cols: u16, rows: u16);
     fn kill(&mut self);
@@ -202,6 +209,22 @@ impl PtyManager {
     pub fn close(&self, id: &str) {
         if let Some(mut s) = self.sessions.lock().unwrap().remove(id) {
             s.backend.kill();
+        }
+    }
+
+    /// Kills every session whose working directory is `worktree_path` (before removing/merging it).
+    pub fn close_all_for_worktree(&self, worktree_path: &str) {
+        let want = crate::security::canonical_path(std::path::Path::new(worktree_path));
+        let mut guard = self.sessions.lock().unwrap();
+        let ids: Vec<String> = guard
+            .iter()
+            .filter(|(_, s)| crate::security::canonical_path(std::path::Path::new(&s.worktree_path)) == want)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in ids {
+            if let Some(mut s) = guard.remove(&id) {
+                s.backend.kill();
+            }
         }
     }
 
@@ -393,8 +416,9 @@ fn spawn_os_pty(
             if slave > 2 {
                 close(slave);
             }
-            std::env::set_var("TERM", "xterm-256color");
-            std::env::set_var("COLORTERM", "truecolor");
+            // Only async-signal-safe calls from here to exec: the parent is multithreaded, so
+            // allocating or touching the env lock after fork() could deadlock. TERM/COLORTERM are
+            // set once at startup by `init_terminal_env`.
             chdir(c_cwd.as_ptr());
             execvp(argv[0], argv.as_ptr());
             _exit(127);
@@ -405,13 +429,16 @@ fn spawn_os_pty(
     let master_read = master;
     std::thread::spawn(move || {
         let mut buf = [0u8; 4096];
+        let mut chunker = crate::conpty::Utf8Chunker::default();
         loop {
             let n = unsafe { read(master_read, buf.as_mut_ptr().cast(), buf.len()) };
             if n <= 0 {
                 break;
             }
-            let text = String::from_utf8_lossy(&buf[..n as usize]).to_string();
-            on_data(text);
+            let text = chunker.push(&buf[..n as usize]);
+            if !text.is_empty() {
+                on_data(text);
+            }
         }
         let mut status: c_int = 0;
         let code = if unsafe { waitpid(pid, &mut status, 0) } > 0 && (status & 0x7f) == 0 {
@@ -475,86 +502,12 @@ fn spawn_os_pty(
 fn spawn_os_pty(
     cmd: &[String],
     cwd: &str,
-    _cols: u16,
-    _rows: u16,
+    cols: u16,
+    rows: u16,
     on_data: Arc<dyn Fn(String) + Send + Sync>,
     on_exit: Arc<dyn Fn(Option<i32>) + Send + Sync>,
 ) -> Result<Box<dyn PtyHandle + Send>, String> {
-    // shortcut: uses piped PowerShell/CLI on Windows native shell; upgrade to raw CreatePseudoConsole ConPTY for full-screen TUIs.
-    use std::io::{Read, Write};
-    use std::process::{Child, ChildStdin, Command, Stdio};
-
-    let mut command = Command::new(&cmd[0]);
-    if cmd.len() > 1 {
-        command.args(&cmd[1..]);
-    }
-    let mut child = command
-        .current_dir(cwd)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("Failed to start {}: {e}", cmd[0]))?;
-
-    let stdin = child.stdin.take();
-    let stdout = child.stdout.take();
-    let stderr = child.stderr.take();
-    let child_arc = Arc::new(Mutex::new(child));
-
-    if let Some(mut out) = stdout {
-        let cb = Arc::clone(&on_data);
-        std::thread::spawn(move || {
-            let mut buf = [0u8; 4096];
-            while let Ok(n) = out.read(&mut buf) {
-                if n == 0 {
-                    break;
-                }
-                cb(String::from_utf8_lossy(&buf[..n]).to_string());
-            }
-        });
-    }
-    if let Some(mut err) = stderr {
-        let cb = Arc::clone(&on_data);
-        std::thread::spawn(move || {
-            let mut buf = [0u8; 4096];
-            while let Ok(n) = err.read(&mut buf) {
-                if n == 0 {
-                    break;
-                }
-                cb(String::from_utf8_lossy(&buf[..n]).to_string());
-            }
-        });
-    }
-    let wait_child = Arc::clone(&child_arc);
-    std::thread::spawn(move || {
-        loop {
-            let done = wait_child.lock().unwrap().try_wait().ok().flatten();
-            if let Some(st) = done {
-                on_exit(st.code());
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(80));
-        }
-    });
-
-    struct WinPipePty {
-        stdin: Option<ChildStdin>,
-        child: Arc<Mutex<Child>>,
-    }
-    impl PtyHandle for WinPipePty {
-        fn write_all(&mut self, data: &[u8]) {
-            if let Some(ref mut s) = self.stdin {
-                let _ = s.write_all(data);
-                let _ = s.flush();
-            }
-        }
-        fn resize(&mut self, _cols: u16, _rows: u16) {}
-        fn kill(&mut self) {
-            let _ = self.child.lock().unwrap().kill();
-        }
-    }
-
-    Ok(Box::new(WinPipePty { stdin, child: child_arc }))
+    crate::conpty::win::spawn(cmd, cwd, cols, rows, on_data, on_exit)
 }
 
 #[cfg(test)]
@@ -595,5 +548,72 @@ mod tests {
         }
         assert!(captured.lock().unwrap().contains("NATIVE_PTY_OK"));
         mgr.close(&id);
+    }
+
+    /// Runs `cmd` in a pseudo console and returns (all output, exit code), waiting for the exit.
+    #[cfg(windows)]
+    fn run_conpty(cmd: &[&str], input: Option<&str>) -> (String, Option<i32>) {
+        let out = Arc::new(Mutex::new(String::new()));
+        let exit: Arc<Mutex<Option<Option<i32>>>> = Arc::new(Mutex::new(None));
+        let (o, e) = (Arc::clone(&out), Arc::clone(&exit));
+        let cmd: Vec<String> = cmd.iter().map(|s| s.to_string()).collect();
+        let cwd = std::env::temp_dir().to_string_lossy().to_string();
+        let mut handle = spawn_os_pty(
+            &cmd,
+            &cwd,
+            100,
+            30,
+            Arc::new(move |d| o.lock().unwrap().push_str(&d)),
+            Arc::new(move |c| *e.lock().unwrap() = Some(c)),
+        )
+        .expect("ConPTY spawn");
+        if let Some(text) = input {
+            handle.write_all(text.as_bytes());
+        }
+        for _ in 0..300 {
+            if exit.lock().unwrap().is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let code = exit.lock().unwrap().expect("process should exit within 15s");
+        let text = out.lock().unwrap().clone();
+        (text, code)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn conpty_gives_child_a_real_console_not_pipes() {
+        // Under plain pipes `IsOutputRedirected` is True and full-screen TUIs refuse to start.
+        let (out, code) = run_conpty(
+            &[
+                "powershell.exe",
+                "-NoProfile",
+                "-Command",
+                "Write-Output ('REDIRECTED=' + [Console]::IsOutputRedirected)",
+            ],
+            None,
+        );
+        assert!(out.contains("REDIRECTED=False"), "output was: {out:?}");
+        assert_eq!(code, Some(0));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn conpty_forwards_input_and_reports_exit_code() {
+        let (out, code) = run_conpty(&["cmd.exe"], Some("echo CONPTY_INPUT_OK\r\nexit 7\r\n"));
+        assert!(out.contains("CONPTY_INPUT_OK"), "output was: {out:?}");
+        assert_eq!(code, Some(7));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn conpty_delivers_all_output_before_exit_and_handles_unicode() {
+        let (out, code) = run_conpty(
+            &["powershell.exe", "-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Write-Output '한글-✓-END'"],
+            None,
+        );
+        assert!(out.contains("END"), "exit fired before output was drained: {out:?}");
+        assert_eq!(code, Some(0));
     }
 }

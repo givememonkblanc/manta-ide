@@ -3,6 +3,23 @@
   "version": "0.1.0",
   "private": true,
   "description": "A desktop workspace for Manta coding agents, Git worktrees, terminals and code review.",
+  "homepage": "https://github.com/givememonkblanc/manta-ide#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/givememonkblanc/manta-ide.git"
+  },
+  "bugs": {
+    "url": "https://github.com/givememonkblanc/manta-ide/issues"
+  },
+  "keywords": [
+    "coding-agents",
+    "git-worktree",
+    "ide",
+    "electron",
+    "rust",
+    "terminal",
+    "code-review"
+  ],
   "main": "dist/main/index.js",
   "scripts": {
     "build:main": "bun build src/main/index.ts --outfile dist/main/index.js --target node --external electron --external node-pty --format cjs && bun build src/main/preload.ts --outfile dist/main/preload.js --target node --external electron --format cjs",

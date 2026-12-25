@@ -1,0 +1,31 @@
+name: Request a feature
+description: Suggest an improvement to worktrees, agents, review or the desktop shell.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: English and Korean are welcome. Check the [roadmap](https://github.com/givememonkblanc/manta-ide/blob/main/docs/ROADMAP.md) first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe your workflow, not just the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+  - type: dropdown
+    id: shell
+    attributes:
+      label: Which build does this affect?
+      options:
+        - Electron desktop
+        - Native Rust shell (native/)
+        - Both
+    validations:
+      required: true

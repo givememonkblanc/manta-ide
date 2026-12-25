@@ -1,6 +1,7 @@
 import { Folder, FolderGit2, FolderPlus, GitBranch, Plus, RefreshCw, Trash2 } from "lucide-react";
 
 import type { RepoState, TerminalSessionInfo, WorktreeInfo } from "../../../shared/types";
+import { STATUS_LABEL, type WorktreeStatus } from "../../../shared/worktreeStatus";
 
 interface SidebarProps {
   width: number;
@@ -8,6 +9,8 @@ interface SidebarProps {
   activeWorktree: string | null;
   sessions: TerminalSessionInfo[];
   unreadIds: Set<string>;
+  statuses: Map<string, WorktreeStatus>;
+  statusCounts: Record<WorktreeStatus, number>;
   onSelectWorktree: (worktreePath: string) => void;
   onAddRepo: () => void;
   onRemoveRepo: (repoPath: string) => void;
@@ -22,6 +25,8 @@ export function Sidebar({
   activeWorktree,
   sessions,
   unreadIds,
+  statuses,
+  statusCounts,
   onSelectWorktree,
   onAddRepo,
   onRemoveRepo,
@@ -51,6 +56,20 @@ export function Sidebar({
           </button>
         </div>
       </div>
+
+      {(statusCounts.waiting > 0 || statusCounts.working > 0 || statusCounts.failed > 0) && (
+        <div className="status-board" aria-live="polite">
+          {statusCounts.waiting > 0 && (
+            <span className="status-chip status-waiting">{statusCounts.waiting} need you</span>
+          )}
+          {statusCounts.failed > 0 && (
+            <span className="status-chip status-failed">{statusCounts.failed} failed</span>
+          )}
+          {statusCounts.working > 0 && (
+            <span className="status-chip status-working">{statusCounts.working} working</span>
+          )}
+        </div>
+      )}
 
       <div className="sidebar-body">
         {repos.length === 0 && (
@@ -95,6 +114,7 @@ export function Sidebar({
               const isActive = wt.path === activeWorktree;
               const live = liveCountFor(wt.path);
               const unread = !isActive && hasUnreadFor(wt.path);
+              const status = statuses.get(wt.path) ?? "idle";
               return (
                 <div
                   key={wt.path}
@@ -132,7 +152,13 @@ export function Sidebar({
                       {wt.dirtyCount > 0 && (
                         <span className="pill pill-dirty">{wt.dirtyCount}M</span>
                       )}
-                      {unread && <span className="pill pill-unread">new</span>}
+                      {status !== "idle" && (
+                        <span className={`pill wt-status status-${status}`}>
+                          <span className="status-dot-mini" />
+                          {STATUS_LABEL[status]}
+                        </span>
+                      )}
+                      {unread && status === "idle" && <span className="pill pill-unread">new</span>}
                       {live > 0 && <span className="pill pill-live">● {live}</span>}
                     </div>
                   </div>

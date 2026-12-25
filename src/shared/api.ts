@@ -15,9 +15,14 @@ import type {
   TerminalSessionInfo,
 } from "./terminal";
 import type {
+  BranchCleanup,
   CreateWorktreeParams,
   FileTreeEntry,
+  BranchChangeEntry,
+  BranchSummary,
   GitChangeEntry,
+  MergeResult,
+  MergeStrategy,
   RepoState,
   SearchMatch,
   UiLayoutState,
@@ -26,7 +31,24 @@ import type {
 
 import type { EmbeddedAction, EmbeddedBoard, EmbeddedProject } from "./embedded";
 
+/**
+ * Features that depend on the host shell. The Electron build supports everything; the native Rust
+ * shell leaves out what it has not implemented yet, and the UI hides those entry points instead of
+ * showing controls that silently do nothing.
+ */
+export interface IdeCapabilities {
+  /** Phone access via Manta Remote. */
+  remote: boolean;
+  /** Remote devices (manta-hub) tab. */
+  hub: boolean;
+  /** PlatformIO embedded tab. */
+  embedded: boolean;
+  /** Native file dialog for attaching images to chat. */
+  imagePicker: boolean;
+}
+
 export interface IdeApi {
+  capabilities: IdeCapabilities;
   inspectEmbedded(dir: string): Promise<EmbeddedProject>;
   createEmbedded(dir: string, board: EmbeddedBoard): Promise<void>;
   runEmbedded(dir: string, action: EmbeddedAction, environment: string, port: string): Promise<TerminalSessionInfo>;
@@ -36,7 +58,12 @@ export interface IdeApi {
   addRepo(repoPath: string): Promise<RepoState[]>;
   removeRepo(repoPath: string): Promise<RepoState[]>;
   createWorktree(params: CreateWorktreeParams): Promise<{ repos: RepoState[]; createdPath: string }>;
-  removeWorktree(repoPath: string, worktreePath: string, force?: boolean): Promise<RepoState[]>;
+  removeWorktree(
+    repoPath: string,
+    worktreePath: string,
+    force?: boolean,
+    branchMode?: BranchCleanup,
+  ): Promise<RepoState[]>;
   listBranches(repoPath: string): Promise<string[]>;
   detectSetupScript(repoPath: string): Promise<string | null>;
 
@@ -48,6 +75,15 @@ export interface IdeApi {
   runTask(worktreePath: string, task: WorkspaceTask): Promise<TerminalSessionInfo>;
   readFile(worktreePath: string, relPath: string): Promise<{ content: string; truncated: boolean }>;
   writeFile(worktreePath: string, relPath: string, content: string): Promise<void>;
+  mergeWorktree(
+    worktreePath: string,
+    strategy: MergeStrategy,
+    message?: string,
+    cleanup?: boolean,
+  ): Promise<MergeResult>;
+  gitBranchSummary(worktreePath: string, base?: string): Promise<BranchSummary | null>;
+  gitBranchChanges(worktreePath: string, base?: string): Promise<BranchChangeEntry[]>;
+  gitBranchDiff(worktreePath: string, relPath?: string, base?: string): Promise<string>;
   gitStatus(worktreePath: string): Promise<GitChangeEntry[]>;
   gitDiff(worktreePath: string, relPath?: string): Promise<string>;
   gitStage(worktreePath: string, relPath?: string): Promise<void>;

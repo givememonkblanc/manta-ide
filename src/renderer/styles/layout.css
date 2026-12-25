@@ -192,7 +192,7 @@
 
 .pill-live {
   background: rgba(39, 166, 68, 0.16);
-  color: #4ade80;
+  color: var(--success-text);
 }
 
 .pill-dirty {
@@ -228,3 +228,43 @@
   color: var(--danger);
   background: rgba(229, 83, 75, 0.16);
 }
+
+/* Worktree status board (sidebar) */
+.status-board {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.status-chip {
+  border-radius: 999px;
+  font-size: 11px;
+  padding: 1px 8px;
+}
+
+.status-chip.status-waiting { background: rgba(229, 169, 60, 0.15); color: var(--amber); }
+.status-chip.status-failed { background: rgba(229, 83, 75, 0.14); color: var(--danger-text); }
+.status-chip.status-working { background: var(--primary-soft); color: var(--primary-hover); }
+
+.wt-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wt-status .status-dot-mini {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.wt-status.status-working { background: var(--primary-soft); color: var(--primary-hover); }
+.wt-status.status-waiting { background: rgba(229, 169, 60, 0.15); color: var(--amber); }
+.wt-status.status-failed { background: rgba(229, 83, 75, 0.14); color: var(--danger-text); }
+.wt-status.status-done { background: rgba(39, 166, 68, 0.16); color: var(--success-text); }
+
+.wt-status.status-working .status-dot-mini { animation: m-pulse 1.4s ease-in-out infinite; }
+.wt-status.status-waiting .status-dot-mini { animation: m-breathe 1.8s ease-in-out infinite; }

@@ -96,7 +96,7 @@
 .preset-btn.primary {
   background: var(--primary);
   border-color: var(--primary);
-  color: #ffffff;
+  color: var(--on-primary);
 }
 
 .preset-btn.primary:hover {
@@ -149,7 +149,6 @@
 
 .status-dot.unread {
   background: var(--primary-hover);
-  box-shadow: 0 0 7px rgba(130, 143, 255, 0.85);
 }
 
 .term-tab {
@@ -188,7 +187,6 @@
 
 .status-dot.live {
   background: var(--success);
-  box-shadow: 0 0 6px rgba(39, 166, 68, 0.75);
 }
 
 .tab-close {
@@ -306,8 +304,8 @@
 }
 
 .launcher-card.featured {
-  border-color: rgba(94, 106, 210, 0.55);
-  background: linear-gradient(180deg, rgba(94, 106, 210, 0.12), var(--surface-1));
+  border-color: var(--primary);
+  background: var(--surface-1);
 }
 
 .launcher-card.featured:hover {
@@ -333,7 +331,6 @@
   width: 64px;
   height: 64px;
   border-radius: 16px;
-  box-shadow: 0 12px 32px rgba(77, 107, 254, 0.24);
   display: block;
 }
 

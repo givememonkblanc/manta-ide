@@ -11,11 +11,13 @@ import {
   gitStage,
   gitUnstage,
 } from "../git/actions";
+import { getBranchChanges, getBranchDiff, getBranchSummary } from "../git/branch";
+import { mergeWorktree } from "../git/merge";
 import { listWorktreeDir, readWorktreeFile, writeWorktreeFile } from "../git/files";
 import { listAllWorktreeFiles, searchWorktreeText } from "../git/search";
 import { discoverWorktreeTasks } from "../git/tasks";
 import type { PtyManager } from "../pty/manager";
-import type { WorkspaceTask } from "../../shared/types";
+import type { MergeStrategy, WorkspaceTask } from "../../shared/types";
 
 export function registerGitAndFileIpc(ptyManager: PtyManager): void {
   ipcMain.handle("files:list", (_ev, worktreePath: string, relDir?: string) =>
@@ -38,6 +40,22 @@ export function registerGitAndFileIpc(ptyManager: PtyManager): void {
   );
   ipcMain.handle("files:write", (_ev, worktreePath: string, relPath: string, content: string) =>
     writeWorktreeFile(worktreePath, relPath, content),
+  );
+  ipcMain.handle("git:branch-summary", (_ev, worktreePath: string, base?: string) =>
+    getBranchSummary(worktreePath, base),
+  );
+  ipcMain.handle("git:branch-changes", (_ev, worktreePath: string, base?: string) =>
+    getBranchChanges(worktreePath, base),
+  );
+  ipcMain.handle("git:branch-diff", (_ev, worktreePath: string, relPath?: string, base?: string) =>
+    getBranchDiff(worktreePath, relPath, base),
+  );
+  ipcMain.handle(
+    "git:merge",
+    (_ev, worktreePath: string, strategy: MergeStrategy, message?: string, cleanup = false) =>
+      mergeWorktree(worktreePath, strategy, message, cleanup, () =>
+        ptyManager.closeAllForWorktree(worktreePath),
+      ),
   );
   ipcMain.handle("git:status", (_ev, worktreePath: string) => getGitStatus(worktreePath));
   ipcMain.handle("git:diff", (_ev, worktreePath: string, relPath?: string) =>

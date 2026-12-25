@@ -324,15 +324,17 @@ export function ChatPane({
                 <span>{mode.toUpperCase()}</span>
               </button>
 
-              <button
-                type="button"
-                className="icon-btn"
-                style={{ padding: "4px 7px" }}
-                onClick={() => void handleAttachImage()}
-                title="Attach screenshot or image"
-              >
-                <ImagePlus size={14} />
-              </button>
+              {window.ide.capabilities.imagePicker && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  style={{ padding: "4px 7px" }}
+                  onClick={() => void handleAttachImage()}
+                  title="Attach screenshot or image"
+                >
+                  <ImagePlus size={14} />
+                </button>
+              )}
             </div>
 
             {activeThread?.busy ? (

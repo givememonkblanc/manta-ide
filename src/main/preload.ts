@@ -18,6 +18,7 @@ import type {
 } from "../shared/types";
 
 const api: IdeApi = {
+  capabilities: { remote: true, hub: true, embedded: true, imagePicker: true },
   inspectEmbedded: (dir) => ipcRenderer.invoke("embedded:inspect", dir),
   createEmbedded: (dir, board) => ipcRenderer.invoke("embedded:create", dir, board),
   runEmbedded: (dir, action, environment, port) => ipcRenderer.invoke("embedded:run", dir, action, environment, port),
@@ -26,8 +27,8 @@ const api: IdeApi = {
   addRepo: (repoPath: string) => ipcRenderer.invoke("repos:add", repoPath),
   removeRepo: (repoPath: string) => ipcRenderer.invoke("repos:remove", repoPath),
   createWorktree: (params: CreateWorktreeParams) => ipcRenderer.invoke("worktrees:create", params),
-  removeWorktree: (repoPath: string, worktreePath: string, force?: boolean) =>
-    ipcRenderer.invoke("worktrees:remove", repoPath, worktreePath, force),
+  removeWorktree: (repoPath: string, worktreePath: string, force?: boolean, branchMode?: string) =>
+    ipcRenderer.invoke("worktrees:remove", repoPath, worktreePath, force, branchMode),
   listBranches: (repoPath: string) => ipcRenderer.invoke("worktrees:branches", repoPath),
   detectSetupScript: (repoPath: string) => ipcRenderer.invoke("worktrees:detect-setup", repoPath),
 
@@ -43,6 +44,14 @@ const api: IdeApi = {
     ipcRenderer.invoke("files:read", worktreePath, relPath),
   writeFile: (worktreePath: string, relPath: string, content: string) =>
     ipcRenderer.invoke("files:write", worktreePath, relPath, content),
+  gitBranchSummary: (worktreePath: string, base?: string) =>
+    ipcRenderer.invoke("git:branch-summary", worktreePath, base),
+  gitBranchChanges: (worktreePath: string, base?: string) =>
+    ipcRenderer.invoke("git:branch-changes", worktreePath, base),
+  gitBranchDiff: (worktreePath: string, relPath?: string, base?: string) =>
+    ipcRenderer.invoke("git:branch-diff", worktreePath, relPath, base),
+  mergeWorktree: (worktreePath: string, strategy: string, message?: string, cleanup?: boolean) =>
+    ipcRenderer.invoke("git:merge", worktreePath, strategy, message, cleanup),
   gitStatus: (worktreePath: string) => ipcRenderer.invoke("git:status", worktreePath),
   gitDiff: (worktreePath: string, relPath?: string) =>
     ipcRenderer.invoke("git:diff", worktreePath, relPath),

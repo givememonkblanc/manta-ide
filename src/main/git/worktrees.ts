@@ -3,7 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import type { CreateWorktreeParams, RepoState, WorktreeInfo } from "../../shared/types";
+import type {
+  BranchCleanup,
+  CreateWorktreeParams,
+  RepoState,
+  WorktreeInfo,
+} from "../../shared/types";
 
 const execFileAsync = promisify(execFile);
 
@@ -18,7 +23,7 @@ function canonicalPath(input: string): string {
   }
 }
 
-async function runGit(cwd: string, args: string[]): Promise<string> {
+export async function runGit(cwd: string, args: string[]): Promise<string> {
   const { stdout } = await execFileAsync("git", args, {
     cwd,
     maxBuffer: 8 * 1024 * 1024,
@@ -41,7 +46,7 @@ export async function resolveRepoRoot(inputPath: string): Promise<string> {
   return canonicalPath((await runGit(resolved, ["rev-parse", "--show-toplevel"])).trim());
 }
 
-async function countDirtyFiles(worktreePath: string): Promise<number> {
+export async function countDirtyFiles(worktreePath: string): Promise<number> {
   try {
     const out = await runGit(worktreePath, ["status", "--porcelain"]);
     return out
@@ -200,14 +205,50 @@ export async function removeWorktree(
   repoPath: string,
   worktreePath: string,
   force = false,
+  branchMode: BranchCleanup = "none",
+  beforeRemove: () => void = () => {},
 ): Promise<void> {
+  if (!["none", "safe", "force"].includes(branchMode)) {
+    throw new Error(`Unknown branch mode: '${String(branchMode)}'`);
+  }
   const root = await resolveRepoRoot(repoPath);
   const resolvedTarget = canonicalPath(worktreePath);
   if (resolvedTarget === path.resolve(root)) {
     throw new Error("Cannot remove the primary repository worktree.");
   }
+
+  // Preflight: decide whether the branch may be deleted before touching the worktree.
+  let doomedBranch: string | null = null;
+  if (branchMode !== "none") {
+    const branch = (await runGit(resolvedTarget, ["rev-parse", "--abbrev-ref", "HEAD"])).trim();
+    if (!branch || branch === "HEAD") {
+      throw new Error("Worktree is on a detached HEAD; there is no branch to delete");
+    }
+    const rootBranch = (await runGit(root, ["rev-parse", "--abbrev-ref", "HEAD"])).trim();
+    if (branch === rootBranch) {
+      throw new Error(`Refusing to delete '${branch}': it is the primary worktree's branch`);
+    }
+    if (branchMode === "safe") {
+      const merged = await runGit(root, ["merge-base", "--is-ancestor", branch, rootBranch]).then(
+        () => true,
+        () => false,
+      );
+      if (!merged) {
+        throw new Error(
+          `Branch '${branch}' has commits not merged into '${rootBranch}'; merge it first or choose to delete it anyway`,
+        );
+      }
+    }
+    doomedBranch = branch;
+  }
+
+  // Preflight passed: release terminals holding the directory (required on Windows).
+  beforeRemove();
   const args = ["worktree", "remove"];
   if (force) args.push("--force");
   args.push(resolvedTarget);
   await runGit(root, args);
+  if (doomedBranch) {
+    await runGit(root, ["branch", branchMode === "force" ? "-D" : "-d", doomedBranch]);
+  }
 }
