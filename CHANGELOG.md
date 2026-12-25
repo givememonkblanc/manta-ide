@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.1.0-preview.4] - 2026-12-25
+
 ### Added
 - **Fan out a task.** Send one prompt to several agents (chat or terminal), each in its own `fanout/<group>/<agent>` worktree, then **compare** their results side by side, merge the best one and discard the rest. Groups are recognized from branch names, so they survive restarts.
 - **Merge worktrees back.** A **Merge** action in **Changes** merges a worktree branch into its base branch with a merge commit or a squash. It refuses on uncommitted changes, aborts cleanly on conflict and leaves the primary checkout untouched. Optionally removes the worktree and branch afterwards. Also available as `POST /v1/worktrees/merge` on the local control API.
@@ -42,5 +44,6 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Added
 - First public preview: Git worktree per agent, terminals with split panes, chat, diff review with line comments, local control API and optional mobile access.
 
-[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.1.0-preview.3...HEAD
+[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.1.0-preview.4...HEAD
+[0.1.0-preview.4]: https://github.com/givememonkblanc/manta-ide/compare/v0.1.0-preview.3...v0.1.0-preview.4
 [0.1.0-preview.3]: https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.3
