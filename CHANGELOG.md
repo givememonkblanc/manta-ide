@@ -4,7 +4,13 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.2.0-preview.1] - 2026-12-25
+
 ### Added
+
+- **Zero-dependency Rust native releases (no Electron).** Official Windows, Linux, and macOS packages now ship the ~650 KB zero-crate Rust desktop shell (`native/`) with the bundled `manta` CLI instead of Electron, slashing downloads by **17–25×**: Windows installer `142 MB → 7.4 MB`, Windows ZIP `163 MB → 6.4 MB`, Linux tarball `126 MB → 7.2 MB`, and macOS arm64 `6.6 MB`.
+- **Embedded Win32 WebView2 host.** Native Windows builds now embed Microsoft Edge WebView2 directly inside a DPI-aware, dark-titlebar Win32 window with the embedded Manta icon and no console window flash (using `WebView2Loader.dll` via raw COM vtable FFI, with automatic fallback to Edge `--app`).
+- **End-to-end native window CI smoke tests.** `--smoke-test` verifies real Win32 WebView2 (`windows-latest`) and Xvfb WebKitGTK (`ubuntu-latest`) page load + authenticated RPC handshake on every push and release.
 
 - **Chat history survives restarts.** Conversations are saved to `chat.json` in the config folder (up to 50 threads, 500 messages each, tool output trimmed, images over ~200 KB left out) and come back when you reopen the app. A reply that was still being written when the app closed is marked as interrupted. The agent process is new, so restored threads show a note that it does not remember the conversation. Threads whose worktree no longer exists are dropped. Both shells.
 - **Undo merge.** After a merge, a bar offers *Undo merge*. It resets the base branch to where it was and, if the merge had removed the worktree and branch, brings them back with the agent's work. It is only allowed while nothing newer could be lost: the primary checkout must still be on the base branch at exactly the merge commit with no uncommitted changes; otherwise it explains why and suggests `git revert -m 1`. Works in both shells.
@@ -60,6 +66,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Added
 - First public preview: Git worktree per agent, terminals with split panes, chat, diff review with line comments, local control API and optional mobile access.
 
-[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.1.0-preview.4...HEAD
+[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.1...HEAD
+[0.2.0-preview.1]: https://github.com/givememonkblanc/manta-ide/compare/v0.1.0-preview.4...v0.2.0-preview.1
 [0.1.0-preview.4]: https://github.com/givememonkblanc/manta-ide/compare/v0.1.0-preview.3...v0.1.0-preview.4
 [0.1.0-preview.3]: https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.3

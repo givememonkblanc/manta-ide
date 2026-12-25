@@ -3,13 +3,13 @@
 [![Desktop checks](https://github.com/givememonkblanc/manta-ide/actions/workflows/ci.yml/badge.svg)](https://github.com/givememonkblanc/manta-ide/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/givememonkblanc/manta-ide?include_prereleases&label=release)](https://github.com/givememonkblanc/manta-ide/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS%20source-4b5563)](docs/windows.md)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-4b5563)](docs/windows.md)
 
 **Give each coding agent its own Git worktree. Review the diff beside the conversation.**
 
-Keep your current checkout open while Manta or Codex works on another branch. Switch between tasks with their terminals still running. On Windows, the terminal runs native PowerShell.
+Keep your current checkout open while Manta or Codex works on another branch. Switch between tasks with their terminals still running. Powered by a **~650 KB zero-dependency Rust shell** + OS WebView (Win32 WebView2 / GTK3 WebKitGTK) — **7.4 MB installer** instead of 142 MB Electron, with native Windows PowerShell (ConPTY).
 
-[**Download for Windows (.exe)**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Setup-x64.exe) · [Portable ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Windows-x64.zip) · [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Linux-x64.tar.gz) · [Checksums](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/SHA256SUMS.txt) · [Build from source](#run-from-source) · [한국어](README.ko.md)
+[**Download for Windows (.exe, 7.4 MB)**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Setup-x64.exe) · [Portable ZIP (6.4 MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Windows-x64.zip) · [Linux x64 (7.2 MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Linux-x64.tar.gz) · [macOS arm64 (6.6 MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-macOS-arm64.zip) · [Checksums](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/SHA256SUMS.txt) · [Build from source](#run-from-source) · [한국어](README.ko.md)
 
 ![Manta IDE creating a Git worktree, applying a patch in the terminal, reviewing the diff, and switching back to clean main](docs/demo.gif)
 
@@ -33,7 +33,7 @@ irm https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.ps1
 curl -fsSL https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.sh | sh
 ```
 
-Prefer a manual download or Scoop? Grab [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Setup-x64.exe) (~7.4 MB), [Portable ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Windows-x64.zip) (~6.4 MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Linux-x64.tar.gz) (~7.2 MB), or `scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`. All bundles include the Manta CLI (`manta.exe` / `manta`); previews are unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.2.0-preview.1)
+Prefer a manual download or Scoop? Grab [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Setup-x64.exe) (7.4 MB), [Portable ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Windows-x64.zip) (6.4 MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Linux-x64.tar.gz) (7.2 MB), [macOS arm64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-macOS-arm64.zip) (6.6 MB), or `scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`. All bundles ship the native Rust shell + bundled Manta CLI (`manta.exe` / `manta`); previews are unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.2.0-preview.1)
 
 With Git installed, clone a disposable copy in an empty location. This exercise needs no model, Node.js or Bun.
 
@@ -127,17 +127,20 @@ bun audit
 
 `check` runs TypeScript, the Bun tests and the production build. See [CONTRIBUTING.md](CONTRIBUTING.md) for platform checks and the source layout.
 
-## Native Rust shell (experimental, no Electron)
+## Native Rust shell (default release engine — no Electron)
 
-[`native/`](native/README.md) is a **~600 KB**, **zero-dependency** Rust desktop shell (`[dependencies]` is empty) that runs the same React UI in the OS WebView instead of bundled Chromium: GTK3 + WebKit2GTK on Linux, an Edge `--app` window on Windows, with direct `openpty` / ConPTY FFI and a loopback HTTP/SSE bridge.
+[`native/`](native/README.md) is a **~650 KB**, **zero-dependency** Rust desktop shell (`[dependencies]` is empty) that powers all `v0.2.0+` releases using the OS WebView instead of bundled Chromium: embedded Win32 WebView2 on Windows (with dark titlebar, DPI awareness, and Edge `--app` fallback) and `dlopen` GTK3 + WebKit2GTK on Linux, with direct `openpty` / ConPTY FFI and an authenticated loopback HTTP/SSE bridge.
 
-| | Legacy Electron build (frozen) | Native Rust shell (forward path) |
+| | Legacy Electron (`v0.1.0-preview.4`, frozen) | Native Rust shell (`v0.2.0-preview.1`, default) |
 | --- | --- | --- |
+| Windows installer (incl. bundled `manta.exe`) | **142 MB** | **7.4 MB** (**19× smaller**) |
+| Windows portable ZIP (incl. bundled `manta.exe`) | **163 MB** | **6.4 MB** (**25× smaller**) |
+| Linux x64 tarball (incl. bundled `manta`) | **126 MB** | **7.2 MB** (**17× smaller**) |
+| macOS arm64 bundle (incl. bundled `manta`) | — | **6.6 MB** |
+| Windows terminal | ConPTY via `node-pty` | Native `CreatePseudoConsole` ConPTY FFI |
 | Worktrees, terminals, chat, diff review, fan-out, merge/undo | Yes | Yes |
-| Windows terminal | ConPTY via `node-pty` | Native `CreatePseudoConsole` ConPTY |
-| Install size | ~142 MB | ~600 KB + ~700 KB UI bundle |
 
-`src/main/` (Electron) is frozen for maintenance fixes; all forward backend work lives in [`native/`](native/README.md). See the [roadmap](docs/ROADMAP.md).
+`src/main/` (Electron) is frozen for maintenance fixes; all forward backend work and releases ship from [`native/`](native/README.md). See the [roadmap](docs/ROADMAP.md).
 
 ```sh
 bun run build:renderer
