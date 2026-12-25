@@ -59,6 +59,14 @@
   box-shadow: 0 0 0 2px var(--primary-soft);
 }
 
+.modal-hint.wrap {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: normal;
+  text-overflow: clip;
+}
+
 .modal-hint {
   font-family: var(--font-mono);
   font-size: 11px;

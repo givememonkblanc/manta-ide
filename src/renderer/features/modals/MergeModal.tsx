@@ -71,7 +71,7 @@ export function MergeModal({ worktreePath, summary, dirtyCount, onClose, onMerge
           </div>
         )}
         {summary.behind > 0 && (
-          <div className="modal-hint">
+          <div className="modal-hint wrap">
             {summary.base} has moved {summary.behind} commit{summary.behind === 1 ? "" : "s"} ahead
             since this branch started. Conflicts, if any, abort the merge without changing anything.
           </div>
@@ -105,6 +105,7 @@ export function MergeModal({ worktreePath, summary, dirtyCount, onClose, onMerge
           <button
             type="button"
             className="preset-btn"
+            style={{ alignSelf: "flex-start" }}
             onClick={() => onAskAgent(buildConflictPrompt(summary.base, conflicts))}
           >
             Ask agent to resolve conflicts
