@@ -7,9 +7,9 @@
 
 **Give each coding agent its own Git worktree. Review the diff beside the conversation.**
 
-Keep your current checkout open while Manta or Codex works on another branch. Switch between tasks with their terminals still running. Powered by a **~650 KB zero-dependency Rust shell** + OS WebView (Win32 WebView2 / GTK3 WebKitGTK) — **7.4 MB installer** instead of 142 MB Electron, with native Windows PowerShell (ConPTY).
+Keep your current checkout open while Manta or Codex works on another branch. Switch between tasks with their terminals still running. Powered by a **~650 KB zero-dependency Rust shell** + OS WebView (Win32 WebView2 / GTK3 WebKitGTK) — **7.6 MB installer** instead of 142 MB Electron, with native Windows PowerShell (ConPTY).
 
-[**Download for Windows (.exe, 7.4 MB)**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Setup-x64.exe) · [Portable ZIP (6.4 MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Windows-x64.zip) · [Linux x64 (7.2 MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Linux-x64.tar.gz) · [macOS arm64 (6.6 MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-macOS-arm64.zip) · [Checksums](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/SHA256SUMS.txt) · [Build from source](#run-from-source) · [한국어](README.ko.md)
+[**Download for Windows (.exe, 7.6 MB)**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-Setup-x64.exe) · [Portable ZIP (6.7 MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-Windows-x64.zip) · [Linux x64 (7.2 MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-Linux-x64.tar.gz) · [macOS arm64 (6.5 MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-macOS-arm64.zip) · [Checksums](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/SHA256SUMS.txt) · [Build from source](#run-from-source) · [한국어](README.ko.md)
 
 ![Manta IDE creating a Git worktree, applying a patch in the terminal, reviewing the diff, and switching back to clean main](docs/demo.gif)
 
@@ -33,7 +33,7 @@ irm https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.ps1
 curl -fsSL https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.sh | sh
 ```
 
-Prefer a manual download or Scoop? Grab [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Setup-x64.exe) (7.4 MB), [Portable ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Windows-x64.zip) (6.4 MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Linux-x64.tar.gz) (7.2 MB), [macOS arm64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-macOS-arm64.zip) (6.6 MB), or `scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`. All bundles ship the native Rust shell + bundled Manta CLI (`manta.exe` / `manta`); previews are unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.2.0-preview.1)
+Prefer a manual download or Scoop? Grab [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-Setup-x64.exe) (7.6 MB), [Portable ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-Windows-x64.zip) (6.7 MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-Linux-x64.tar.gz) (7.2 MB), [macOS arm64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-macOS-arm64.zip) (6.5 MB), or `scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`. All bundles ship the native Rust shell + bundled Manta CLI (`manta.exe` / `manta`); previews are unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.2.0-preview.2)
 
 With Git installed, clone a disposable copy in an empty location. This exercise needs no model, Node.js or Bun.
 
@@ -131,12 +131,12 @@ bun audit
 
 [`native/`](native/README.md) is a **~650 KB**, **zero-dependency** Rust desktop shell (`[dependencies]` is empty) that powers all `v0.2.0+` releases using the OS WebView instead of bundled Chromium: embedded Win32 WebView2 on Windows (with dark titlebar, DPI awareness, and Edge `--app` fallback) and `dlopen` GTK3 + WebKit2GTK on Linux, with direct `openpty` / ConPTY FFI and an authenticated loopback HTTP/SSE bridge.
 
-| | Legacy Electron (`v0.1.0-preview.4`, frozen) | Native Rust shell (`v0.2.0-preview.1`, default) |
+| | Legacy Electron (`v0.1.0-preview.4`, frozen) | Native Rust shell (`v0.2.0-preview.2`, default) |
 | --- | --- | --- |
-| Windows installer (incl. bundled `manta.exe`) | **142 MB** | **7.4 MB** (**19× smaller**) |
-| Windows portable ZIP (incl. bundled `manta.exe`) | **163 MB** | **6.4 MB** (**25× smaller**) |
+| Windows installer (incl. bundled `manta.exe`) | **142 MB** | **7.6 MB** (**19× smaller**) |
+| Windows portable ZIP (incl. bundled `manta.exe`) | **163 MB** | **6.7 MB** (**25× smaller**) |
 | Linux x64 tarball (incl. bundled `manta`) | **126 MB** | **7.2 MB** (**17× smaller**) |
-| macOS arm64 bundle (incl. bundled `manta`) | — | **6.6 MB** |
+| macOS arm64 bundle (incl. bundled `manta`) | — | **6.5 MB** |
 | Windows terminal | ConPTY via `node-pty` | Native `CreatePseudoConsole` ConPTY FFI |
 | Worktrees, terminals, chat, diff review, fan-out, merge/undo | Yes | Yes |
 

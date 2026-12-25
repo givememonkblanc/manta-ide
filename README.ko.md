@@ -6,9 +6,9 @@
 
 **코딩 에이전트마다 Git 워크트리를 나누고 대화 옆에서 코드 변경을 검토하세요.**
 
-지금 작업 중인 폴더를 그대로 두고 Manta나 Codex에 다른 브랜치의 작업을 맡길 수 있습니다. 작업을 전환해도 터미널은 계속 실행됩니다. **외부 크레이트 0개 ~650KB Rust 네이티브 셸** + OS WebView(Win32 WebView2 / Linux WebKitGTK)로 142MB Electron을 **7.4MB 설치 파일**로 줄였으며, Windows에서는 네이티브 PowerShell(ConPTY)을 사용합니다.
+지금 작업 중인 폴더를 그대로 두고 Manta나 Codex에 다른 브랜치의 작업을 맡길 수 있습니다. 작업을 전환해도 터미널은 계속 실행됩니다. **외부 크레이트 0개 ~650KB Rust 네이티브 셸** + OS WebView(Win32 WebView2 / Linux WebKitGTK)로 142MB Electron을 **7.6MB 설치 파일**로 줄였으며, Windows에서는 네이티브 PowerShell(ConPTY)을 사용합니다.
 
-[**Windows 설치파일 (.exe, 7.4MB)**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Setup-x64.exe) · [포터블 ZIP (6.4MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Windows-x64.zip) · [Linux x64 (7.2MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Linux-x64.tar.gz) · [macOS arm64 (6.6MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-macOS-arm64.zip) · [체크섬](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/SHA256SUMS.txt) · [소스에서 실행](#소스에서-실행) · [English](README.md)
+[**Windows 설치파일 (.exe, 7.6MB)**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-Setup-x64.exe) · [포터블 ZIP (6.7MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-Windows-x64.zip) · [Linux x64 (7.2MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-Linux-x64.tar.gz) · [macOS arm64 (6.5MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-macOS-arm64.zip) · [체크섬](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/SHA256SUMS.txt) · [소스에서 실행](#소스에서-실행) · [English](README.md)
 
 ![Manta IDE에서 Git 워크트리를 만들고 터미널에서 패치를 적용한 뒤 변경 내역을 검토하고 깨끗한 main으로 돌아가는 실제 녹화](docs/demo.gif)
 
@@ -32,7 +32,7 @@ irm https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.ps1
 curl -fsSL https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.sh | sh
 ```
 
-직접 내려받으려면 [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Setup-x64.exe) (7.4MB), [포터블 ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Windows-x64.zip) (6.4MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Linux-x64.tar.gz) (7.2MB), [macOS arm64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-macOS-arm64.zip) (6.6MB) 또는 Scoop(`scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`)을 사용하세요. 모든 배포본은 네이티브 Rust 셸과 Manta CLI(`manta.exe`/`manta`)를 기본 포함하며 코드 서명은 아직 없습니다. [Windows 실행 안내](docs/windows.md) · [릴리스 노트](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.2.0-preview.1)
+직접 내려받으려면 [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-Setup-x64.exe) (7.6MB), [포터블 ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-Windows-x64.zip) (6.7MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-Linux-x64.tar.gz) (7.2MB), [macOS arm64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-macOS-arm64.zip) (6.5MB) 또는 Scoop(`scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`)을 사용하세요. 모든 배포본은 네이티브 Rust 셸과 Manta CLI(`manta.exe`/`manta`)를 기본 포함하며 코드 서명은 아직 없습니다. [Windows 실행 안내](docs/windows.md) · [릴리스 노트](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.2.0-preview.2)
 
 Git이 설치된 PC에서 아래 명령으로 체험용 저장소를 만드세요. 모델이나 Node.js, Bun을 설치할 필요가 없습니다.
 
@@ -101,12 +101,12 @@ IDE 실행 중 저장소 루트에서 `bun run ctl worktrees`와 `bun run ctl te
 
 [`native/`](native/README.md)는 외부 크레이트 0개(`[dependencies]` 비어 있음)로 직접 작성한 **~650KB Rust 데스크톱 셸**입니다. `v0.2.0`부터 모든 공식 릴리스가 번들 Chromium 대신 OS WebView(Windows 임베디드 Win32 WebView2, Linux GTK3+WebKit2GTK) 위에서 실행됩니다.
 
-| 항목 | 기존 Electron (`v0.1.0-preview.4`, 동결) | Rust 네이티브 셸 (`v0.2.0-preview.1`, 기본) |
+| 항목 | 기존 Electron (`v0.1.0-preview.4`, 동결) | Rust 네이티브 셸 (`v0.2.0-preview.2`, 기본) |
 | --- | --- | --- |
-| Windows 설치파일 (`manta.exe` 포함) | **142MB** | **7.4MB** (**19배 축소**) |
-| Windows 포터블 ZIP (`manta.exe` 포함) | **163MB** | **6.4MB** (**25배 축소**) |
+| Windows 설치파일 (`manta.exe` 포함) | **142MB** | **7.6MB** (**19배 축소**) |
+| Windows 포터블 ZIP (`manta.exe` 포함) | **163MB** | **6.7MB** (**25배 축소**) |
 | Linux x64 압축본 (`manta` 포함) | **126MB** | **7.2MB** (**17배 축소**) |
-| macOS arm64 번들 (`manta` 포함) | — | **6.6MB** |
+| macOS arm64 번들 (`manta` 포함) | — | **6.5MB** |
 | Windows 터미널 | `node-pty` ConPTY | 네이티브 `CreatePseudoConsole` ConPTY FFI |
 | 워크트리, 터미널, 채팅, diff 검토, 팬아웃, 병합/되돌리기 | 지원 | 지원 |
 
