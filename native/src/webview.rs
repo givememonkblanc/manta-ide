@@ -26,12 +26,17 @@ pub fn open_native_window(url: &str, title: &str, width: i32, height: i32) -> Re
 
     #[cfg(target_os = "macos")]
     {
-        let _ = (title, width, height);
-        std::process::Command::new("open")
-            .arg(url)
-            .status()
-            .map_err(|e| e.to_string())?;
-        return Ok(());
+        match crate::mac_webview::imp::open_wkwebview(url, title, width, height) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                eprintln!("Native WKWebView unavailable ({e}); falling back to default browser.");
+                std::process::Command::new("open")
+                    .arg(url)
+                    .status()
+                    .map_err(|e| e.to_string())?;
+                return Ok(());
+            }
+        }
     }
 }
 

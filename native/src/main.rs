@@ -10,6 +10,7 @@ mod env;
 mod git;
 mod http;
 mod json;
+mod mac_webview;
 mod pty;
 mod security;
 mod webview;
