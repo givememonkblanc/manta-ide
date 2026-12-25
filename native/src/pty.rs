@@ -40,6 +40,7 @@ pub(crate) trait PtyHandle {
     fn kill(&mut self);
 }
 
+#[derive(Clone)]
 pub struct PtyManager {
     sessions: Arc<Mutex<BTreeMap<String, PtySession>>>,
     seq: Arc<Mutex<u64>>,
