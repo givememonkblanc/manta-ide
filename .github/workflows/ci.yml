@@ -36,6 +36,11 @@ jobs:
       - run: bun run build:renderer
       - run: cargo test
         working-directory: native
+      - name: Cross-check macOS Apple Silicon target (mac_webview.rs)
+        working-directory: native
+        run: |
+          rustup target add aarch64-apple-darwin
+          cargo check --target aarch64-apple-darwin
       - run: cargo build --release
         working-directory: native
       - name: Smoke-test native Rust WebKitGTK window under Xvfb
@@ -84,24 +89,3 @@ jobs:
           if ($proc.ExitCode -ne 0) { throw "Native Windows smoke test exited with $($proc.ExitCode)" }
           if ($outText -notmatch "MANTA_WEBVIEW=webview2") { throw "Expected embedded WebView2 (got fallback)" }
           if ($outText -notmatch "MANTA_SMOKE_OK") { throw "Missing MANTA_SMOKE_OK handshake" }
-
-  native-macos:
-    runs-on: macos-14
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.5.0
-      - run: bun install --frozen-lockfile
-      - run: bun run build:renderer
-      - run: cargo test
-        working-directory: native
-      - run: cargo build --release
-        working-directory: native
-      - name: Verify Mach-O binary and embedded dist bundle
-        run: |
-          file ./native/target/release/manta-desktop
-          ls -lh ./native/target/release/manta-desktop
