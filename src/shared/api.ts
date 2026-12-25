@@ -1,3 +1,4 @@
+import type { EnvironmentReport } from "./environment";
 import type {
   ChatBackendId,
   ChatImageAttachment,
@@ -81,6 +82,7 @@ export interface IdeApi {
     message?: string,
     cleanup?: boolean,
   ): Promise<MergeResult>;
+  checkEnvironment(): Promise<EnvironmentReport>;
   gitBranchSummary(worktreePath: string, base?: string): Promise<BranchSummary | null>;
   gitBranchChanges(worktreePath: string, base?: string): Promise<BranchChangeEntry[]>;
   gitBranchDiff(worktreePath: string, relPath?: string, base?: string): Promise<string>;

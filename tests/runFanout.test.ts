@@ -90,3 +90,94 @@ describe("runFanout", () => {
     expect(terminalPromptInput("a\nb")).toBe("\x1b[200~a\nb\x1b[201~\r");
   });
 });
+
+describe("sendWhenReady", () => {
+  function harness() {
+    const writes: string[] = [];
+    let listener: ((ev: { sessionId: string; seq: number; data: string }) => void) | undefined;
+    let unsubscribed = 0;
+    let buffer = "";
+    const pending = new Map<number, { fn: () => void; at: number }>();
+    let now = 0;
+    let nextId = 1;
+    const timers = {
+      set: (fn: () => void, ms: number) => {
+        const id = nextId++;
+        pending.set(id, { fn, at: now + ms });
+        return id;
+      },
+      clear: (h: unknown) => void pending.delete(h as number),
+    };
+    const advance = (ms: number) => {
+      const end = now + ms;
+      for (;;) {
+        const due = [...pending.entries()].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        pending.delete(due[0]);
+        now = due[1].at;
+        due[1].fn();
+      }
+      now = end;
+    };
+    const api = {
+      writeTerminal: (_id: string, d: string) => void writes.push(d),
+      onTerminalData: (cb: typeof listener) => {
+        listener = cb;
+        return () => void unsubscribed++;
+      },
+      getTerminalBuffer: async () => ({ buffer, lastSeq: 0 }),
+    } as unknown as FanoutApi;
+    const emit = (sessionId = "s1") => listener?.({ sessionId, seq: 1, data: "x" });
+    return { api, writes, timers, advance, emit, setBuffer: (b: string) => (buffer = b), unsub: () => unsubscribed };
+  }
+
+  test("waits for output to go quiet, and keeps waiting while the agent is still printing", async () => {
+    const h = harness();
+    const { sendWhenReady } = await import("../src/renderer/features/fanout/runFanout");
+    sendWhenReady(h.api, "s1", "hi\r", { quietMs: 500, maxWaitMs: 10000, timers: h.timers });
+    h.advance(2000);
+    expect(h.writes).toEqual([]); // nothing drawn yet: a silent start is not "ready"
+    h.emit();
+    h.advance(400);
+    h.emit("other"); // a different session does not count
+    h.advance(100);
+    expect(h.writes).toEqual(["hi\r"]);
+    expect(h.unsub()).toBe(1);
+    h.advance(20000);
+    expect(h.writes).toHaveLength(1); // sent exactly once
+  });
+
+  test("still-printing output postpones the prompt", async () => {
+    const h = harness();
+    const { sendWhenReady } = await import("../src/renderer/features/fanout/runFanout");
+    sendWhenReady(h.api, "s1", "go\r", { quietMs: 500, maxWaitMs: 10000, timers: h.timers });
+    for (let i = 0; i < 5; i++) {
+      h.emit();
+      h.advance(300);
+    }
+    expect(h.writes).toEqual([]);
+    h.advance(300);
+    expect(h.writes).toEqual(["go\r"]);
+  });
+
+  test("types the prompt after the max wait even if the agent never prints", async () => {
+    const h = harness();
+    const { sendWhenReady } = await import("../src/renderer/features/fanout/runFanout");
+    sendWhenReady(h.api, "s1", "go\r", { quietMs: 500, maxWaitMs: 3000, timers: h.timers });
+    h.advance(2999);
+    expect(h.writes).toEqual([]);
+    h.advance(2);
+    expect(h.writes).toEqual(["go\r"]);
+  });
+
+  test("counts output printed before subscribing", async () => {
+    const h = harness();
+    h.setBuffer("welcome");
+    const { sendWhenReady } = await import("../src/renderer/features/fanout/runFanout");
+    sendWhenReady(h.api, "s1", "go\r", { quietMs: 500, maxWaitMs: 10000, timers: h.timers });
+    await Promise.resolve();
+    await Promise.resolve();
+    h.advance(500);
+    expect(h.writes).toEqual(["go\r"]);
+  });
+});

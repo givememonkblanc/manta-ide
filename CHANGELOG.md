@@ -4,6 +4,14 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+
+- **Environment check.** On first launch (and from the command palette) Manta IDE reports whether `git`, the Manta CLI, Codex and agy are installed, with a link or copyable command for each missing one. It opens by itself only once, and only when git or every agent CLI is missing. Available in both the Electron and native shells.
+
+### Changed
+
+- **Fan-out prompt delivery.** Terminal agents now get their prompt once they have printed something and gone quiet (0.8 s), instead of after a fixed 2.5 s, so slow-starting TUIs are no longer typed into half-started. Falls back to typing after 20 s if the agent never prints, and to the old fixed delay on hosts that cannot report terminal output.
+
 ### Fixed
 
 - Release workflow: the publish job now checks out the repo so release notes can be generated.

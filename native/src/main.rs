@@ -4,6 +4,7 @@
 mod bridge_js;
 mod chat;
 mod conpty;
+mod env;
 mod git;
 mod http;
 mod json;

@@ -239,6 +239,7 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
         "gitBranchSummary" => Ok(git::branch_summary(s(0), opt_s(1))),
         "gitBranchChanges" => git::branch_changes(s(0), opt_s(1)),
         "gitBranchDiff" => git::branch_diff(s(0), opt_s(1), opt_s(2)).map(Json::from),
+        "checkEnvironment" => Ok(crate::env::check_environment()),
         "gitStatus" => Ok(git::git_status(s(0))),
         "gitDiff" => Ok(Json::from(git::git_diff(s(0), opt_s(1)))),
         "gitStage" => {
