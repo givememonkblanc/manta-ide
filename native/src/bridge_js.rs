@@ -81,6 +81,7 @@ pub fn render_bridge_js(token: &str) -> String {
     readClipboardText: async () => (navigator.clipboard ? navigator.clipboard.readText().catch(() => "") : ""),
     writeClipboardText: async (t) => {{ if (navigator.clipboard) await navigator.clipboard.writeText(t).catch(() => {{}}); }},
     listTerminals: () => call("listTerminals"),
+    runCheck: (w, c, t) => call("runCheck", [w, c, t]),
     checkEnvironment: () => call("checkEnvironment", []),
     spawnTerminal: (w, p, c, r) => call("spawnTerminal", [w, p, c || 110, r || 32]),
     getTerminalBuffer: (id) => call("getTerminalBuffer", [id]),

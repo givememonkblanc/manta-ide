@@ -3,6 +3,7 @@
 
 mod bridge_js;
 mod chat;
+mod check;
 mod conpty;
 mod env;
 mod git;
