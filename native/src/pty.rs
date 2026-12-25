@@ -27,11 +27,14 @@ pub struct PtySession {
     backend: Box<dyn PtyHandle + Send>,
 }
 
-/// Sets the terminal type children inherit. Must run before any thread is spawned (see `fork`
-/// handling in `spawn_os_pty`), i.e. at the very start of `main`.
+/// Sets the terminal type and Remora client tag children inherit. Must run before any thread is
+/// spawned (see `fork` handling in `spawn_os_pty`), i.e. at the very start of `main`.
 pub fn init_terminal_env() {
     std::env::set_var("TERM", "xterm-256color");
     std::env::set_var("COLORTERM", "truecolor");
+    if std::env::var_os("MANTA_REMORA_CLIENT").is_none() {
+        std::env::set_var("MANTA_REMORA_CLIENT", "ide");
+    }
 }
 
 pub(crate) trait PtyHandle {

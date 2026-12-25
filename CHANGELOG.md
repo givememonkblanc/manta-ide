@@ -4,6 +4,10 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Fixed
+
+- **Native shell persistent multi-turn ACP chat & tool cards.** Kept one long-lived `manta acp` process and `sessionId` per chat thread across turns, streamed and persisted `tool_call` / `tool_call_update` cards, enforced read/search-only approvals in `PLAN` mode, and set `MANTA_REMORA_CLIENT=ide` for native PTY sessions too.
+
 ## [0.2.0-preview.3] - 2026-12-25
 
 ### Added

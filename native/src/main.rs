@@ -88,6 +88,7 @@ fn main() {
     if smoke_test {
         let booted = state.renderer_booted.clone();
         let pty = state.pty.clone();
+        let chat = state.chat.clone();
         std::thread::spawn(move || {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
             while std::time::Instant::now() < deadline {
@@ -95,6 +96,7 @@ fn main() {
                     std::thread::sleep(std::time::Duration::from_millis(500));
                     println!("MANTA_SMOKE_OK");
                     let _ = std::io::Write::flush(&mut std::io::stdout());
+                    chat.close_all();
                     pty.close_all();
                     fast_exit(0);
                 }
@@ -102,6 +104,7 @@ fn main() {
             }
             eprintln!("MANTA_SMOKE_TIMEOUT: renderer never completed authenticated RPC handshake");
             let _ = std::io::Write::flush(&mut std::io::stderr());
+            chat.close_all();
             pty.close_all();
             fast_exit(1);
         });
@@ -110,6 +113,7 @@ fn main() {
     if let Err(e) = webview::open_native_window(&url, "Manta IDE", 1360, 840) {
         eprintln!("Native WebView unavailable ({e}). Open in browser: {url}");
         if smoke_test {
+            state.chat.close_all();
             state.pty.close_all();
             std::process::exit(1);
         }
@@ -118,6 +122,7 @@ fn main() {
         }
     }
 
+    state.chat.close_all();
     state.pty.close_all();
 }
 

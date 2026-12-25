@@ -1,9 +1,13 @@
 //! Native Rust ACP JSON-RPC 2.0 streaming chat manager for `manta --backend native acp`.
+//!
+//! Keeps one persistent ACP child process + `sessionId` per thread across turns (so multi-turn
+//! conversation memory survives within a session), streams `agent_message_chunk` text deltas and
+//! `tool_call` / `tool_call_update` cards, and cleanly disposes child processes on cancel/delete/exit.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -14,6 +18,16 @@ use crate::security::{hide_console_window, write_private_file};
 /// Bounds on what is written to disk: chat history must not grow without limit.
 const MAX_SAVED_THREADS: usize = 50;
 const MAX_SAVED_MESSAGES: usize = 500;
+const MAX_TOOL_OUTPUT_CHARS: usize = 4_000;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ChatToolCall {
+    id: String,
+    name: String,
+    status: String,
+    args: Option<String>,
+    output: Option<String>,
+}
 
 #[derive(Clone)]
 struct ChatMessage {
@@ -22,6 +36,7 @@ struct ChatMessage {
     content: String,
     created_at: u64,
     streaming: bool,
+    tool_calls: Vec<ChatToolCall>,
     error: Option<String>,
 }
 
@@ -39,12 +54,394 @@ struct ChatThread {
     restored: bool,
 }
 
+/// Long-lived ACP stdio process owned by a single chat thread.
+struct AcpSession {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+    stderr_tail: Arc<Mutex<String>>,
+    session_id: String,
+    next_id: i64,
+}
+
+impl AcpSession {
+    fn spawn(cmd: &str, args: &[String], cwd: &str) -> Result<Self, String> {
+        let mut command = Command::new(cmd);
+        command
+            .args(args)
+            .current_dir(cwd)
+            .env("MANTA_REMORA_CLIENT", "ide")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        hide_console_window(&mut command);
+
+        let mut child = command.spawn().map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                let name = Path::new(cmd).file_name().and_then(|s| s.to_str()).unwrap_or(cmd);
+                format!(
+                    "CLI \"{name}\" was not found on PATH. Install Manta CLI (https://github.com/givememonkblanc/manta) or switch to Terminal."
+                )
+            } else {
+                e.to_string()
+            }
+        })?;
+
+        let stdin = child.stdin.take().ok_or("Missing stdin")?;
+        let stdout = BufReader::new(child.stdout.take().ok_or("Missing stdout")?);
+        let stderr_tail = Arc::new(Mutex::new(String::new()));
+        if let Some(mut se) = child.stderr.take() {
+            let tail = Arc::clone(&stderr_tail);
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 2048];
+                while let Ok(n) = se.read(&mut buf) {
+                    if n == 0 {
+                        break;
+                    }
+                    let chunk = String::from_utf8_lossy(&buf[..n]);
+                    let mut g = tail.lock().unwrap();
+                    g.push_str(&chunk);
+                    if g.len() > 2048 {
+                        let cut = g.len() - 1024;
+                        let mut idx = cut;
+                        while idx < g.len() && !g.is_char_boundary(idx) {
+                            idx += 1;
+                        }
+                        g.drain(..idx);
+                    }
+                }
+            });
+        }
+
+        let mut sess = Self {
+            child,
+            stdin,
+            stdout,
+            stderr_tail,
+            session_id: String::new(),
+            next_id: 1,
+        };
+        if let Err(err) = sess.handshake(cwd) {
+            sess.terminate();
+            return Err(err);
+        }
+        Ok(sess)
+    }
+
+    fn send_rpc(&mut self, id: i64, method: &str, params: Json) -> Result<(), String> {
+        let mut msg = Json::obj();
+        msg.insert("jsonrpc".into(), Json::from("2.0"));
+        msg.insert("id".into(), Json::from(id));
+        msg.insert("method".into(), Json::from(method));
+        msg.insert("params".into(), params);
+        writeln!(self.stdin, "{}", Json::Obj(msg).stringify()).map_err(|e| e.to_string())?;
+        self.stdin.flush().map_err(|e| e.to_string())
+    }
+
+    fn send_notification(&mut self, method: &str, params: Json) -> Result<(), String> {
+        let mut msg = Json::obj();
+        msg.insert("jsonrpc".into(), Json::from("2.0"));
+        msg.insert("method".into(), Json::from(method));
+        msg.insert("params".into(), params);
+        writeln!(self.stdin, "{}", Json::Obj(msg).stringify()).map_err(|e| e.to_string())?;
+        self.stdin.flush().map_err(|e| e.to_string())
+    }
+
+    fn read_message(&mut self) -> Option<Json> {
+        let mut line = String::new();
+        loop {
+            line.clear();
+            let n = self.stdout.read_line(&mut line).unwrap_or(0);
+            if n == 0 {
+                return None;
+            }
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Ok(msg) = Json::parse(trimmed) {
+                return Some(msg);
+            }
+        }
+    }
+
+    fn stderr_hint(&self, fallback: &str) -> String {
+        let err_s = self.stderr_tail.lock().unwrap().trim().to_string();
+        if err_s.is_empty() {
+            fallback.to_string()
+        } else {
+            err_s.chars().take(500).collect()
+        }
+    }
+
+    fn handshake(&mut self, cwd: &str) -> Result<(), String> {
+        let init_id = self.next_id;
+        self.next_id += 1;
+        let mut init_p = Json::obj();
+        init_p.insert("protocolVersion".into(), Json::from(1i64));
+        init_p.insert("clientCapabilities".into(), Json::Obj(Json::obj()));
+        let mut info = Json::obj();
+        info.insert("name".into(), Json::from("manta-ide"));
+        info.insert("version".into(), Json::from(env!("CARGO_PKG_VERSION")));
+        init_p.insert("clientInfo".into(), Json::Obj(info));
+        self.send_rpc(init_id, "initialize", Json::Obj(init_p))?;
+
+        loop {
+            let Some(msg) = self.read_message() else {
+                return Err(self.stderr_hint("ACP agent exited during initialize"));
+            };
+            if msg.get("id").and_then(Json::as_i64) == Some(init_id) {
+                if let Some(err) = msg.get("error").and_then(|e| e.get("message")).and_then(Json::as_str) {
+                    return Err(err.to_string());
+                }
+                break;
+            }
+        }
+
+        let new_id = self.next_id;
+        self.next_id += 1;
+        let mut p = Json::obj();
+        p.insert("cwd".into(), Json::from(cwd));
+        p.insert("mcpServers".into(), Json::Arr(Vec::new()));
+        self.send_rpc(new_id, "session/new", Json::Obj(p))?;
+
+        loop {
+            let Some(msg) = self.read_message() else {
+                return Err(self.stderr_hint("ACP agent exited during session/new"));
+            };
+            if msg.get("id").and_then(Json::as_i64) == Some(new_id) {
+                if let Some(err) = msg.get("error").and_then(|e| e.get("message")).and_then(Json::as_str) {
+                    return Err(err.to_string());
+                }
+                let sid = msg
+                    .get("result")
+                    .and_then(|r| r.get("sessionId"))
+                    .and_then(Json::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                if sid.is_empty() {
+                    return Err("ACP session/new returned no sessionId".to_string());
+                }
+                self.session_id = sid;
+                return Ok(());
+            }
+        }
+    }
+
+    fn prompt(
+        &mut self,
+        mode: &str,
+        prompt: &str,
+        mut on_delta: impl FnMut(&str),
+        mut on_tool_call: impl FnMut(ChatToolCall),
+    ) -> Result<(), String> {
+        let req_id = self.next_id;
+        self.next_id += 1;
+        let mut block = Json::obj();
+        block.insert("type".into(), Json::from("text"));
+        block.insert("text".into(), Json::from(prompt));
+        let mut p = Json::obj();
+        p.insert("sessionId".into(), Json::from(self.session_id.as_str()));
+        p.insert("prompt".into(), Json::Arr(vec![Json::Obj(block)]));
+        self.send_rpc(req_id, "session/prompt", Json::Obj(p))?;
+
+        while let Some(msg) = self.read_message() {
+            let id = msg.get("id").and_then(Json::as_i64);
+            let method = msg.get("method").and_then(Json::as_str);
+
+            if id == Some(req_id) {
+                if let Some(err) = msg.get("error").and_then(|e| e.get("message")).and_then(Json::as_str) {
+                    return Err(err.to_string());
+                }
+                return Ok(());
+            }
+
+            if method == Some("session/update") {
+                if let Some(upd) = msg.get("params").and_then(|p| p.get("update")) {
+                    let kind = upd.get("sessionUpdate").and_then(Json::as_str).unwrap_or("");
+                    if kind == "tool_call" || kind == "tool_call_update" {
+                        if let Some(tc) = parse_tool_call(upd) {
+                            on_tool_call(tc);
+                        }
+                    } else if let Some(t) = upd.get("content").and_then(|c| c.get("text")).and_then(Json::as_str) {
+                        on_delta(t);
+                    }
+                }
+            } else if method == Some("session/request_permission") {
+                if let Some(perm_id) = msg.get("id") {
+                    let tool_kind = msg
+                        .get("params")
+                        .and_then(|p| p.get("toolCall"))
+                        .and_then(|tc| tc.get("kind"))
+                        .and_then(Json::as_str)
+                        .unwrap_or("");
+                    let is_read = tool_kind == "read" || tool_kind == "search";
+                    let allow = mode == "build" || is_read;
+                    let options = msg
+                        .get("params")
+                        .and_then(|p| p.get("options"))
+                        .and_then(Json::as_arr)
+                        .unwrap_or(&[]);
+                    let picked = if allow {
+                        find_option_id(options, &["allow_once", "allow_always"])
+                            .or_else(|| options.first().and_then(|o| o.get("optionId")).and_then(Json::as_str))
+                    } else {
+                        find_option_id(options, &["reject_once", "reject_always"])
+                    };
+                    let outcome = if let Some(opt_id) = picked {
+                        let mut o = Json::obj();
+                        o.insert("outcome".into(), Json::from("selected"));
+                        o.insert("optionId".into(), Json::from(opt_id));
+                        Json::Obj(o)
+                    } else {
+                        let mut o = Json::obj();
+                        o.insert("outcome".into(), Json::from("cancelled"));
+                        Json::Obj(o)
+                    };
+                    let mut res_obj = Json::obj();
+                    res_obj.insert("outcome".into(), outcome);
+                    let mut reply = Json::obj();
+                    reply.insert("jsonrpc".into(), Json::from("2.0"));
+                    reply.insert("id".into(), perm_id.clone());
+                    reply.insert("result".into(), Json::Obj(res_obj));
+                    let _ = writeln!(self.stdin, "{}", Json::Obj(reply).stringify());
+                    let _ = self.stdin.flush();
+                }
+            }
+        }
+        Err(self.stderr_hint("ACP agent exited before completing the response"))
+    }
+
+    fn is_alive(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+
+    fn terminate(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Drop for AcpSession {
+    fn drop(&mut self) {
+        self.terminate();
+    }
+}
+
+fn find_option_id<'a>(options: &'a [Json], kinds: &[&str]) -> Option<&'a str> {
+    for want in kinds {
+        for opt in options {
+            if opt.get("kind").and_then(Json::as_str) == Some(*want) {
+                if let Some(id) = opt.get("optionId").and_then(Json::as_str) {
+                    return Some(id);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn json_to_display_string(v: &Json) -> Option<String> {
+    match v {
+        Json::Null => None,
+        Json::Str(s) => Some(s.clone()),
+        other => Some(other.stringify()),
+    }
+}
+
+fn truncate_chars(s: String, max: usize) -> String {
+    if s.chars().count() <= max {
+        s
+    } else {
+        let mut out: String = s.chars().take(max).collect();
+        out.push_str("\n… (truncated)");
+        out
+    }
+}
+
+fn parse_tool_call(u: &Json) -> Option<ChatToolCall> {
+    let id = u
+        .get("toolCallId")
+        .and_then(Json::as_str)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("tc_0")
+        .to_string();
+    let name = u
+        .get("title")
+        .or_else(|| u.get("kind"))
+        .and_then(Json::as_str)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("tool")
+        .to_string();
+    let raw_st = u.get("status").and_then(Json::as_str).unwrap_or("in_progress");
+    let status = match raw_st {
+        "completed" => "completed",
+        "failed" => "failed",
+        _ => "running",
+    }
+    .to_string();
+    let args = u
+        .get("rawInput")
+        .and_then(json_to_display_string)
+        .map(|s| truncate_chars(s, MAX_TOOL_OUTPUT_CHARS));
+    let output = if let Some(raw_out) = u.get("rawOutput").and_then(json_to_display_string) {
+        Some(truncate_chars(raw_out, MAX_TOOL_OUTPUT_CHARS))
+    } else if let Some(arr) = u.get("content").and_then(Json::as_arr) {
+        let texts: Vec<&str> = arr
+            .iter()
+            .filter_map(|c| {
+                c.get("content")
+                    .and_then(|inner| inner.get("text"))
+                    .and_then(Json::as_str)
+                    .or_else(|| c.get("text").and_then(Json::as_str))
+            })
+            .filter(|s| !s.is_empty())
+            .collect();
+        if texts.is_empty() {
+            None
+        } else {
+            Some(truncate_chars(texts.join("\n"), MAX_TOOL_OUTPUT_CHARS))
+        }
+    } else {
+        None
+    };
+    Some(ChatToolCall {
+        id,
+        name,
+        status,
+        args,
+        output,
+    })
+}
+
+fn merge_tool_call(list: &mut Vec<ChatToolCall>, incoming: ChatToolCall) -> ChatToolCall {
+    if let Some(existing) = list.iter_mut().find(|x| x.id == incoming.id) {
+        if incoming.name != "tool" {
+            existing.name = incoming.name;
+        }
+        existing.status = incoming.status;
+        if incoming.args.is_some() {
+            existing.args = incoming.args;
+        }
+        if incoming.output.is_some() {
+            existing.output = incoming.output;
+        }
+        existing.clone()
+    } else {
+        list.push(incoming.clone());
+        incoming
+    }
+}
+
+#[derive(Clone)]
 pub struct ChatManager {
     threads: Arc<Mutex<BTreeMap<String, ChatThread>>>,
-    active_procs: Arc<Mutex<BTreeMap<String, Arc<Mutex<Child>>>>>,
+    acp_sessions: Arc<Mutex<BTreeMap<String, Arc<Mutex<AcpSession>>>>>,
+    active_oneshot: Arc<Mutex<BTreeMap<String, Arc<Mutex<Child>>>>>,
     seq: Arc<Mutex<u64>>,
     emit: EventSink,
     store: Option<PathBuf>,
+    acp_override: Option<(String, Vec<String>)>,
 }
 
 impl ChatManager {
@@ -60,10 +457,12 @@ impl ChatManager {
             .map_or(1, |m| m + 1);
         Self {
             threads: Arc::new(Mutex::new(threads)),
-            active_procs: Arc::new(Mutex::new(BTreeMap::new())),
+            acp_sessions: Arc::new(Mutex::new(BTreeMap::new())),
+            active_oneshot: Arc::new(Mutex::new(BTreeMap::new())),
             seq: Arc::new(Mutex::new(next)),
             emit,
             store,
+            acp_override: None,
         }
     }
 
@@ -137,7 +536,7 @@ impl ChatManager {
     }
 
     pub fn delete(&self, thread_id: &str) {
-        self.cancel(thread_id);
+        self.kill_thread_process(thread_id);
         self.threads.lock().unwrap().remove(thread_id);
         self.persist();
         let mut ev = Json::obj();
@@ -147,8 +546,47 @@ impl ChatManager {
     }
 
     pub fn cancel(&self, thread_id: &str) {
-        if let Some(child) = self.active_procs.lock().unwrap().remove(thread_id) {
+        // Oneshot backend (manta-codex) is stopped immediately.
+        if let Some(child) = self.active_oneshot.lock().unwrap().remove(thread_id) {
             let _ = child.lock().unwrap().kill();
+            return;
+        }
+        // For persistent ACP sessions, try a polite cancel if unlocked; otherwise terminate cleanly
+        // once the active turn releases the lock.
+        if let Some(sess_arc) = self.acp_sessions.lock().unwrap().remove(thread_id) {
+            dispose_acp_session(sess_arc, true);
+        }
+    }
+
+    pub fn close_all(&self) {
+        let sessions: Vec<_> = {
+            let mut g = self.acp_sessions.lock().unwrap();
+            let vals = g.values().cloned().collect();
+            g.clear();
+            vals
+        };
+        for s in sessions {
+            dispose_acp_session(s, false);
+        }
+        let oneshots: Vec<_> = {
+            let mut g = self.active_oneshot.lock().unwrap();
+            let vals = g.values().cloned().collect();
+            g.clear();
+            vals
+        };
+        for c in oneshots {
+            if let Ok(mut guard) = c.try_lock() {
+                let _ = guard.kill();
+            }
+        }
+    }
+
+    fn kill_thread_process(&self, thread_id: &str) {
+        if let Some(child) = self.active_oneshot.lock().unwrap().remove(thread_id) {
+            let _ = child.lock().unwrap().kill();
+        }
+        if let Some(sess_arc) = self.acp_sessions.lock().unwrap().remove(thread_id) {
+            dispose_acp_session(sess_arc, false);
         }
     }
 
@@ -174,6 +612,7 @@ impl ChatManager {
                 content: clean.to_string(),
                 created_at: Self::now_ms(),
                 streaming: false,
+                tool_calls: Vec::new(),
                 error: None,
             });
             t.messages.push(ChatMessage {
@@ -182,6 +621,7 @@ impl ChatManager {
                 content: String::new(),
                 created_at: Self::now_ms(),
                 streaming: true,
+                tool_calls: Vec::new(),
                 error: None,
             });
             t.busy = true;
@@ -191,9 +631,11 @@ impl ChatManager {
         self.emit_thread("thread-updated", thread_id, snap.clone());
 
         let threads = Arc::clone(&self.threads);
+        let acp_sessions = Arc::clone(&self.acp_sessions);
+        let active_oneshot = Arc::clone(&self.active_oneshot);
         let store = self.store.clone();
-        let active_procs = Arc::clone(&self.active_procs);
         let emit = Arc::clone(&self.emit);
+        let acp_override = self.acp_override.clone();
         let tid = thread_id.to_string();
         let prompt = if mode == "plan" {
             format!("[PLAN MODE — read-only analysis, do not edit files]\n{clean}")
@@ -202,31 +644,61 @@ impl ChatManager {
         };
 
         std::thread::spawn(move || {
-            let res = run_acp_turn(
-                &backend,
-                &mode,
-                &worktree,
-                &prompt,
-                &tid,
-                &active_procs,
-                |delta| {
-                    {
-                        let mut guard = threads.lock().unwrap();
-                        if let Some(t) = guard.get_mut(&tid) {
-                            if let Some(m) = t.messages.iter_mut().find(|m| m.id == ai_id) {
-                                m.content.push_str(delta);
-                            }
+            let emit_delta = |delta: &str| {
+                {
+                    let mut guard = threads.lock().unwrap();
+                    if let Some(t) = guard.get_mut(&tid) {
+                        if let Some(m) = t.messages.iter_mut().find(|m| m.id == ai_id) {
+                            m.content.push_str(delta);
                         }
                     }
-                    let mut ev = Json::obj();
-                    ev.insert("type".into(), Json::from("message-delta"));
-                    ev.insert("threadId".into(), Json::from(tid.as_str()));
-                    ev.insert("messageId".into(), Json::from(ai_id.as_str()));
-                    ev.insert("delta".into(), Json::from(delta));
-                    emit("chat-event", Json::Obj(ev));
-                },
-            );
-            active_procs.lock().unwrap().remove(&tid);
+                }
+                let mut ev = Json::obj();
+                ev.insert("type".into(), Json::from("message-delta"));
+                ev.insert("threadId".into(), Json::from(tid.as_str()));
+                ev.insert("messageId".into(), Json::from(ai_id.as_str()));
+                ev.insert("delta".into(), Json::from(delta));
+                emit("chat-event", Json::Obj(ev));
+            };
+
+            let emit_tool = |tc: ChatToolCall| {
+                let merged = {
+                    let mut guard = threads.lock().unwrap();
+                    if let Some(t) = guard.get_mut(&tid) {
+                        if let Some(m) = t.messages.iter_mut().find(|m| m.id == ai_id) {
+                            merge_tool_call(&mut m.tool_calls, tc)
+                        } else {
+                            tc
+                        }
+                    } else {
+                        tc
+                    }
+                };
+                let mut ev = Json::obj();
+                ev.insert("type".into(), Json::from("tool-call"));
+                ev.insert("threadId".into(), Json::from(tid.as_str()));
+                ev.insert("messageId".into(), Json::from(ai_id.as_str()));
+                ev.insert("toolCall".into(), tool_call_to_json(&merged));
+                emit("chat-event", Json::Obj(ev));
+            };
+
+            let res = if backend == "manta-codex" {
+                run_codex_oneshot(&mode, &worktree, &prompt, &tid, &active_oneshot, emit_delta)
+            } else {
+                run_persistent_acp_turn(
+                    &backend,
+                    &mode,
+                    &worktree,
+                    &prompt,
+                    &tid,
+                    &acp_sessions,
+                    acp_override.as_ref(),
+                    emit_delta,
+                    emit_tool,
+                )
+            };
+
+            active_oneshot.lock().unwrap().remove(&tid);
             let final_snap = {
                 let mut guard = threads.lock().unwrap();
                 if let Some(t) = guard.get_mut(&tid) {
@@ -270,38 +742,52 @@ impl ChatManager {
     }
 }
 
-fn run_acp_turn(
-    backend: &str,
+fn dispose_acp_session(sess_arc: Arc<Mutex<AcpSession>>, polite_cancel: bool) {
+    let terminated_now = match sess_arc.try_lock() {
+        Ok(mut s) => {
+            if polite_cancel && !s.session_id.is_empty() {
+                let mut p = Json::obj();
+                p.insert("sessionId".into(), Json::from(s.session_id.as_str()));
+                let _ = s.send_notification("session/cancel", Json::Obj(p));
+            }
+            s.terminate();
+            true
+        }
+        Err(_) => false,
+    };
+    if !terminated_now {
+        std::thread::spawn(move || {
+            if let Ok(mut s) = sess_arc.lock() {
+                s.terminate();
+            }
+        });
+    }
+}
+
+fn run_codex_oneshot(
     mode: &str,
     cwd: &str,
     prompt: &str,
     tid: &str,
-    active_procs: &Arc<Mutex<BTreeMap<String, Arc<Mutex<Child>>>>>,
+    active_oneshot: &Arc<Mutex<BTreeMap<String, Arc<Mutex<Child>>>>>,
     mut on_delta: impl FnMut(&str),
 ) -> Result<(), String> {
-    let (cmd, args): (String, Vec<String>) = match backend {
-        "manta-agy" => ("agy".into(), vec!["acp".into()]),
-        "manta-codex" => (
-            resolve_manta_bin(),
-            vec![
-                "--backend".into(),
-                "codex".into(),
-                "--cwd".into(),
-                cwd.into(),
-                "-p".into(),
-                prompt.into(),
-                if mode == "plan" { "--plan" } else { "--auto" }.into(),
-            ],
-        ),
-        _ => (resolve_manta_bin(), vec!["--backend".into(), "native".into(), "acp".into()]),
-    };
-
+    let cmd = resolve_manta_bin();
+    let args: Vec<String> = vec![
+        "--backend".into(),
+        "codex".into(),
+        "--cwd".into(),
+        cwd.into(),
+        "-p".into(),
+        prompt.into(),
+        if mode == "plan" { "--plan" } else { "--auto" }.into(),
+    ];
     let mut command = Command::new(&cmd);
     command
         .args(&args)
         .current_dir(cwd)
         .env("MANTA_REMORA_CLIENT", "ide")
-        .stdin(Stdio::piped())
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     hide_console_window(&mut command);
@@ -317,141 +803,92 @@ fn run_acp_turn(
         }
     })?;
 
-    let mut stdin = child.stdin.take();
     let stdout = child.stdout.take().ok_or("Missing stdout")?;
     let mut stderr = child.stderr.take();
     let child_arc = Arc::new(Mutex::new(child));
-    active_procs.lock().unwrap().insert(tid.to_string(), Arc::clone(&child_arc));
+    active_oneshot
+        .lock()
+        .unwrap()
+        .insert(tid.to_string(), Arc::clone(&child_arc));
 
-    if backend == "manta-codex" {
-        drop(stdin);
-        let reader = BufReader::new(stdout);
-        for line in reader.lines().map_while(Result::ok) {
-            on_delta(&format!("{line}\n"));
-        }
-        let status = child_arc.lock().unwrap().wait().map_err(|e| e.to_string())?;
-        if !status.success() {
-            let mut err_s = String::new();
-            if let Some(ref mut se) = stderr {
-                let _ = se.read_to_string(&mut err_s);
-            }
-            return Err(if err_s.trim().is_empty() {
-                format!("Agent exited with {status}")
-            } else {
-                err_s.trim().chars().take(400).collect()
-            });
-        }
-        return Ok(());
+    let reader = BufReader::new(stdout);
+    for line in reader.lines().map_while(Result::ok) {
+        on_delta(&format!("{line}\n"));
     }
-
-    // Standard ACP stdio JSON-RPC 2.0 handshake: initialize -> session/new -> session/prompt
-    let mut w = stdin.take().ok_or("Missing stdin")?;
-    let send_rpc = |w: &mut std::process::ChildStdin, id: i64, method: &str, params: Json| -> Result<(), String> {
-        let mut msg = Json::obj();
-        msg.insert("jsonrpc".into(), Json::from("2.0"));
-        msg.insert("id".into(), Json::from(id));
-        msg.insert("method".into(), Json::from(method));
-        msg.insert("params".into(), params);
-        writeln!(w, "{}", Json::Obj(msg).stringify()).map_err(|e| e.to_string())?;
-        w.flush().map_err(|e| e.to_string())
-    };
-
-    let mut init_p = Json::obj();
-    init_p.insert("protocolVersion".into(), Json::from(1i64));
-    send_rpc(&mut w, 1, "initialize", Json::Obj(init_p))?;
-
-    let mut reader = BufReader::new(stdout);
-    let mut prompt_sent = false;
-    let mut line = String::new();
-
-    while reader.read_line(&mut line).unwrap_or(0) > 0 {
-        let trimmed = line.trim().to_string();
-        line.clear();
-        let Ok(msg) = Json::parse(&trimmed) else { continue };
-        let id = msg.get("id").and_then(Json::as_i64);
-        let method = msg.get("method").and_then(Json::as_str);
-
-        if id == Some(1) && msg.get("result").is_some() {
-            let mut p = Json::obj();
-            p.insert("cwd".into(), Json::from(cwd));
-            p.insert("mcpServers".into(), Json::Arr(Vec::new()));
-            send_rpc(&mut w, 2, "session/new", Json::Obj(p))?;
-        } else if id == Some(2) {
-            if let Some(err) = msg.get("error").and_then(|e| e.get("message")).and_then(Json::as_str) {
-                return Err(err.to_string());
-            }
-            let session_id = msg
-                .get("result")
-                .and_then(|r| r.get("sessionId"))
-                .and_then(Json::as_str)
-                .unwrap_or("");
-            let mut block = Json::obj();
-            block.insert("type".into(), Json::from("text"));
-            block.insert("text".into(), Json::from(prompt));
-            let mut p = Json::obj();
-            p.insert("sessionId".into(), Json::from(session_id));
-            p.insert("prompt".into(), Json::Arr(vec![Json::Obj(block)]));
-            send_rpc(&mut w, 3, "session/prompt", Json::Obj(p))?;
-            prompt_sent = true;
-        } else if id == Some(3) {
-            if let Some(err) = msg.get("error").and_then(|e| e.get("message")).and_then(Json::as_str) {
-                return Err(err.to_string());
-            }
-            break;
-        } else if method == Some("session/update") {
-            if let Some(upd) = msg.get("params").and_then(|p| p.get("update")) {
-                if let Some(t) = upd.get("content").and_then(|c| c.get("text")).and_then(Json::as_str) {
-                    on_delta(t);
-                }
-            }
-        } else if method == Some("session/request_permission") {
-            if let Some(req_id) = msg.get("id") {
-                let allow = mode == "build";
-                let outcome = if allow {
-                    let opt_id = msg
-                        .get("params")
-                        .and_then(|p| p.get("options"))
-                        .and_then(Json::as_arr)
-                        .and_then(|a| a.first())
-                        .and_then(|o| o.get("optionId"))
-                        .and_then(Json::as_str)
-                        .unwrap_or("allow_once");
-                    let mut o = Json::obj();
-                    o.insert("outcome".into(), Json::from("selected"));
-                    o.insert("optionId".into(), Json::from(opt_id));
-                    Json::Obj(o)
-                } else {
-                    let mut o = Json::obj();
-                    o.insert("outcome".into(), Json::from("cancelled"));
-                    Json::Obj(o)
-                };
-                let mut res_obj = Json::obj();
-                res_obj.insert("outcome".into(), outcome);
-                let mut reply = Json::obj();
-                reply.insert("jsonrpc".into(), Json::from("2.0"));
-                reply.insert("id".into(), req_id.clone());
-                reply.insert("result".into(), Json::Obj(res_obj));
-                let _ = writeln!(w, "{}", Json::Obj(reply).stringify());
-                let _ = w.flush();
-            }
-        }
-    }
-
-    drop(w);
-    let _ = child_arc.lock().unwrap().kill();
-    let _ = child_arc.lock().unwrap().wait();
-    if !prompt_sent {
+    let status = child_arc.lock().unwrap().wait().map_err(|e| e.to_string())?;
+    if !status.success() {
         let mut err_s = String::new();
         if let Some(ref mut se) = stderr {
             let _ = se.read_to_string(&mut err_s);
         }
         return Err(if err_s.trim().is_empty() {
-            "ACP agent exited before starting session".to_string()
+            format!("Agent exited with {status}")
         } else {
-            err_s.trim().chars().take(500).collect()
+            err_s.trim().chars().take(400).collect()
         });
     }
     Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_persistent_acp_turn(
+    backend: &str,
+    mode: &str,
+    cwd: &str,
+    prompt: &str,
+    tid: &str,
+    acp_sessions: &Arc<Mutex<BTreeMap<String, Arc<Mutex<AcpSession>>>>>,
+    acp_override: Option<&(String, Vec<String>)>,
+    on_delta: impl FnMut(&str),
+    on_tool_call: impl FnMut(ChatToolCall),
+) -> Result<(), String> {
+    // Reuse an existing live session for this thread so multi-turn memory is preserved.
+    let existing = acp_sessions.lock().unwrap().get(tid).cloned();
+    let sess_arc = match existing {
+        Some(arc) if arc.lock().unwrap().is_alive() => arc,
+        _ => {
+            let (cmd, args): (String, Vec<String>) = if let Some((c, a)) = acp_override {
+                (c.clone(), a.clone())
+            } else if backend == "manta-agy" {
+                ("agy".into(), vec!["acp".into()])
+            } else {
+                (
+                    resolve_manta_bin(),
+                    vec!["--backend".into(), "native".into(), "acp".into()],
+                )
+            };
+            let fresh = Arc::new(Mutex::new(AcpSession::spawn(&cmd, &args, cwd)?));
+            acp_sessions
+                .lock()
+                .unwrap()
+                .insert(tid.to_string(), Arc::clone(&fresh));
+            fresh
+        }
+    };
+
+    let res = {
+        let mut sess = sess_arc.lock().unwrap();
+        sess.prompt(mode, prompt, on_delta, on_tool_call)
+    };
+    if res.is_err() || !sess_arc.lock().unwrap().is_alive() {
+        // Evict broken/dead sessions so the next turn starts cleanly.
+        acp_sessions.lock().unwrap().remove(tid);
+    }
+    res
+}
+
+fn tool_call_to_json(tc: &ChatToolCall) -> Json {
+    let mut m = Json::obj();
+    m.insert("id".into(), Json::from(tc.id.as_str()));
+    m.insert("name".into(), Json::from(tc.name.as_str()));
+    m.insert("status".into(), Json::from(tc.status.as_str()));
+    if let Some(ref a) = tc.args {
+        m.insert("args".into(), Json::from(a.as_str()));
+    }
+    if let Some(ref o) = tc.output {
+        m.insert("output".into(), Json::from(o.as_str()));
+    }
+    Json::Obj(m)
 }
 
 fn thread_to_json(t: &ChatThread) -> Json {
@@ -476,6 +913,12 @@ fn thread_to_json(t: &ChatThread) -> Json {
             mm.insert("content".into(), Json::from(msg.content.as_str()));
             mm.insert("createdAt".into(), Json::from(msg.created_at));
             mm.insert("streaming".into(), Json::from(msg.streaming));
+            if !msg.tool_calls.is_empty() {
+                mm.insert(
+                    "toolCalls".into(),
+                    Json::Arr(msg.tool_calls.iter().map(tool_call_to_json).collect()),
+                );
+            }
             if let Some(ref e) = msg.error {
                 mm.insert("error".into(), Json::from(e.as_str()));
             }
@@ -540,12 +983,26 @@ fn load_threads(path: &Path) -> BTreeMap<String, ChatThread> {
                     }
                     content.push_str("*Interrupted — the app was closed while this reply was being written.*");
                 }
+                let tool_calls = m
+                    .get("toolCalls")
+                    .and_then(Json::as_arr)
+                    .unwrap_or(&[])
+                    .iter()
+                    .map(|tc| ChatToolCall {
+                        id: tc.get("id").and_then(Json::as_str).unwrap_or("").to_string(),
+                        name: tc.get("name").and_then(Json::as_str).unwrap_or("tool").to_string(),
+                        status: tc.get("status").and_then(Json::as_str).unwrap_or("completed").to_string(),
+                        args: tc.get("args").and_then(Json::as_str).map(str::to_string),
+                        output: tc.get("output").and_then(Json::as_str).map(str::to_string),
+                    })
+                    .collect();
                 ChatMessage {
                     id: g("id"),
                     role: g("role"),
                     content,
                     created_at: m.get("createdAt").and_then(Json::as_i64).unwrap_or(0) as u64,
                     streaming: false,
+                    tool_calls,
                     error,
                 }
             })
@@ -594,8 +1051,8 @@ mod tests {
             let mut g = first.threads.lock().unwrap();
             let t = g.get_mut(&old_id).unwrap();
             t.title = "Fix the bug".into();
-            t.messages.push(ChatMessage { id: "msg_000007".into(), role: "user".into(), content: "hi".into(), created_at: 1, streaming: false, error: None });
-            t.messages.push(ChatMessage { id: "msg_000008".into(), role: "assistant".into(), content: "half".into(), created_at: 2, streaming: true, error: None });
+            t.messages.push(ChatMessage { id: "msg_000007".into(), role: "user".into(), content: "hi".into(), created_at: 1, streaming: false, tool_calls: Vec::new(), error: None });
+            t.messages.push(ChatMessage { id: "msg_000008".into(), role: "assistant".into(), content: "half".into(), created_at: 2, streaming: true, tool_calls: Vec::new(), error: None });
         }
         first.persist();
         drop(first);
@@ -654,6 +1111,94 @@ mod tests {
         assert_eq!(ChatManager::new(sink(), Some(file.clone())).list(None).as_arr().unwrap().len(), 0);
         std::fs::write(&file, "{ not json").unwrap();
         assert_eq!(ChatManager::new(sink(), Some(file)).list(None).as_arr().unwrap().len(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Spawns a tiny mock ACP server and proves two consecutive turns reuse the SAME child process
+    /// and sessionId (multi-turn memory) while streaming and persisting `tool_call` updates.
+    #[cfg(unix)]
+    #[test]
+    fn persistent_acp_reuses_session_and_streams_tool_calls() {
+        let dir = std::env::temp_dir().join(format!("manta-acp-persist-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("mock_acp.py");
+        std::fs::write(
+            &script,
+            r#"import json, os, sys
+turn = 0
+pid = os.getpid()
+for line in sys.stdin:
+    line = line.strip()
+    if not line: continue
+    msg = json.loads(line)
+    mid = msg.get("id")
+    meth = msg.get("method")
+    if meth == "initialize":
+        print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"protocolVersion":1}}), flush=True)
+    elif meth == "session/new":
+        print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"sessionId":f"sess-{pid}"}}), flush=True)
+    elif meth == "session/prompt":
+        turn += 1
+        sid = msg["params"]["sessionId"]
+        print(json.dumps({"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"tool_call","toolCallId":"tc1","title":"read_file","status":"in_progress","rawInput":{"path":"a.txt"}}}}), flush=True)
+        print(json.dumps({"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"tool_call_update","toolCallId":"tc1","title":"read_file","status":"completed","rawOutput":"ok"}}}), flush=True)
+        print(json.dumps({"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":f"turn={turn} sid={sid}"}}}}), flush=True)
+        print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"stopReason":"end_turn"}}), flush=True)
+"#,
+        )
+        .unwrap();
+
+        let tool_events = Arc::new(Mutex::new(Vec::<String>::new()));
+        let tool_ref = Arc::clone(&tool_events);
+        let emit: EventSink = Arc::new(move |ev, payload| {
+            if ev == "chat-event" && payload.get("type").and_then(Json::as_str) == Some("tool-call") {
+                if let Some(st) = payload.get("toolCall").and_then(|t| t.get("status")).and_then(Json::as_str) {
+                    tool_ref.lock().unwrap().push(st.to_string());
+                }
+            }
+        });
+
+        let mut mgr = ChatManager::new(emit, Some(dir.join("chat.json")));
+        mgr.acp_override = Some(("python3".into(), vec![script.to_string_lossy().to_string()]));
+        let created = mgr.create(&dir.to_string_lossy(), "manta-native", "build");
+        let tid = created.get("id").and_then(Json::as_str).unwrap().to_string();
+
+        let wait_idle = |m: &ChatManager| {
+            for _ in 0..200 {
+                let list = m.list(None);
+                let busy = list.as_arr().unwrap()[0].get("busy").and_then(Json::as_bool).unwrap_or(true);
+                if !busy {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            panic!("chat turn timed out");
+        };
+
+        mgr.send(&tid, "first").unwrap();
+        wait_idle(&mgr);
+        mgr.send(&tid, "second").unwrap();
+        wait_idle(&mgr);
+
+        let list = mgr.list(None);
+        let msgs = list.as_arr().unwrap()[0].get("messages").and_then(Json::as_arr).unwrap();
+        let reply1 = msgs[1].get("content").and_then(Json::as_str).unwrap();
+        let reply2 = msgs[3].get("content").and_then(Json::as_str).unwrap();
+        assert!(reply1.starts_with("turn=1 sid=sess-"), "reply1={reply1}");
+        assert!(reply2.starts_with("turn=2 sid=sess-"), "reply2={reply2}");
+        // Exact same sessionId proves the same persistent ACP process handled both turns!
+        assert_eq!(reply1.split("sid=").nth(1), reply2.split("sid=").nth(1));
+
+        let tcs = msgs[1].get("toolCalls").and_then(Json::as_arr).unwrap();
+        assert_eq!(tcs.len(), 1);
+        assert_eq!(tcs[0].get("name").and_then(Json::as_str), Some("read_file"));
+        assert_eq!(tcs[0].get("status").and_then(Json::as_str), Some("completed"));
+        assert_eq!(tcs[0].get("output").and_then(Json::as_str), Some("ok"));
+        assert!(tool_events.lock().unwrap().contains(&"running".to_string()));
+        assert!(tool_events.lock().unwrap().contains(&"completed".to_string()));
+
+        mgr.close_all();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
