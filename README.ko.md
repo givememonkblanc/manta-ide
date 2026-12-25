@@ -19,6 +19,10 @@
 브라우저 경고나 관리자 권한 없이 터미널 한 줄로 SHA-256 검증 후 바로 설치할 수 있습니다.
 
 **Windows (PowerShell):**
+
+![하나의 작업을 두 에이전트에 맡기고, 브랜치를 나란히 비교한 뒤, 하나를 머지하고 나머지를 버리는 흐름](docs/fanout-merge.gif)
+
+*Fan-out → 비교 → 머지 → 폐기. 데모 저장소에서 연출한 녹화입니다(에이전트 커밋은 시뮬레이션). 흐름과 UI는 실제 그대로입니다.*
 ```powershell
 irm https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.ps1 | iex
 ```
