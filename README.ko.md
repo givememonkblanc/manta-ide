@@ -83,22 +83,36 @@ powershell -File .\scripts\install-win.ps1
 
 ## 주요 기능
 
+- **Changes**에서 스테이징·커밋·푸시를 하고, **vs base** 보기로 에이전트가 커밋한 작업도 계속 검토합니다. **Merge**로 워크트리 브랜치를 베이스 브랜치에 병합(머지 커밋 또는 스쿼시)하고, 충돌하면 병합을 중단한 뒤 에이전트에게 해결을 맡길 수 있습니다. 병합 후 워크트리와 브랜치를 함께 정리할 수 있습니다.
+- 사이드바에서 병렬 에이전트의 상태(*working*, *needs you*, *failed*, *done*)를 한눈에 보고, 보고 있지 않은 워크트리는 데스크톱 알림을 받습니다.
 - **Ctrl+P**로 파일을 열고 **Ctrl+Shift+F**로 전체 텍스트를 검색합니다. **Ctrl+K**는 명령 팔레트입니다.
 - **Terminal**에서 여러 탭과 분할 화면을 사용합니다. AGY와 Codex는 해당 CLI와 계정이 필요합니다.
-- **Preview**는 실행 중인 웹 앱을 표시합니다. **Devices**는 Manta Hub에 연결합니다.
+- **Preview**는 실행 중인 웹 앱을 표시합니다. **Devices**는 Manta Hub에 연결합니다(Devices, Embedded, Mobile은 Electron 빌드 전용).
 - **Embedded**에서 PlatformIO 프로젝트를 빌드하고 보드에 업로드합니다. 빈 폴더에서 ESP32 또는 STM32 예제를 만들 수도 있습니다. 업로드 전에 포트를 확인하고 시리얼 모니터를 닫으세요.
 - [Remora](https://github.com/givememonkblanc/remora)로 모델을 연결하면 IDE가 CLI에 제품 식별자 `ide`를 전달합니다. 로컬 Reef 발신함이 있으면 AGY 직접 연결의 실행 시간과 사용량을 기록할 수 있습니다.
 
 IDE 실행 중 저장소 루트에서 `bun run ctl worktrees`와 `bun run ctl terminals`로 현재 상태를 조회합니다. 개발 모드는 `bun run dev`, 타입 검사·테스트·빌드는 `bun run check`로 실행합니다.
 
-## Electron 없는 스크래치 Rust 네이티브 셸 (실험적)
+## Electron 없는 Rust 네이티브 셸 (실험적)
 
-142MB Electron 런타임을 대체하기 위해 외부 크레이트 0개(`[dependencies]` 비어 있음)로 직접 작성한 **[`native/`](native/README.md) Rust 데스크톱 셸**을 함께 개발 중입니다. 릴리스 바이너리 **~591 KB**, 유휴 백엔드 메모리 **~2.6 MB**로 OS WebView와 네이티브 `openpty`/Git/ACP 백엔드를 구동합니다.
+[`native/`](native/README.md)는 외부 크레이트 0개(`[dependencies]` 비어 있음)로 직접 작성한 **~600KB Rust 데스크톱 셸**입니다. 같은 React UI를 번들 Chromium 대신 OS WebView(Linux GTK3+WebKit2GTK, Windows Edge `--app`)에서 실행합니다.
+
+| | Electron 빌드 (권장) | 네이티브 셸 (실험적) |
+| --- | --- | --- |
+| 워크트리, 터미널, 채팅, diff 검토, 병합 | 지원 | 지원 |
+| Windows 터미널 | node-pty ConPTY | `CreatePseudoConsole` ConPTY, 현재는 CI로만 검증 |
+| Mobile, Devices, Embedded, 이미지 첨부 | 지원 | 아직 없음(UI에서 숨김) |
+| 데스크톱 알림 | 지원 | 아직 없음 |
+| 설치 크기 | ~142MB | ~600KB + UI 번들 ~700KB |
+
+평소 사용에는 Electron 릴리스를 권장합니다. 방향은 [로드맵](docs/ROADMAP.md)을 참고하세요.
 
 ```sh
 bun run build:renderer
 cd native && cargo test && cargo build --release
 ./target/release/manta-desktop --dist ../dist/renderer
 ```
+
+[아키텍처](docs/ARCHITECTURE.md) · [로드맵](docs/ROADMAP.md) · [변경 이력](CHANGELOG.md) · [기여하기](CONTRIBUTING.md) · [보안](SECURITY.md)
 
 [Apache-2.0 라이선스](LICENSE) · [고지](NOTICE)
