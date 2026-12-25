@@ -5,6 +5,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::bridge_js::render_bridge_js;
@@ -20,6 +21,7 @@ pub struct AppState {
     pub store: Mutex<WorkspaceStore>,
     pub pty: PtyManager,
     pub chat: ChatManager,
+    pub renderer_booted: Arc<AtomicBool>,
     sse_clients: Arc<Mutex<Vec<TcpStream>>>,
 }
 
@@ -46,6 +48,7 @@ impl AppState {
             store,
             pty,
             chat,
+            renderer_booted: Arc::new(AtomicBool::new(false)),
             sse_clients,
         })
     }
@@ -175,7 +178,10 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
     let opt_s = |i: usize| args.get(i).and_then(Json::as_str).filter(|v| !v.is_empty());
 
     match name {
-        "listRepos" => Ok(st.store.lock().unwrap().list_repos()),
+        "listRepos" => {
+            st.renderer_booted.store(true, Ordering::Release);
+            Ok(st.store.lock().unwrap().list_repos())
+        }
         "pickRepoFolder" => Ok(git::pick_folder_dialog().map(Json::Str).unwrap_or(Json::Null)),
         "addRepo" => st.store.lock().unwrap().add_repo(s(0)),
         "removeRepo" => Ok(st.store.lock().unwrap().remove_repo(s(0))),

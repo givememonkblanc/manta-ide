@@ -1,5 +1,6 @@
 //! Manta Desktop — scratch-built, zero-dependency native Rust shell for Manta IDE.
 //! Replaces Electron (~142 MB) with a ~1 MB native Rust binary + OS WebView.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod bridge_js;
 mod chat;
@@ -12,8 +13,10 @@ mod json;
 mod pty;
 mod security;
 mod webview;
+mod win_webview2;
 
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 
 fn main() {
     pty::init_terminal_env();
@@ -22,6 +25,11 @@ fn main() {
     let mut config_dir: Option<PathBuf> = None;
     let mut port: u16 = 0;
     let mut headless = false;
+    let mut smoke_test = false;
+
+    if args.iter().any(|a| matches!(a.as_str(), "--help" | "-h" | "--headless" | "--smoke-test")) {
+        attach_parent_console();
+    }
 
     let mut i = 1;
     while i < args.len() {
@@ -42,9 +50,13 @@ fn main() {
                 headless = true;
                 i += 1;
             }
+            "--smoke-test" => {
+                smoke_test = true;
+                i += 1;
+            }
             "--help" | "-h" => {
                 println!("manta-desktop — zero-dependency native Rust shell for Manta IDE");
-                println!("Usage: manta-desktop [--dist <renderer-dir>] [--config <dir>] [--port <n>] [--headless]");
+                println!("Usage: manta-desktop [--dist <renderer-dir>] [--config <dir>] [--port <n>] [--headless] [--smoke-test]");
                 return;
             }
             _ => i += 1,
@@ -65,6 +77,7 @@ fn main() {
     let url = format!("http://127.0.0.1:{bound_port}/");
     println!("MANTA_DESKTOP_URL={url}");
     println!("MANTA_DESKTOP_TOKEN={}", state.token);
+    let _ = std::io::Write::flush(&mut std::io::stdout());
 
     if headless {
         loop {
@@ -72,8 +85,33 @@ fn main() {
         }
     }
 
+    if smoke_test {
+        let booted = state.renderer_booted.clone();
+        let pty = state.pty.clone();
+        std::thread::spawn(move || {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            while std::time::Instant::now() < deadline {
+                if booted.load(Ordering::Acquire) {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    println!("MANTA_SMOKE_OK");
+                    let _ = std::io::Write::flush(&mut std::io::stdout());
+                    pty.close_all();
+                    std::process::exit(0);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            eprintln!("MANTA_SMOKE_TIMEOUT: renderer never completed authenticated RPC handshake");
+            pty.close_all();
+            std::process::exit(1);
+        });
+    }
+
     if let Err(e) = webview::open_native_window(&url, "Manta IDE", 1360, 840) {
         eprintln!("Native WebView unavailable ({e}). Open in browser: {url}");
+        if smoke_test {
+            state.pty.close_all();
+            std::process::exit(1);
+        }
         loop {
             std::thread::sleep(std::time::Duration::from_secs(3600));
         }
@@ -82,10 +120,31 @@ fn main() {
     state.pty.close_all();
 }
 
+#[cfg(windows)]
+fn attach_parent_console() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn AttachConsole(process_id: u32) -> i32;
+    }
+    const ATTACH_PARENT_PROCESS: u32 = 0xFFFF_FFFF;
+    unsafe {
+        let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
+#[cfg(not(windows))]
+fn attach_parent_console() {}
+
 fn resolve_default_dist() -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            for rel in ["renderer", "../dist/renderer", "../../dist/renderer", "../../../dist/renderer"] {
+            for rel in [
+                "renderer",
+                "../Resources/renderer",
+                "../dist/renderer",
+                "../../dist/renderer",
+                "../../../dist/renderer",
+            ] {
                 let p = dir.join(rel);
                 if p.join("index.html").is_file() {
                     return p;

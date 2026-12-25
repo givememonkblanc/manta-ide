@@ -5,7 +5,7 @@ permissions:
   contents: read
 
 jobs:
-  linux:
+  renderer-and-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -19,55 +19,61 @@ jobs:
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
-      - run: bun run setup:electron
       - run: bun audit --audit-level=high
       - run: bun run check
 
-  windows:
+  native-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run build:renderer
+      - run: cargo test
+        working-directory: native
+      - run: cargo build --release
+        working-directory: native
+      - name: Smoke-test native Rust WebKitGTK window under Xvfb
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libwebkit2gtk-4.1-0
+          OUT="$(xvfb-run -a -s '-screen 0 1360x840x24' ./native/target/release/manta-desktop --dist ./dist/renderer --config "${RUNNER_TEMP}/manta-cfg" --smoke-test)"
+          echo "$OUT"
+          echo "$OUT" | grep -q "MANTA_WEBVIEW=webkitgtk"
+          echo "$OUT" | grep -q "MANTA_SMOKE_OK"
+
+  native-windows:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: bun run build
-      - run: python scripts/windows-bundle.py --bootstrap desktop.zip
-      - name: Test unpacked Electron, Git worktrees and PowerShell
-        shell: pwsh
-        run: |
-          Expand-Archive desktop.zip desktop
-          & .\desktop\Start-Manta-IDE.cmd /prepare
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $dir = (Get-Item desktop\Manta-IDE-*).FullName
-          $app = Join-Path $dir 'resources\app'
-          Copy-Item scripts\windows-smoke.cjs $app
-          $manifest = Get-Content "$app\package.json" -Raw | ConvertFrom-Json
-          $manifest.main = 'windows-smoke.cjs'
-          $manifest | ConvertTo-Json | Set-Content "$app\package.json" -Encoding utf8NoBOM
-          $profileDir = Join-Path $env:RUNNER_TEMP "manta-ci-profile"
-          $process = Start-Process "$dir\Manta IDE.exe" -ArgumentList "--disable-gpu", "--user-data-dir=`"$profileDir`"" -PassThru -Wait -NoNewWindow
-          Write-Host "Electron exit code $($process.ExitCode)"
-          if ($process.ExitCode -ne 0) { throw "Desktop test failed" }
-
-  native-rust:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - run: bun run build:renderer
       - run: cargo test
         working-directory: native
       - run: cargo build --release
         working-directory: native
+      - name: Package native Windows ZIP and smoke-test embedded Win32 WebView2
+        shell: pwsh
+        run: |
+          python scripts/native-bundle.py --platform windows-x64 --bin native/target/release/manta-desktop.exe native-smoke.zip
+          Expand-Archive native-smoke.zip stage-smoke
+          $env:MANTA_WEBVIEW_DATA_DIR = Join-Path $env:RUNNER_TEMP "manta-wv2-ci"
+          $cfgDir = Join-Path $env:RUNNER_TEMP "manta-cfg-ci"
+          $out = & ".\stage-smoke\Manta IDE.exe" --config "$cfgDir" --smoke-test 2>&1
+          $code = $LASTEXITCODE
+          $text = ($out | Out-String)
+          Write-Host $text
+          if ($code -ne 0) { throw "Native Windows smoke test exited with $code" }
+          if ($text -notmatch "MANTA_WEBVIEW=webview2") { throw "Expected embedded WebView2 (got fallback)" }
+          if ($text -notmatch "MANTA_SMOKE_OK") { throw "Missing MANTA_SMOKE_OK handshake" }

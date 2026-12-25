@@ -21,9 +21,6 @@ jobs:
           ref: main
           path: manta-cli
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
@@ -36,20 +33,27 @@ jobs:
           Pop-Location
           & manta-cli\target\release\rustcode.exe --help | Out-Null
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build zero-dependency Rust Manta Desktop shell
+        shell: pwsh
+        run: |
+          Push-Location native
+          cargo test
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
-      - run: bun run build
-      - name: Build Windows Installer (.exe) and ZIPs with bundled Manta CLI
+      - run: bun run build:renderer
+      - name: Build native Windows ZIP and Inno Setup (.exe) installer
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force release | Out-Null
-          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).devDependencies.electron
           $appVer = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $zip = "electron-v$ver-win32-x64.zip"
-          Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/electron/electron/releases/download/v$ver/$zip" -OutFile $zip
           $cli = (Resolve-Path manta-cli\target\release\rustcode.exe).Path
-          python scripts/windows-bundle.py --cli $cli --bootstrap release/Manta-IDE-Windows-x64-Quick.zip
-          python scripts/windows-bundle.py --cli $cli --electron $zip release/Manta-IDE-Windows-x64.zip
+          $bin = (Resolve-Path native\target\release\manta-desktop.exe).Path
+          python scripts/native-bundle.py --platform windows-x64 --bin $bin --cli $cli release/Manta-IDE-Windows-x64.zip
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Expand-Archive release/Manta-IDE-Windows-x64.zip stage-installer
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
           if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
@@ -58,31 +62,31 @@ jobs:
           $out = (Resolve-Path release).Path
           & $iscc "/DAppVersion=$appVer" "/DSourceDir=$src" "/DOutputDir=$out" scripts/windows-installer.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Smoke-test installer, bundled manta.exe, and unpacked Electron app
+          Get-ChildItem release | Format-Table Name, Length
+      - name: Smoke-test installer, bundled manta.exe, and embedded Win32 WebView2
         shell: pwsh
         run: |
           $installDir = Join-Path $env:RUNNER_TEMP "manta-installed"
           $setup = Start-Process "release\Manta-IDE-Setup-x64.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$installDir`"" -PassThru -Wait
           if ($setup.ExitCode -ne 0) { throw "Installer failed ($($setup.ExitCode))" }
           if (-not (Test-Path "$installDir\Manta IDE.exe")) { throw "Installed Manta IDE.exe missing" }
+          if (-not (Test-Path "$installDir\WebView2Loader.dll")) { throw "WebView2Loader.dll missing" }
+          if (-not (Test-Path "$installDir\renderer\index.html")) { throw "Renderer bundle missing" }
           if (-not (Test-Path "$installDir\resources\bin\manta.exe")) { throw "Bundled manta.exe missing" }
           & "$installDir\resources\bin\manta.exe" --help | Out-Null
           if ($LASTEXITCODE) { throw "Bundled manta.exe --help failed" }
+          $env:MANTA_WEBVIEW_DATA_DIR = Join-Path $env:RUNNER_TEMP "manta-wv2-release"
+          $cfgDir = Join-Path $env:RUNNER_TEMP "manta-cfg-release"
+          $out = & "$installDir\Manta IDE.exe" --config "$cfgDir" --smoke-test 2>&1
+          $code = $LASTEXITCODE
+          $text = ($out | Out-String)
+          Write-Host $text
+          if ($code -ne 0) { throw "Installed Manta IDE smoke test failed ($code)" }
+          if ($text -notmatch "MANTA_WEBVIEW=webview2") { throw "Expected embedded WebView2 window" }
+          if ($text -notmatch "MANTA_SMOKE_OK") { throw "Missing MANTA_SMOKE_OK handshake" }
           if (-not (Test-Path "$installDir\unins000.exe")) { throw "Uninstaller missing" }
           $uninst = Start-Process "$installDir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru -Wait
           if ($uninst.ExitCode -ne 0) { throw "Uninstaller failed ($($uninst.ExitCode))" }
-          Expand-Archive release/Manta-IDE-Windows-x64-Quick.zip smoke
-          & .\smoke\Start-Manta-IDE.cmd /prepare
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $dir = (Get-Item smoke\Manta-IDE-*).FullName
-          $app = Join-Path $dir 'resources\app'
-          Copy-Item scripts\windows-smoke.cjs $app
-          $manifest = Get-Content "$app\package.json" -Raw | ConvertFrom-Json
-          $manifest.main = 'windows-smoke.cjs'
-          $manifest | ConvertTo-Json | Set-Content "$app\package.json" -Encoding utf8NoBOM
-          $profileDir = Join-Path $env:RUNNER_TEMP "manta-release-profile"
-          $p = Start-Process "$dir\Manta IDE.exe" -ArgumentList "--disable-gpu", "--user-data-dir=`"$profileDir`"" -PassThru -Wait -NoNewWindow
-          if ($p.ExitCode -ne 0) { throw "Windows smoke test failed ($($p.ExitCode))" }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-bundles
@@ -97,34 +101,41 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
-      - run: bun run setup:electron
       - run: bun run check
-      - name: Fetch verified Linux Manta CLI and package bundle
+      - name: Build zero-dependency Rust Manta Desktop shell
+        working-directory: native
         run: |
-          mkdir -p manta-bin
+          cargo test
+          cargo build --release
+      - name: Fetch verified Linux Manta CLI and package native bundle
+        run: |
+          mkdir -p manta-bin release
           curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.1.0/SHA256SUMS -o manta-bin/SHA256SUMS
           curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.1.0/manta-x86_64-unknown-linux-gnu.tar.gz -o manta-bin/manta-x86_64-unknown-linux-gnu.tar.gz
           (cd manta-bin && grep manta-x86_64-unknown-linux-gnu.tar.gz SHA256SUMS | sha256sum -c -)
           tar -xzf manta-bin/manta-x86_64-unknown-linux-gnu.tar.gz -C manta-bin
           CLI_BIN="$(find manta-bin -maxdepth 2 -type f -name manta | head -1)"
           test -x "$CLI_BIN"
-          python3 scripts/unix-bundle.py --platform linux-x64 --cli "$CLI_BIN" release/Manta-IDE-Linux-x64.tar.gz
-      - name: Verify Linux bundle layout and bundled CLI
+          python3 scripts/native-bundle.py --platform linux-x64 --bin native/target/release/manta-desktop --cli "$CLI_BIN" release/Manta-IDE-Linux-x64.tar.gz
+          ls -lh release/
+      - name: Verify Linux native bundle layout, bundled CLI, and WebKitGTK smoke test
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libwebkit2gtk-4.1-0
           mkdir -p verify-linux
           tar -xzf release/Manta-IDE-Linux-x64.tar.gz -C verify-linux
           test -x verify-linux/Manta-IDE/manta-ide
+          test -f verify-linux/Manta-IDE/renderer/index.html
           test -x verify-linux/Manta-IDE/resources/bin/manta
           verify-linux/Manta-IDE/resources/bin/manta --help >/dev/null
-          test -f verify-linux/Manta-IDE/resources/app/package.json
-          test ! -e verify-linux/Manta-IDE/resources/default_app.asar
+          OUT="$(xvfb-run -a -s '-screen 0 1360x840x24' ./verify-linux/Manta-IDE/manta-ide --config "${RUNNER_TEMP}/manta-cfg" --smoke-test)"
+          echo "$OUT"
+          echo "$OUT" | grep -q "MANTA_WEBVIEW=webkitgtk"
+          echo "$OUT" | grep -q "MANTA_SMOKE_OK"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-bundle
@@ -138,33 +149,35 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
-      - run: bun run setup:electron
-      - run: bun run check
-      - name: Fetch verified macOS Manta CLI and package bundle
+      - run: bun run typecheck
+      - run: bun run build:renderer
+      - name: Build zero-dependency Rust Manta Desktop shell
+        working-directory: native
         run: |
-          mkdir -p manta-bin
+          cargo test
+          cargo build --release
+      - name: Fetch verified macOS Manta CLI and package native bundle
+        run: |
+          mkdir -p manta-bin release
           curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.1.0/SHA256SUMS -o manta-bin/SHA256SUMS
           curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.1.0/manta-aarch64-apple-darwin.tar.gz -o manta-bin/manta-aarch64-apple-darwin.tar.gz
           (cd manta-bin && grep manta-aarch64-apple-darwin.tar.gz SHA256SUMS | shasum -a 256 -c -)
           tar -xzf manta-bin/manta-aarch64-apple-darwin.tar.gz -C manta-bin
           CLI_BIN="$(find manta-bin -maxdepth 2 -type f -name manta | head -1)"
           test -x "$CLI_BIN"
-          python3 scripts/unix-bundle.py --platform darwin-arm64 --cli "$CLI_BIN" release/Manta-IDE-macOS-arm64.zip
-      - name: Verify macOS bundle layout
+          python3 scripts/native-bundle.py --platform darwin-arm64 --bin native/target/release/manta-desktop --cli "$CLI_BIN" release/Manta-IDE-macOS-arm64.zip
+          ls -lh release/
+      - name: Verify macOS native bundle layout
         run: |
           mkdir -p verify-macos
           ditto -x -k release/Manta-IDE-macOS-arm64.zip verify-macos
-          test -x "verify-macos/Manta IDE.app/Contents/MacOS/Electron"
+          test -x "verify-macos/Manta IDE.app/Contents/MacOS/manta-ide"
+          test -f "verify-macos/Manta IDE.app/Contents/Resources/renderer/index.html"
           test -x "verify-macos/Manta IDE.app/Contents/Resources/bin/manta"
-          test -f "verify-macos/Manta IDE.app/Contents/Resources/app/package.json"
-          test ! -e "verify-macos/Manta IDE.app/Contents/Resources/default_app.asar"
       - uses: actions/upload-artifact@v4
         with:
           name: macos-bundle

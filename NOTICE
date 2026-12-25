@@ -3,4 +3,9 @@ Copyright 2026 Manta contributors
 
 Original Manta IDE software and documentation are covered by the
 Apache License, Version 2.0. Dependencies installed separately retain
-their own licenses. This source distribution contains no Electron binary.
+their own licenses. This source distribution and native Rust releases
+contain no Electron binary.
+
+Windows binary distributions include Microsoft Edge WebView2Loader.dll
+under the BSD-3-Clause License (Copyright (C) Microsoft Corporation; full
+text in licenses/Microsoft-WebView2Loader-LICENSE.txt).

@@ -1,7 +1,8 @@
 //! Scratch-built native OS WebView host (zero Electron, zero Tauri, zero external crates).
 //! - Linux: dynamic `dlopen` of `libgtk-3.so.0` + `libwebkit2gtk-4.1.so.0` (or `4.0`).
-//! - Windows: launches built-in Edge in chromeless native app window mode (`--app=<url>`).
-//! - macOS: launches Safari/Chrome app window or default browser (`open`).
+//! - Windows: embedded native Win32 WebView2 window (via `WebView2Loader.dll`), with automatic
+//!   fallback to built-in Edge chromeless app mode (`--app=<url>`).
+//! - macOS: launches default browser (`open`).
 
 pub fn open_native_window(url: &str, title: &str, width: i32, height: i32) -> Result<(), String> {
     #[cfg(target_os = "linux")]
@@ -14,8 +15,13 @@ pub fn open_native_window(url: &str, title: &str, width: i32, height: i32) -> Re
 
     #[cfg(windows)]
     {
-        let _ = title;
-        return open_windows_edge_app(url, width, height);
+        match crate::win_webview2::imp::open_webview2(url, title, width, height) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                eprintln!("Embedded WebView2 unavailable ({e}); falling back to Edge app window.");
+                return open_windows_edge_app(url, width, height);
+            }
+        }
     }
 
     #[cfg(target_os = "macos")]
@@ -134,6 +140,8 @@ fn try_open_webkitgtk(url: &str, title: &str, width: i32, height: i32) -> Result
         webkit_web_view_load_uri(view, c_url.as_ptr());
         gtk_container_add(win, view);
         gtk_widget_show_all(win);
+        println!("MANTA_WEBVIEW=webkitgtk");
+        let _ = std::io::Write::flush(&mut std::io::stdout());
         gtk_main();
         Ok(())
     }
@@ -147,6 +155,7 @@ fn open_browser_app_fallback(url: &str, width: i32, height: i32) -> Result<(), S
             .arg(format!("--window-size={width},{height}"))
             .spawn()
         {
+            println!("MANTA_WEBVIEW=browser-app");
             let _ = child.wait();
             return Ok(());
         }
@@ -156,7 +165,8 @@ fn open_browser_app_fallback(url: &str, width: i32, height: i32) -> Result<(), S
 
 #[cfg(windows)]
 fn open_windows_edge_app(url: &str, width: i32, height: i32) -> Result<(), String> {
-    let profile = std::env::temp_dir().join("manta-ide-edge-profile");
+    let profile = crate::win_webview2::webview_data_dir("edge-profile");
+    let _ = std::fs::create_dir_all(&profile);
     let candidates = [
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
@@ -169,6 +179,8 @@ fn open_windows_edge_app(url: &str, width: i32, height: i32) -> Result<(), Strin
             .arg(format!("--user-data-dir={}", profile.to_string_lossy()))
             .spawn()
         {
+            println!("MANTA_WEBVIEW=edge-app");
+            let _ = std::io::Write::flush(&mut std::io::stdout());
             let _ = child.wait();
             return Ok(());
         }
