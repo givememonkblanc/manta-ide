@@ -9,7 +9,7 @@
 
 Keep your current checkout open while Manta or Codex works on another branch. Switch between tasks with their terminals still running. On Windows, the terminal runs native PowerShell.
 
-[**Download for Windows (.exe)**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.4/Manta-IDE-Setup-x64.exe) · [Portable ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.4/Manta-IDE-Windows-x64.zip) · [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.4/Manta-IDE-Linux-x64.tar.gz) · [Checksums](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.4/SHA256SUMS.txt) · [Build from source](#run-from-source) · [한국어](README.ko.md)
+[**Download for Windows (.exe)**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Setup-x64.exe) · [Portable ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Windows-x64.zip) · [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Linux-x64.tar.gz) · [Checksums](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/SHA256SUMS.txt) · [Build from source](#run-from-source) · [한국어](README.ko.md)
 
 ![Manta IDE creating a Git worktree, applying a patch in the terminal, reviewing the diff, and switching back to clean main](docs/demo.gif)
 
@@ -33,7 +33,7 @@ irm https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.ps1
 curl -fsSL https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.sh | sh
 ```
 
-Prefer a manual download or Scoop? Grab [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.4/Manta-IDE-Setup-x64.exe) (142 MB), [Portable ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.4/Manta-IDE-Windows-x64.zip) (163 MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.1.0-preview.4/Manta-IDE-Linux-x64.tar.gz) (126 MB), or `scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`. All bundles include the Manta CLI (`manta.exe` / `manta`); previews are unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.1.0-preview.4)
+Prefer a manual download or Scoop? Grab [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Setup-x64.exe) (~7.4 MB), [Portable ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Windows-x64.zip) (~6.4 MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.1/Manta-IDE-Linux-x64.tar.gz) (~7.2 MB), or `scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`. All bundles include the Manta CLI (`manta.exe` / `manta`); previews are unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.2.0-preview.1)
 
 With Git installed, clone a disposable copy in an empty location. This exercise needs no model, Node.js or Bun.
 

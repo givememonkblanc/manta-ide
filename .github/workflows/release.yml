@@ -31,7 +31,8 @@ jobs:
           cargo build --release -p rustcode-cli
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Pop-Location
-          & manta-cli\target\release\rustcode.exe --help | Out-Null
+          $cli = if (Test-Path manta-cli\target\release\manta.exe) { "manta-cli\target\release\manta.exe" } else { "manta-cli\target\release\rustcode.exe" }
+          & $cli --help | Out-Null
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Build zero-dependency Rust Manta Desktop shell
         shell: pwsh
@@ -50,7 +51,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force release | Out-Null
           $appVer = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $cli = (Resolve-Path manta-cli\target\release\rustcode.exe).Path
+          $cliRel = if (Test-Path manta-cli\target\release\manta.exe) { "manta-cli\target\release\manta.exe" } else { "manta-cli\target\release\rustcode.exe" }
+          $cli = (Resolve-Path $cliRel).Path
           $bin = (Resolve-Path native\target\release\manta-desktop.exe).Path
           python scripts/native-bundle.py --platform windows-x64 --bin $bin --cli $cli release/Manta-IDE-Windows-x64.zip
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -145,7 +147,7 @@ jobs:
           path: release/*.tar.gz
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15
     continue-on-error: true
     timeout-minutes: 20
     steps:
@@ -187,8 +189,8 @@ jobs:
           path: release/*.zip
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.windows.result == 'success' && needs.linux.result == 'success'
+    needs: [windows, linux, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write

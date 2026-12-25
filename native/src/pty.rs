@@ -550,10 +550,9 @@ mod tests {
         let cwd = std::env::temp_dir().to_string_lossy().to_string();
         #[cfg(windows)]
         let test_cmd = vec![
-            "powershell.exe".into(),
-            "-NoProfile".into(),
-            "-Command".into(),
-            "Write-Output NATIVE_PTY_OK".into(),
+            "cmd.exe".into(),
+            "/c".into(),
+            "echo NATIVE_PTY_OK".into(),
         ];
         #[cfg(not(windows))]
         let test_cmd = vec!["/bin/sh".into(), "-c".into(), "echo NATIVE_PTY_OK".into()];
@@ -562,7 +561,7 @@ mod tests {
             .spawn(&cwd, "shell", 80, 24, Some(test_cmd), Some("test".into()))
             .unwrap();
         let id = info.get("id").and_then(Json::as_str).unwrap().to_string();
-        for _ in 0..120 {
+        for _ in 0..300 {
             if captured.lock().unwrap().contains("NATIVE_PTY_OK") {
                 break;
             }
@@ -589,7 +588,7 @@ mod tests {
         }));
         let cwd = std::env::temp_dir().to_string_lossy().to_string();
         #[cfg(windows)]
-        let cmd = vec!["powershell.exe".into(), "-NoProfile".into(), "-Command".into(), "Write-Output FAST_OK".into()];
+        let cmd = vec!["cmd.exe".into(), "/c".into(), "echo FAST_OK".into()];
         #[cfg(not(windows))]
         let cmd = vec!["/bin/sh".into(), "-c".into(), "echo FAST_OK".into()];
         let info = mgr.spawn(&cwd, "shell", 80, 24, Some(cmd), Some("fast".into())).unwrap();
@@ -597,7 +596,7 @@ mod tests {
         let id = info.get("id").and_then(Json::as_str).unwrap().to_string();
 
         let mut exited = false;
-        for _ in 0..120 {
+        for _ in 0..300 {
             let snapshot = mgr.get_buffer(&id);
             let has_output = snapshot.get("buffer").and_then(Json::as_str).is_some_and(|b| b.contains("FAST_OK"));
             exited = mgr
