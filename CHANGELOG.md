@@ -4,6 +4,14 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.2.0-preview.3] - 2026-12-25
+
+### Added
+
+- **Native Win32 Explorer folder picker (zero PowerShell).** Windows `pickRepoFolder` now calls COM `IFileOpenDialog` (`FOS_PICKFOLDERS`) directly inside the process with no console flash.
+- **Safe atomic rollback installers (`install.ps1` / `install.sh`).** Detects running Manta IDE instances, stages downloads cleanly, swaps with `.bak` backup, and restores the previous installation automatically on any failure.
+- **Korean / English UI toggle & first-run onboarding.** Auto-detects system language (`ko` / `en`), provides a 3-step onboarding card, responsive layout for narrower screens, and bundles Manta CLI `v0.2.0`.
+
 ## [0.2.0-preview.2] - 2026-12-25
 
 ### Fixed
@@ -77,7 +85,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Added
 - First public preview: Git worktree per agent, terminals with split panes, chat, diff review with line comments, local control API and optional mobile access.
 
-[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.2...HEAD
+[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.3...HEAD
+[0.2.0-preview.3]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.2...v0.2.0-preview.3
 [0.2.0-preview.2]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.1...v0.2.0-preview.2
 [0.2.0-preview.1]: https://github.com/givememonkblanc/manta-ide/compare/v0.1.0-preview.4...v0.2.0-preview.1
 [0.1.0-preview.4]: https://github.com/givememonkblanc/manta-ide/compare/v0.1.0-preview.3...v0.1.0-preview.4
