@@ -1,3 +1,4 @@
+import type { CheckResult } from "./check";
 import type { EnvironmentReport } from "./environment";
 import type {
   ChatBackendId,
@@ -82,6 +83,8 @@ export interface IdeApi {
     message?: string,
     cleanup?: boolean,
   ): Promise<MergeResult>;
+  /** Runs a verification command in the worktree. Rejects when the command cannot be started. */
+  runCheck(worktreePath: string, command: string, timeoutMs?: number): Promise<CheckResult>;
   checkEnvironment(): Promise<EnvironmentReport>;
   gitBranchSummary(worktreePath: string, base?: string): Promise<BranchSummary | null>;
   gitBranchChanges(worktreePath: string, base?: string): Promise<BranchChangeEntry[]>;

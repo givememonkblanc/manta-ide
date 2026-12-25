@@ -6,6 +6,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Added
 
+- **Checks in the compare view.** Run a command (tests, build, lint) in every fan-out attempt's worktree, one after another, and see Passed / Failed / Timed out with duration and the end of the output next to each diff. The command is guessed from `package.json`, `Cargo.toml`, `go.mod` or `pyproject.toml`, can be edited, and is remembered per repository. A failed attempt's button reads "Merge anyway". Output is capped, and a timeout (10 min) kills the whole process tree. Works in both the Electron and native shells.
 - **Environment check.** On first launch (and from the command palette) Manta IDE reports whether `git`, the Manta CLI, Codex and agy are installed, with a link or copyable command for each missing one. It opens by itself only once, and only when git or every agent CLI is missing. Available in both the Electron and native shells.
 
 ### Changed
