@@ -28,7 +28,8 @@ jobs:
         shell: pwsh
         run: |
           Push-Location manta-cli
-          cargo build --release -p rustcode-cli
+          $pkg = if (Select-String -Path apps\cli\Cargo.toml -Pattern 'name = "manta-cli"' -Quiet) { "manta-cli" } else { "rustcode-cli" }
+          cargo build --release -p $pkg
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Pop-Location
           $cli = if (Test-Path manta-cli\target\release\manta.exe) { "manta-cli\target\release\manta.exe" } else { "manta-cli\target\release\rustcode.exe" }
