@@ -4,6 +4,7 @@ import type { FanoutGroup } from "../../../shared/fanout";
 
 import type { RepoState, TerminalSessionInfo, WorktreeInfo } from "../../../shared/types";
 import { STATUS_LABEL, type WorktreeStatus } from "../../../shared/worktreeStatus";
+import { getStrings, type UiLang } from "../../i18n";
 
 interface SidebarProps {
   width: number;
@@ -14,6 +15,8 @@ interface SidebarProps {
   statuses: Map<string, WorktreeStatus>;
   statusCounts: Record<WorktreeStatus, number>;
   fanoutGroups: FanoutGroup[];
+  openingFolder?: boolean;
+  lang?: UiLang;
   onOpenFanout: (repo: RepoState) => void;
   onOpenCompare: (group: FanoutGroup) => void;
   onSelectWorktree: (worktreePath: string) => void;
@@ -33,6 +36,8 @@ export function Sidebar({
   statuses,
   statusCounts,
   fanoutGroups,
+  openingFolder = false,
+  lang = "en",
   onOpenFanout,
   onOpenCompare,
   onSelectWorktree,
@@ -82,9 +87,10 @@ export function Sidebar({
       <div className="sidebar-body">
         {repos.length === 0 && (
           <div className="empty-stage" style={{ height: "auto", padding: "32px 12px" }}>
-            <p style={{ margin: 0 }}>Add a local Git repo to create worktrees and spawn agents.</p>
-            <button className="preset-btn primary" onClick={onAddRepo}>
-              <FolderPlus size={14} /> Add Git Repository
+            <p style={{ margin: 0 }}>{getStrings(lang).sidebarEmpty}</p>
+            <button className="preset-btn primary" disabled={openingFolder} onClick={onAddRepo}>
+              <FolderPlus size={14} />{" "}
+              {openingFolder ? getStrings(lang).openingFolder : getStrings(lang).openFolder}
             </button>
           </div>
         )}

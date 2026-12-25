@@ -22,10 +22,14 @@ import { useIdeShortcuts } from "./hooks/useIdeShortcuts";
 import { usePaneResize } from "./hooks/usePaneResize";
 import { useWorkspaceState } from "./hooks/useWorkspaceState";
 import { useWorktreeStatus } from "./hooks/useWorktreeStatus";
+import { detectInitialLang, getStrings, saveLang, type UiLang } from "./i18n";
 
 export function App() {
+  const [lang, setLang] = useState<UiLang>(detectInitialLang);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 960 : true,
+  );
   const [stageMode, setStageMode] = useState<StageMode>("chat");
   const [inspectorTab, setInspectorTab] = useState<InspectorTabId>("changes");
   const [previewUrl, setPreviewUrl] = useState("http://localhost:3000/");
@@ -63,6 +67,24 @@ export function App() {
       setInspectorTab("preview");
     },
   });
+
+  const strings = useMemo(() => getStrings(lang), [lang]);
+  const toggleLang = () => {
+    setLang((prev) => {
+      const next: UiLang = prev === "ko" ? "en" : "ko";
+      saveLang(next);
+      return next;
+    });
+  };
+  const handleAddRepo = () => void ws.addRepo(strings.openedFolder);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth < 900) setInspectorOpen(false);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   const chat = useChatState(ws.activeWorktreePath);
   const wtStatus = useWorktreeStatus({
@@ -211,7 +233,9 @@ export function App() {
             onOpenFanout={setFanoutRepo}
             onOpenCompare={(g) => setCompareKey({ repoPath: g.repoPath, group: g.group })}
             onSelectWorktree={ws.setActiveWorktreePath}
-            onAddRepo={() => void ws.addRepo()}
+            onAddRepo={handleAddRepo}
+            openingFolder={ws.openingFolder}
+            lang={lang}
             onRemoveRepo={(p) => void ws.removeRepo(p)}
             onOpenNewWorktree={setModalRepo}
             onRequestRemoveWorktree={(repoPath, worktree) => setDeleteTarget({ repoPath, worktree })}
@@ -230,12 +254,27 @@ export function App() {
           stageMode={stageMode}
           tasks={ws.tasks}
           inspectorOpen={inspectorOpen}
+          lang={lang}
+          onToggleLang={toggleLang}
           onStageModeChange={setStageMode}
           onToggleInspector={() => setInspectorOpen((v) => !v)}
           onOpenQuickSearch={() => setQuickOpenMode("files")}
           onRunTask={(t) => { setStageMode("terminal"); void ws.runTask(t); }}
           onSpawnPreset={(p) => { setStageMode("terminal"); void ws.spawnPreset(p); }}
         />
+        {ws.bannerNotice && (
+          <div style={{ padding: "8px 12px 0" }}>
+            <div className="notice-banner" role="status" style={{ display: "flex", justifyContent: "space-between" }}>
+              <span>{ws.bannerNotice}</span>
+              <button
+                style={{ border: "none", background: "transparent", color: "inherit" }}
+                onClick={() => ws.setBannerNotice(null)}
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
         {ws.bannerError && (
           <div style={{ padding: "8px 12px 0" }}>
             <div className="error-banner" style={{ display: "flex", justifyContent: "space-between" }}>
@@ -260,7 +299,9 @@ export function App() {
             onSetMode={(id, m) => void chat.setMode(id, m)}
             onSendMessage={(text, imgs, b, m) => void chat.sendMessage(text, imgs, b, m)}
             onCancelTurn={(id) => void chat.cancelTurn(id)}
-            onAddRepo={() => void ws.addRepo()}
+            onAddRepo={handleAddRepo}
+            openingFolder={ws.openingFolder}
+            lang={lang}
             onOpenTerminal={(preset) => { setStageMode("terminal"); void ws.spawnPreset(preset); }}
           />
         )}
@@ -283,7 +324,7 @@ export function App() {
         </div>
       </main>
 
-      {inspectorOpen && (
+      {inspectorOpen && ws.activeWorktreePath && (
         <>
           <div
             className={`pane-resizer ${pane.dragging === "right" ? "dragging" : ""}`}
@@ -296,6 +337,7 @@ export function App() {
             activeTab={inspectorTab}
             previewUrl={previewUrl}
             fileJumpTarget={fileJumpTarget}
+            lang={lang}
             onTabChange={setInspectorTab}
             onPreviewUrlChange={setPreviewUrl}
             onSendCommentToAgent={(text) => {

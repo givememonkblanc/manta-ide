@@ -16,6 +16,7 @@ import {
   type WorktreeInfo,
   type WorkspaceTask,
 } from "../../../shared/types";
+import { getStrings, type UiLang } from "../../i18n";
 
 function compactHomePath(fullPath: string): string {
   return fullPath.replace(/^\/home\/[^/]+/, "~").replace(/^\/Users\/[^/]+/, "~");
@@ -28,6 +29,8 @@ interface AgentToolbarProps {
   stageMode: StageMode;
   tasks: WorkspaceTask[];
   inspectorOpen: boolean;
+  lang: UiLang;
+  onToggleLang: () => void;
   onStageModeChange: (mode: StageMode) => void;
   onToggleInspector: () => void;
   onOpenQuickSearch: () => void;
@@ -40,12 +43,15 @@ export function AgentToolbar({
   stageMode,
   tasks,
   inspectorOpen,
+  lang,
+  onToggleLang,
   onStageModeChange,
   onToggleInspector,
   onOpenQuickSearch,
   onRunTask,
   onSpawnPreset,
 }: AgentToolbarProps) {
+  const s = getStrings(lang);
   const [tasksOpen, setTasksOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -74,29 +80,31 @@ export function AgentToolbar({
             </span>
           </>
         ) : (
-          <span className="toolbar-path">Select or add a repository worktree</span>
+          <span className="toolbar-path">{s.toolbarEmpty}</span>
         )}
       </div>
 
       <div className="preset-bar">
-        <div className="seg-group" style={{ marginRight: 4 }}>
-          <button
-            className={`seg-btn ${stageMode === "chat" ? "active" : ""}`}
-            style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
-            onClick={() => onStageModeChange("chat")}
-          >
-            <MessageSquare size={12} />
-            <span>Chat</span>
-          </button>
-          <button
-            className={`seg-btn ${stageMode === "terminal" ? "active" : ""}`}
-            style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
-            onClick={() => onStageModeChange("terminal")}
-          >
-            <Terminal size={12} />
-            <span>Terminal</span>
-          </button>
-        </div>
+        {worktree && (
+          <div className="seg-group" style={{ marginRight: 4 }}>
+            <button
+              className={`seg-btn ${stageMode === "chat" ? "active" : ""}`}
+              style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
+              onClick={() => onStageModeChange("chat")}
+            >
+              <MessageSquare size={12} />
+              <span>{s.chatTab}</span>
+            </button>
+            <button
+              className={`seg-btn ${stageMode === "terminal" ? "active" : ""}`}
+              style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
+              onClick={() => onStageModeChange("terminal")}
+            >
+              <Terminal size={12} />
+              <span>{s.terminalTab}</span>
+            </button>
+          </div>
+        )}
 
         {worktree && stageMode === "terminal" && (
           <div className="preset-strip">
@@ -123,7 +131,7 @@ export function AgentToolbar({
               onClick={() => setTasksOpen((v) => !v)}
             >
               <Play size={13} />
-              <span>Tasks</span>
+              <span>{s.tasksTab}</span>
             </button>
             {tasksOpen && (
               <div className="task-popover">
@@ -158,11 +166,22 @@ export function AgentToolbar({
 
         <button
           className="icon-btn"
-          onClick={onToggleInspector}
-          title={inspectorOpen ? "Hide Inspector (Ctrl+Shift+I)" : "Show Inspector (Ctrl+Shift+I)"}
+          onClick={onToggleLang}
+          title={s.toggleLangTitle}
+          style={{ fontSize: 11, fontWeight: 600 }}
         >
-          {inspectorOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
+          {lang === "ko" ? "EN" : "한국어"}
         </button>
+
+        {worktree && (
+          <button
+            className="icon-btn"
+            onClick={onToggleInspector}
+            title={inspectorOpen ? "Hide Inspector (Ctrl+Shift+I)" : "Show Inspector (Ctrl+Shift+I)"}
+          >
+            {inspectorOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
+          </button>
+        )}
       </div>
     </header>
   );

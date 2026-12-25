@@ -2,6 +2,7 @@ import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 
 import type { InspectorTabId } from "../../../shared/types";
+import { getStrings, type UiLang } from "../../i18n";
 import { ChangesTab } from "./changes/ChangesTab";
 import { FilesTab } from "./files/FilesTab";
 import { PreviewTab } from "./preview/PreviewTab";
@@ -13,6 +14,7 @@ interface InspectorPanelProps {
   activeTab: InspectorTabId;
   previewUrl: string;
   fileJumpTarget?: { relPath: string; line?: number; nonce: number } | null;
+  lang?: UiLang;
   onTabChange: (tab: InspectorTabId) => void;
   onPreviewUrlChange: (url: string) => void;
   onSendCommentToAgent: (comment: string) => void;
@@ -27,6 +29,7 @@ export function InspectorPanel({
   activeTab,
   previewUrl,
   fileJumpTarget,
+  lang = "en",
   onTabChange,
   onPreviewUrlChange,
   onSendCommentToAgent,
@@ -44,19 +47,19 @@ export function InspectorPanel({
             className={`seg-btn ${activeTab === "changes" ? "active" : ""}`}
             onClick={() => onTabChange("changes")}
           >
-            {changeCount > 0 ? `Changes (${changeCount})` : "Changes"}
+            {changeCount > 0 ? `${getStrings(lang).changesTab} (${changeCount})` : getStrings(lang).changesTab}
           </button>
           <button
             className={`seg-btn ${activeTab === "files" ? "active" : ""}`}
             onClick={() => onTabChange("files")}
           >
-            Files
+            {getStrings(lang).filesTab}
           </button>
           <button
             className={`seg-btn ${activeTab === "preview" ? "active" : ""}`}
             onClick={() => onTabChange("preview")}
           >
-            Preview
+            {getStrings(lang).previewTab}
           </button>
         </div>
         <button

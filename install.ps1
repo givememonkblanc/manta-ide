@@ -10,6 +10,28 @@ $Asset = "Manta-IDE-Windows-x64.zip"
 $BaseUrl = "https://github.com/$Repo/releases/download/$Tag"
 $InstallDir = if ($env:MANTA_IDE_INSTALL_DIR) { $env:MANTA_IDE_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "Programs\Manta IDE" }
 
+$VersionFile = Join-Path $InstallDir ".manta-ide-version"
+$ExistingVersion = if (Test-Path -LiteralPath $VersionFile) {
+    (Get-Content -LiteralPath $VersionFile -Raw).Trim()
+} elseif (Test-Path -LiteralPath (Join-Path $InstallDir "Manta IDE.exe")) {
+    "previous version"
+} else {
+    $null
+}
+
+if ($ExistingVersion) {
+    if ($ExistingVersion -eq $Tag) {
+        Write-Host "Manta IDE $Tag is already installed at $InstallDir (reinstalling safely)..." -ForegroundColor Yellow
+    } else {
+        Write-Host "Existing Manta IDE detected ($ExistingVersion). Updating safely to $Tag..." -ForegroundColor Yellow
+    }
+}
+
+$Running = Get-Process -Name "Manta IDE", "manta-desktop" -ErrorAction SilentlyContinue
+if ($Running) {
+    throw "Manta IDE is currently running. Please close Manta IDE and run the installer again so your existing installation is not disturbed."
+}
+
 $TmpDir = Join-Path ([IO.Path]::GetTempPath()) ("manta-ide-install-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $TmpDir -Force | Out-Null
 
@@ -33,12 +55,32 @@ try {
     $StageDir = Join-Path $TmpDir "stage"
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($ZipPath, $StageDir)
-
-    if (Test-Path -LiteralPath $InstallDir) {
-        Remove-Item -LiteralPath $InstallDir -Recurse -Force
+    if (-not (Test-Path -LiteralPath (Join-Path $StageDir "Manta IDE.exe"))) {
+        throw "Downloaded archive is missing Manta IDE.exe; existing installation untouched."
     }
-    New-Item -ItemType Directory -Path (Split-Path -Parent $InstallDir) -Force | Out-Null
-    Move-Item -LiteralPath $StageDir -Destination $InstallDir
+    Set-Content -LiteralPath (Join-Path $StageDir ".manta-ide-version") -Value $Tag -NoNewline
+
+    $ParentDir = Split-Path -Parent $InstallDir
+    New-Item -ItemType Directory -Path $ParentDir -Force | Out-Null
+
+    # Atomic swap with rollback: move existing install to .bak first so any failure restores it.
+    $BackupDir = "$InstallDir.bak-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    $BackedUp = $false
+    try {
+        if (Test-Path -LiteralPath $InstallDir) {
+            Move-Item -LiteralPath $InstallDir -Destination $BackupDir
+            $BackedUp = $true
+        }
+        Move-Item -LiteralPath $StageDir -Destination $InstallDir
+    } catch {
+        if ($BackedUp -and -not (Test-Path -LiteralPath $InstallDir) -and (Test-Path -LiteralPath $BackupDir)) {
+            try { Move-Item -LiteralPath $BackupDir -Destination $InstallDir } catch {}
+        }
+        throw "Failed to replace $InstallDir (previous installation restored): $_"
+    }
+    if ($BackedUp -and (Test-Path -LiteralPath $BackupDir)) {
+        Remove-Item -LiteralPath $BackupDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
 
     $ExePath = Join-Path $InstallDir "Manta IDE.exe"
     if (-not (Test-Path -LiteralPath $ExePath)) { throw "Manta IDE.exe missing after install" }

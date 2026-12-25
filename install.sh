@@ -24,6 +24,17 @@ BASE_URL="${MANTA_IDE_BASE_URL:-https://github.com/$REPO/releases/download/$TAG}
 INSTALL_DIR="${MANTA_IDE_INSTALL_DIR:-$HOME/.local/share/manta-ide}"
 BIN_DIR="${MANTA_IDE_BIN_DIR:-$HOME/.local/bin}"
 
+if [ -f "$INSTALL_DIR/.manta-ide-version" ]; then
+  EXISTING_VERSION="$(cat "$INSTALL_DIR/.manta-ide-version")"
+  if [ "$EXISTING_VERSION" = "$TAG" ]; then
+    echo "Manta IDE $TAG is already installed at $INSTALL_DIR (reinstalling safely)..."
+  else
+    echo "Existing Manta IDE detected ($EXISTING_VERSION). Updating safely to $TAG..."
+  fi
+elif [ -x "$INSTALL_DIR/manta-ide" ]; then
+  echo "Existing Manta IDE installation detected at $INSTALL_DIR. Updating safely to $TAG..."
+fi
+
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/manta-ide-install.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -50,8 +61,28 @@ fi
 
 mkdir -p "$TMP_DIR/stage" "$BIN_DIR" "$(dirname "$INSTALL_DIR")"
 tar -xzf "$TMP_DIR/$ASSET" -C "$TMP_DIR/stage"
-rm -rf "$INSTALL_DIR"
-mv "$TMP_DIR/stage/Manta-IDE" "$INSTALL_DIR"
+if [ ! -x "$TMP_DIR/stage/Manta-IDE/manta-ide" ]; then
+  echo "Downloaded archive is missing manta-ide binary; existing installation untouched." >&2
+  exit 1
+fi
+printf '%s' "$TAG" > "$TMP_DIR/stage/Manta-IDE/.manta-ide-version"
+
+BACKUP_DIR="${INSTALL_DIR}.bak.$$"
+BACKED_UP=0
+if [ -e "$INSTALL_DIR" ]; then
+  mv "$INSTALL_DIR" "$BACKUP_DIR"
+  BACKED_UP=1
+fi
+if ! mv "$TMP_DIR/stage/Manta-IDE" "$INSTALL_DIR"; then
+  if [ "$BACKED_UP" -eq 1 ] && [ -e "$BACKUP_DIR" ] && [ ! -e "$INSTALL_DIR" ]; then
+    mv "$BACKUP_DIR" "$INSTALL_DIR" || true
+  fi
+  echo "Install failed; previous installation restored." >&2
+  exit 1
+fi
+if [ "$BACKED_UP" -eq 1 ]; then
+  rm -rf "$BACKUP_DIR"
+fi
 ln -sf "$INSTALL_DIR/manta-ide" "$BIN_DIR/manta-ide"
 
 echo "Manta IDE $TAG installed to $INSTALL_DIR"

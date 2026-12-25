@@ -9,6 +9,7 @@ import type {
 } from "../../../shared/types";
 import { MarkdownBlock } from "./MarkdownBlock";
 import { ToolCallCard } from "./ToolCallCard";
+import { getStrings, type UiLang } from "../../i18n";
 
 interface ChatPaneProps {
   worktreePath: string | null;
@@ -26,6 +27,8 @@ interface ChatPaneProps {
   ) => void;
   onCancelTurn: (threadId: string) => void;
   onAddRepo?: () => void;
+  openingFolder?: boolean;
+  lang?: UiLang;
   onOpenTerminal?: (preset: "manta-native" | "shell") => void;
 }
 
@@ -52,8 +55,11 @@ export function ChatPane({
   onSendMessage,
   onCancelTurn,
   onAddRepo,
+  openingFolder = false,
+  lang = "en",
   onOpenTerminal,
 }: ChatPaneProps) {
+  const s = getStrings(lang);
   const [draft, setDraft] = useState("");
   const [backend, setBackend] = useState<ChatBackendId>("manta-native");
   const [mode, setMode] = useState<ChatMode>("build");
@@ -102,19 +108,31 @@ export function ChatPane({
     return (
       <div className="empty-stage">
         <img src="./manta-icon.png" alt="Manta" className="launcher-emblem" />
-        <h2>Welcome to Manta IDE</h2>
-        <p className="empty-sub">
-          Open a Git repository or folder to create isolated worktrees, run parallel agents, and
-          review diffs side by side.
-        </p>
+        <h2>{s.welcomeTitle}</h2>
+        <p className="empty-sub">{s.welcomeSubtitle}</p>
+        <div className="onboarding-steps">
+          <div className="onboarding-step">
+            <strong>{s.step1Title}</strong>
+            <span>{s.step1Desc}</span>
+          </div>
+          <div className="onboarding-step">
+            <strong>{s.step2Title}</strong>
+            <span>{s.step2Desc}</span>
+          </div>
+          <div className="onboarding-step">
+            <strong>{s.step3Title}</strong>
+            <span>{s.step3Desc}</span>
+          </div>
+        </div>
         {onAddRepo && (
           <button
             type="button"
             className="preset-btn primary"
-            style={{ marginTop: 8, padding: "8px 16px" }}
+            style={{ marginTop: 12, padding: "9px 18px" }}
+            disabled={openingFolder}
             onClick={onAddRepo}
           >
-            Open Folder / Git Repository
+            {openingFolder ? s.openingFolder : s.openFolderOrGit}
           </button>
         )}
       </div>

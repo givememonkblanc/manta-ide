@@ -35,6 +35,18 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
   const [splitSessionByWt, setSplitSessionByWt] = useState<Record<string, string | null>>({});
   const [unreadIds, setUnreadIds] = useState<Set<string>>(new Set());
   const [bannerError, setBannerError] = useState<string | null>(null);
+  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
+  const [openingFolder, setOpeningFolder] = useState(false);
+
+  const noticeTimerRef = useRef<number | null>(null);
+  const showNotice = useCallback((msg: string) => {
+    setBannerNotice(msg);
+    if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => {
+      setBannerNotice(null);
+      noticeTimerRef.current = null;
+    }, 4000);
+  }, []);
 
   const restoredLayoutRef = useRef(false);
 
@@ -286,20 +298,27 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
     [activeWorktreePath, splitSessionId, activeSessionId],
   );
 
-  const addRepo = useCallback(async () => {
+  const addRepo = useCallback(async (onOpenedName?: (name: string) => string) => {
     setBannerError(null);
-    const picked = await window.ide.pickRepoFolder();
-    if (!picked) return;
+    setBannerNotice(null);
+    setOpeningFolder(true);
     try {
+      const picked = await window.ide.pickRepoFolder();
+      if (!picked) return;
       const updated = await window.ide.addRepo(picked);
       setRepos(updated);
       const added =
         updated.find((r) => r.worktrees.some((w) => w.path === picked)) ?? updated.at(-1);
       if (added?.worktrees[0]) setActiveWorktreePath(added.worktrees[0].path);
+      if (added) {
+        showNotice(onOpenedName ? onOpenedName(added.name) : `Opened "${added.name}".`);
+      }
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setOpeningFolder(false);
     }
-  }, []);
+  }, [showNotice]);
 
   const removeRepo = useCallback(
     async (repoPath: string) => {
@@ -428,6 +447,9 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
     unreadIds,
     bannerError,
     setBannerError,
+    bannerNotice,
+    setBannerNotice,
+    openingFolder,
     loadInitial,
     refreshRepos,
     spawnPreset,
