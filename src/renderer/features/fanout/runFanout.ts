@@ -6,7 +6,8 @@ import type { AgentPresetId } from "../../../shared/presets";
 export type FanoutApi = Pick<
   IdeApi,
   "createWorktree" | "spawnTerminal" | "writeTerminal" | "chatCreate" | "chatSend"
->;
+> &
+  Partial<Pick<IdeApi, "onTerminalData" | "getTerminalBuffer">>;
 
 export interface FanoutRequest {
   repoPath: string;
@@ -24,9 +25,15 @@ export interface FanoutOutcome {
 }
 
 export interface FanoutOptions {
-  /** Terminal TUIs need a moment to start before they can take input. */
+  /** Fallback when the host cannot report terminal output: wait this long before typing the prompt. */
   terminalDelayMs?: number;
+  /** Output must stay quiet this long (after the agent has drawn something) before the prompt is typed. */
+  quietMs?: number;
+  /** Give up waiting for the agent to settle and type the prompt anyway. */
+  maxWaitMs?: number;
   schedule?: (fn: () => void, ms: number) => void;
+  /** Timer pair, injectable for tests. Defaults to setTimeout/clearTimeout. */
+  timers?: { set: (fn: () => void, ms: number) => unknown; clear: (handle: unknown) => void };
   onProgress?: (done: number, total: number) => void;
 }
 
@@ -37,6 +44,60 @@ const PASTE_END = "\x1b[201~";
 export function terminalPromptInput(prompt: string): string {
   const text = prompt.trim();
   return text.includes("\n") ? `${PASTE_START}${text}${PASTE_END}\r` : `${text}\r`;
+}
+
+/**
+ * Types `text` into a terminal once the agent looks ready: it has printed something and then gone quiet.
+ * A TUI that is still starting (or still loading a model) keeps producing output, so this adapts to slow
+ * machines where a fixed delay would type into a half-started program. Falls back to `maxWaitMs`.
+ */
+export function sendWhenReady(
+  api: FanoutApi,
+  sessionId: string,
+  text: string,
+  opts: Pick<FanoutOptions, "quietMs" | "maxWaitMs" | "timers">,
+): () => void {
+  const quietMs = opts.quietMs ?? 800;
+  const maxWaitMs = opts.maxWaitMs ?? 20000;
+  const timers = opts.timers ?? {
+    set: (fn: () => void, ms: number) => setTimeout(fn, ms),
+    clear: (h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>),
+  };
+  let done = false;
+  let quiet: unknown;
+  let unsubscribe: (() => void) | undefined;
+  let maxTimer: unknown;
+
+  const fire = () => {
+    if (done) return;
+    done = true;
+    timers.clear(quiet);
+    timers.clear(maxTimer);
+    unsubscribe?.();
+    api.writeTerminal(sessionId, text);
+  };
+  const armQuiet = () => {
+    timers.clear(quiet);
+    quiet = timers.set(fire, quietMs);
+  };
+
+  unsubscribe = api.onTerminalData?.((ev) => {
+    if (ev.sessionId === sessionId) armQuiet();
+  });
+  maxTimer = timers.set(fire, maxWaitMs);
+  // Output printed before we subscribed still counts as "has drawn something".
+  void api
+    .getTerminalBuffer?.(sessionId)
+    .then((snap) => {
+      if (!done && snap.buffer.length > 0) armQuiet();
+    })
+    .catch(() => {});
+  return () => {
+    done = true;
+    timers.clear(quiet);
+    timers.clear(maxTimer);
+    unsubscribe?.();
+  };
 }
 
 /**
@@ -70,7 +131,9 @@ export async function runFanout(
         void api.chatSend(thread.id, req.prompt).catch(() => {});
       } else {
         const session = await api.spawnTerminal(createdPath, agent.target as AgentPresetId, 110, 32);
-        schedule(() => api.writeTerminal(session.id, terminalPromptInput(req.prompt)), delay);
+        const input = terminalPromptInput(req.prompt);
+        if (api.onTerminalData) sendWhenReady(api, session.id, input, opts);
+        else schedule(() => api.writeTerminal(session.id, input), delay);
       }
     } catch (err) {
       outcome.error = err instanceof Error ? err.message : String(err);

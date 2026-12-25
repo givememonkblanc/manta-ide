@@ -1,6 +1,7 @@
 import { clipboard, ipcMain } from "electron";
 import { createEmbeddedProject, inspectEmbeddedProject, embeddedCommand } from "../extensions/platformio";
 import type { EmbeddedAction, EmbeddedBoard } from "../../shared/embedded";
+import { checkEnvironment } from "../environment";
 import { registerChatIpc, type ChatIpcDeps } from "./chat";
 import { registerGitAndFileIpc } from "./git";
 import { registerHubIpc, type HubIpcDeps } from "./hub";
@@ -16,6 +17,7 @@ export function registerAllIpc(deps: RepoIpcDeps & HubIpcDeps & RemoteIpcDeps & 
   ipcMain.handle("embedded:run", (_ev, dir: string, action: EmbeddedAction, environment: string, port: string) =>
     deps.ptyManager.spawn(dir, "shell", 110, 32, embeddedCommand(dir, action, environment, port), `PlatformIO ${action}${action === "ports" ? "" : " · " + environment}`),
   );
+  ipcMain.handle("env:check", () => checkEnvironment());
   registerRepoIpc(deps);
   registerGitAndFileIpc(deps.ptyManager);
   registerPtyIpc(deps.ptyManager);

@@ -15,6 +15,8 @@ import { CommandPalette, type PaletteCommand } from "./features/modals/CommandPa
 import { DeleteWorktreeModal } from "./features/modals/DeleteWorktreeModal";
 import { CompareModal } from "./features/fanout/CompareModal";
 import { FanoutModal } from "./features/fanout/FanoutModal";
+import { EnvironmentModal } from "./features/modals/EnvironmentModal";
+import { environmentVerdict } from "../shared/environment";
 import { NewWorktreeModal } from "./features/modals/NewWorktreeModal";
 import { QuickOpenModal, type QuickOpenMode } from "./features/modals/QuickOpenModal";
 import { RemoteModal } from "./features/remote/RemoteModal";
@@ -74,6 +76,7 @@ export function App() {
   } | null>(null);
 
   const [modalRepo, setModalRepo] = useState<RepoState | null>(null);
+  const [envOpen, setEnvOpen] = useState(false);
   const [fanoutRepo, setFanoutRepo] = useState<RepoState | null>(null);
   const [compareKey, setCompareKey] = useState<{ repoPath: string; group: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{
@@ -124,6 +127,27 @@ export function App() {
     onToggleSplit: () => void ws.toggleSplit(),
   });
 
+  // First launch only: surface a missing git or a machine with no agent CLI, instead of failing later.
+  useEffect(() => {
+    const KEY = "manta.envChecked";
+    try {
+      if (localStorage.getItem(KEY)) return;
+    } catch {
+      return;
+    }
+    void window.ide
+      .checkEnvironment()
+      .then((report) => {
+        try {
+          localStorage.setItem(KEY, "1");
+        } catch {
+          /* private mode: just show it again next time */
+        }
+        if (environmentVerdict(report).needsAttention) setEnvOpen(true);
+      })
+      .catch(() => {});
+  }, []);
+
   const fanoutGroups = useMemo(() => collectFanoutGroups(ws.repos), [ws.repos]);
   const compareGroup = compareKey
     ? (fanoutGroups.find((g) => g.repoPath === compareKey.repoPath && g.group === compareKey.group) ?? null)
@@ -155,6 +179,12 @@ export function App() {
         group: "View",
         label: "Switch to Terminal PTY Mode",
         run: () => setStageMode("terminal"),
+      },
+      {
+        id: "environment-check",
+        group: "Help",
+        label: "Check Environment (git, agent CLIs)",
+        run: () => setEnvOpen(true),
       },
       {
         id: "quick-open-files",
@@ -449,6 +479,7 @@ export function App() {
           onCreated={ws.createWorktree}
         />
       )}
+      {envOpen && <EnvironmentModal onClose={() => setEnvOpen(false)} />}
       {fanoutRepo && (
         <FanoutModal
           repo={fanoutRepo}

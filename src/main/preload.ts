@@ -44,6 +44,7 @@ const api: IdeApi = {
     ipcRenderer.invoke("files:read", worktreePath, relPath),
   writeFile: (worktreePath: string, relPath: string, content: string) =>
     ipcRenderer.invoke("files:write", worktreePath, relPath, content),
+  checkEnvironment: () => ipcRenderer.invoke("env:check"),
   gitBranchSummary: (worktreePath: string, base?: string) =>
     ipcRenderer.invoke("git:branch-summary", worktreePath, base),
   gitBranchChanges: (worktreePath: string, base?: string) =>
