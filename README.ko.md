@@ -1,22 +1,41 @@
-# Manta IDE
+<p align="center">
+  <img src="docs/brand/social.png" alt="Manta IDE — Parallel Git worktrees for coding agents" width="100%">
+</p>
 
-[![Desktop checks](https://github.com/givememonkblanc/manta-ide/actions/workflows/ci.yml/badge.svg)](https://github.com/givememonkblanc/manta-ide/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/givememonkblanc/manta-ide?include_prereleases&label=release)](https://github.com/givememonkblanc/manta-ide/releases)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+<p align="center">
+  <a href="https://github.com/givememonkblanc/manta-ide/actions/workflows/ci.yml"><img src="https://github.com/givememonkblanc/manta-ide/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/givememonkblanc/manta-ide/releases"><img src="https://img.shields.io/github/v/release/givememonkblanc/manta-ide?include_prereleases&label=release" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/Rust-native%20shell-orange.svg" alt="Rust · native shell">
+  <a href="https://github.com/givememonkblanc/manta-ide/stargazers"><img src="https://img.shields.io/github/stars/givememonkblanc/manta-ide?style=social" alt="GitHub stars"></a>
+</p>
 
-**코딩 에이전트마다 Git 워크트리를 나누고 대화 옆에서 코드 변경을 검토하세요.**
+<h3 align="center">에이전트마다 워크트리를 나누고 대화 옆에서 변경 사항을 검토하세요.</h3>
 
-지금 작업 중인 폴더를 그대로 두고 Manta나 Codex에 다른 브랜치의 작업을 맡길 수 있습니다. 작업을 전환해도 터미널은 계속 실행됩니다. **외부 크레이트 0개 ~650KB Rust 네이티브 셸** + OS WebView(Win32 WebView2 / Linux WebKitGTK)로 142MB Electron을 **7.6MB 설치 파일**로 줄였으며, Windows에서는 네이티브 PowerShell(ConPTY)을 사용합니다.
+<p align="center">
+  터미널을 켜 둔 채 작업을 전환하고, 변경된 줄을 클릭해 에이전트에게 의견을 보내세요. <strong>Manta CLI</strong>가 포함되며 Windows에서는 <strong>PowerShell</strong>을 ConPTY로 실행합니다.
+</p>
 
-[**Windows 설치파일 (.exe, 7.6MB)**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/Manta-IDE-Setup-x64.exe) · [포터블 ZIP (6.7MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/Manta-IDE-Windows-x64.zip) · [Linux x64 (7.7MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/Manta-IDE-Linux-x64.tar.gz) · [macOS arm64 (6.5MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-macOS-arm64.zip) · [체크섬](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/SHA256SUMS.txt) · [소스에서 실행](#소스에서-실행) · [English](README.md)
+<p align="center">
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/Manta-IDE-Setup-x64.exe">Windows</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/Manta-IDE-Windows-x64.zip">ZIP</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/Manta-IDE-Linux-x64.tar.gz">Linux</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-macOS-arm64.zip">macOS</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/SHA256SUMS.txt">체크섬</a> ·
+  <a href="#api-키-없이-체험하기">체험하기</a> ·
+  <a href="#소스에서-실행">소스 빌드</a> ·
+  <a href="README.md">English</a>
+</p>
 
-![Manta IDE에서 Git 워크트리를 만들고 터미널에서 패치를 적용한 뒤 변경 내역을 검토하고 깨끗한 main으로 돌아가는 실제 녹화](docs/demo.gif)
+---
 
-아래 체험 절차를 대본 없이 실제 실행해 녹화한 화면입니다. `dusk` 워크트리를 만들고 터미널에서 패치를 적용한 뒤 **Changes**에서 diff를 확인하고, 수정되지 않은 `main`으로 돌아옵니다.
+<p align="center">
+  <img src="docs/demo.gif" alt="Manta IDE — Git worktree, terminal and diff review" width="100%">
+  <br>
+  <sub><code>dusk</code>에 패치를 적용하고 <code>palette.css</code>를 검토한 뒤 변경 사항이 없는 <code>main</code>으로 돌아가는 실제 녹화입니다.</sub>
+</p>
 
-![하나의 작업을 두 에이전트에 맡기고, 브랜치를 나란히 비교한 뒤, 하나를 머지하고 나머지를 버리는 흐름](docs/fanout-merge.gif)
-
-*Fan-out → 비교 → 머지 → 폐기. 데모 저장소에서 연출한 녹화입니다(에이전트 커밋은 시뮬레이션). 흐름과 UI는 실제 그대로입니다.*
+---
 
 ## API 키 없이 체험하기
 
@@ -57,6 +76,12 @@ git clone --depth 1 https://github.com/givememonkblanc/manta-ide.git manta-demo
 | **Diff 줄 클릭 → 에이전트 피드백** | 대화·터미널 옆에서 즉시 전송 | 별도 `git diff` 확인 | 리뷰 전송 없음 |
 | **에이전트 선택** | 내장 Rust `manta` + Codex + AGY + 셸 | CLI 에이전트 | 특정 벤더 종속 |
 | **1줄 설치 + API 키 없는 체험** | `irm \| iex` / `curl \| sh` 제공 | API 키 필요 | 로그인 필요 |
+
+<p align="center">
+  <img src="docs/fanout-merge.gif" alt="Manta IDE — compare and merge two agent branches" width="100%">
+  <br>
+  <sub>두 에이전트의 브랜치를 비교해 하나를 병합하고 나머지를 정리합니다. 데모 저장소에서 에이전트 커밋만 모의로 만들었습니다.</sub>
+</p>
 
 ## 소스에서 실행
 
@@ -120,12 +145,28 @@ cd native && cargo test && cargo build --release
 
 [아키텍처](docs/ARCHITECTURE.md) · [로드맵](docs/ROADMAP.md) · [변경 이력](CHANGELOG.md) · [기여하기](CONTRIBUTING.md) · [보안](SECURITY.md)
 
-## Manta 생태계 (오픈소스 Rust AI 인프라 툴킷)
+<details>
+<summary>Manta 프로젝트별 역할</summary>
 
 - **[Manta CLI](https://github.com/givememonkblanc/manta)** — 풀스크린 TUI, 병렬 DAG 도구, ACP 서버, `--verify` 종료코드 계약을 갖춘 Rust 코딩 에이전트 (Manta IDE 릴리스에 기본 포함).
 - **[Remora](https://github.com/givememonkblanc/remora)** — 로컬 LLM 게이트웨이, OpenAI/Anthropic 변환, 비용 라우터, 슬라이딩 윈도우 레이트리밋·모더레이션 가드.
 - **[Fin](https://github.com/givememonkblanc/fin)** — 실행 전 승인 카드와 감사 로그를 갖춘 로컬-퍼스트 개인·운영 에이전트.
 - **[Manta Lab](https://github.com/givememonkblanc/manta-lab)** — 평가·관측 스위트(`Reef` 트레이스·궤적 익스포트, `Arena` 멀티턴·레드팀 벤치마크, `Coral` 데이터셋, `Tide` 자동 플라이휠 CI).
-- **[Manta Train](https://github.com/givememonkblanc/manta-train)** — PyTorch LoRA/QLoRA 학습, 시크릿 차단 데이터 플라이휠, `remora-serving` 무회귀 GGUF 승격·롤백.
+- **Manta Train** (비공개) — PyTorch LoRA/QLoRA 학습, 시크릿 차단 데이터 플라이휠, `remora-serving` 무회귀 GGUF 승격·롤백.
+
+</details>
 
 [Apache-2.0 라이선스](LICENSE) · [고지](NOTICE)
+
+---
+
+<p align="center">
+  <strong>Manta 생태계</strong>
+  <br>
+  <a href="https://github.com/givememonkblanc/manta">Manta CLI</a> ·
+  <strong>Manta IDE</strong> ·
+  <a href="https://github.com/givememonkblanc/remora">Remora</a> ·
+  <a href="https://github.com/givememonkblanc/fin">Fin</a> ·
+  <a href="https://github.com/givememonkblanc/manta-lab">Manta Lab</a> ·
+  Manta Train (비공개)
+</p>

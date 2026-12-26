@@ -1,23 +1,41 @@
-# Manta IDE
+<p align="center">
+  <img src="docs/brand/social.png" alt="Manta IDE — Parallel Git worktrees for coding agents" width="100%">
+</p>
 
-[![Desktop checks](https://github.com/givememonkblanc/manta-ide/actions/workflows/ci.yml/badge.svg)](https://github.com/givememonkblanc/manta-ide/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/givememonkblanc/manta-ide?include_prereleases&label=release)](https://github.com/givememonkblanc/manta-ide/releases)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-4b5563)](docs/windows.md)
+<p align="center">
+  <a href="https://github.com/givememonkblanc/manta-ide/actions/workflows/ci.yml"><img src="https://github.com/givememonkblanc/manta-ide/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/givememonkblanc/manta-ide/releases"><img src="https://img.shields.io/github/v/release/givememonkblanc/manta-ide?include_prereleases&label=release" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/Rust-native%20shell-orange.svg" alt="Rust · native shell">
+  <a href="https://github.com/givememonkblanc/manta-ide/stargazers"><img src="https://img.shields.io/github/stars/givememonkblanc/manta-ide?style=social" alt="GitHub stars"></a>
+</p>
 
-**Give each coding agent its own Git worktree. Review the diff beside the conversation.**
+<h3 align="center">Give each coding agent its own Git worktree.</h3>
 
-Keep your current checkout open while Manta or Codex works on another branch. Switch between tasks with their terminals still running. Powered by a **~650 KB zero-dependency Rust shell** + OS WebView (Win32 WebView2 / GTK3 WebKitGTK) — **7.6 MB installer** instead of 142 MB Electron, with native Windows PowerShell (ConPTY).
+<p align="center">
+  Switch tasks without stopping terminals. Review each diff beside the conversation and send line comments back to the agent. The desktop app bundles <strong>Manta CLI</strong> and runs native <strong>PowerShell</strong> on Windows through ConPTY.
+</p>
 
-[**Download for Windows (.exe, 7.6 MB)**](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/Manta-IDE-Setup-x64.exe) · [Portable ZIP (6.7 MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/Manta-IDE-Windows-x64.zip) · [Linux x64 (7.7 MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/Manta-IDE-Linux-x64.tar.gz) · [macOS arm64 (6.5 MB)](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-macOS-arm64.zip) · [Checksums](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/SHA256SUMS.txt) · [Build from source](#run-from-source) · [한국어](README.ko.md)
+<p align="center">
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/Manta-IDE-Setup-x64.exe">Windows</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/Manta-IDE-Windows-x64.zip">ZIP</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/Manta-IDE-Linux-x64.tar.gz">Linux</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.2/Manta-IDE-macOS-arm64.zip">macOS</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.4/SHA256SUMS.txt">Checksums</a> ·
+  <a href="#try-it-without-an-api-key">Try it</a> ·
+  <a href="#run-from-source">Build</a> ·
+  <a href="README.ko.md">한국어</a>
+</p>
 
-![Manta IDE creating a Git worktree, applying a patch in the terminal, reviewing the diff, and switching back to clean main](docs/demo.gif)
+---
 
-*Unscripted recording of the 60-second walkthrough below: create a `dusk` worktree, apply `dusk.patch` in the terminal, inspect `palette.css` in **Changes**, and switch back to untouched `main`.*
+<p align="center">
+  <img src="docs/demo.gif" alt="Manta IDE — Git worktree, terminal and diff review" width="100%">
+  <br>
+  <sub>Recorded walkthrough of the exercise below. Apply a patch in <code>dusk</code>, inspect <code>palette.css</code> and switch back to a clean <code>main</code>.</sub>
+</p>
 
-![Fan-out one task to two agents, compare their branches side by side, merge the winner, discard the rest](docs/fanout-merge.gif)
-
-*Fan-out → compare → merge → discard. Staged walkthrough on a demo repo (agent commits were simulated for the recording); the flow and UI are the real ones.*
+---
 
 ## Try it without an API key
 
@@ -58,6 +76,12 @@ Most parallel coding-agent tools assume macOS/Linux with `tmux` and tell Windows
 | **Review diff & click line -> send to agent** | Side-by-side inside the workspace | External `git diff` | Diff view only |
 | **Agent freedom** | Bundled Rust `manta` + Codex + AGY + shell | CLI agents | Vendor-locked |
 | **Zero-API-key 60s test drive** | Included (`examples/prism/dusk.patch`) | Needs API key | Needs account |
+
+<p align="center">
+  <img src="docs/fanout-merge.gif" alt="Manta IDE — compare and merge two agent branches" width="100%">
+  <br>
+  <sub>Compare two branches, merge the preferred changes and discard the other branch. The recording uses simulated agent commits in a demo repository.</sub>
+</p>
 
 ## Run from source
 
@@ -148,12 +172,28 @@ cd native && cargo test && cargo build --release
 ./target/release/manta-desktop --dist ../dist/renderer
 ```
 
-## Manta Ecosystem (Open-Source Rust AI Infrastructure Toolkit)
+<details>
+<summary>How the Manta projects fit together</summary>
 
 - **[Manta CLI](https://github.com/givememonkblanc/manta)** — Scratch-built Rust coding agent with full-screen TUI, parallel DAG tools, ACP server, and `--verify` exit-code contract (bundled inside Manta IDE releases).
 - **[Remora](https://github.com/givememonkblanc/remora)** — Local LLM gateway, OpenAI/Anthropic translator, cost router, and sliding-window rate-limit/moderation guard.
 - **[Fin](https://github.com/givememonkblanc/fin)** — Local-first personal & operational agent with human-in-the-loop approval cards, audit log, and external execution.
 - **[Manta Lab](https://github.com/givememonkblanc/manta-lab)** — Evaluation & telemetry suite (`Reef` traces/trajectory export, `Arena` multi-turn & red-team benchmarks, `Coral` dataset catalog, `Tide` automated flywheel CI).
-- **[Manta Train](https://github.com/givememonkblanc/manta-train)** — PyTorch LoRA/QLoRA training, fail-closed data flywheel curation, and zero-regression GGUF promotion/rollback for `remora-serving`.
+- **Manta Train** (private) — PyTorch LoRA/QLoRA training, fail-closed data flywheel curation, and zero-regression GGUF promotion/rollback for `remora-serving`.
+
+</details>
 
 Licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE).
+
+---
+
+<p align="center">
+  <strong>Manta Ecosystem</strong>
+  <br>
+  <a href="https://github.com/givememonkblanc/manta">Manta CLI</a> ·
+  <strong>Manta IDE</strong> ·
+  <a href="https://github.com/givememonkblanc/remora">Remora</a> ·
+  <a href="https://github.com/givememonkblanc/fin">Fin</a> ·
+  <a href="https://github.com/givememonkblanc/manta-lab">Manta Lab</a> ·
+  Manta Train (private)
+</p>
