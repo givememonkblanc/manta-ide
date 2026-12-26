@@ -12,7 +12,7 @@ use crate::bridge_js::render_bridge_js;
 use crate::chat::ChatManager;
 use crate::git::{self, WorkspaceStore};
 use crate::json::Json;
-use crate::pty::{EventSink, PtyManager};
+use crate::terminal::{EventSink, PtyManager};
 use crate::security::{constant_time_eq, safe_resolve_inside};
 
 pub struct AppState {
@@ -63,13 +63,36 @@ pub fn start_server(
     let handle = std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let st = Arc::clone(&state);
-            std::thread::spawn(move || handle_connection(stream, st));
+            std::thread::spawn(move || handle_connection(stream, st, bound_port));
         }
     });
     Ok((bound_port, handle))
 }
 
-fn handle_connection(mut stream: TcpStream, state: Arc<AppState>) {
+fn host_allowed(host: &str, bound_port: u16) -> bool {
+    let h = host.trim().to_ascii_lowercase();
+    h == format!("127.0.0.1:{bound_port}") || h == format!("localhost:{bound_port}")
+}
+
+fn origin_allowed(headers: &BTreeMap<String, String>, bound_port: u16) -> bool {
+    if let Some(sfs) = headers.get("sec-fetch-site").map(|s| s.to_ascii_lowercase()) {
+        if !matches!(sfs.as_str(), "same-origin" | "none") {
+            return false;
+        }
+    }
+    if let Some(origin) = headers.get("origin").map(|s| s.to_ascii_lowercase()) {
+        let ok = origin == format!("http://127.0.0.1:{bound_port}")
+            || origin == format!("http://localhost:{bound_port}");
+        if !ok {
+            return false;
+        }
+    }
+    true
+}
+
+fn handle_connection(mut stream: TcpStream, state: Arc<AppState>, bound_port: u16) {
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+    let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(10)));
     let Ok(cloned) = stream.try_clone() else { return };
     let mut reader = BufReader::new(cloned);
     let mut req_line = String::new();
@@ -85,10 +108,16 @@ fn handle_connection(mut stream: TcpStream, state: Arc<AppState>) {
 
     let mut headers = BTreeMap::new();
     let mut line = String::new();
+    let mut header_count = 0usize;
     while reader.read_line(&mut line).unwrap_or(0) > 0 {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             break;
+        }
+        header_count += 1;
+        if header_count > 64 {
+            write_json(&mut stream, 400, &err_json("Too many headers"));
+            return;
         }
         if let Some((k, v)) = trimmed.split_once(':') {
             headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
@@ -96,13 +125,22 @@ fn handle_connection(mut stream: TcpStream, state: Arc<AppState>) {
         line.clear();
     }
 
-    let content_len: usize = headers
+    let host = headers.get("host").map(String::as_str).unwrap_or("");
+    if !host_allowed(host, bound_port) || !origin_allowed(&headers, bound_port) {
+        write_json(&mut stream, 403, &err_json("Forbidden host or origin"));
+        return;
+    }
+
+    let raw_content_len: usize = headers
         .get("content-length")
         .and_then(|v| v.parse().ok())
-        .unwrap_or(0)
-        .min(8 * 1024 * 1024);
-    let mut body = vec![0u8; content_len];
-    if content_len > 0 && reader.read_exact(&mut body).is_err() {
+        .unwrap_or(0);
+    if raw_content_len > 8 * 1024 * 1024 {
+        write_json(&mut stream, 413, &err_json("Payload too large"));
+        return;
+    }
+    let mut body = vec![0u8; raw_content_len];
+    if raw_content_len > 0 && reader.read_exact(&mut body).is_err() {
         return;
     }
 
@@ -485,11 +523,13 @@ fn write_bytes(stream: &mut TcpStream, status: u16, mime: &str, body: &[u8]) {
         200 => "OK",
         400 => "Bad Request",
         401 => "Unauthorized",
+        403 => "Forbidden",
         404 => "Not Found",
+        413 => "Payload Too Large",
         _ => "Error",
     };
     let head = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nCross-Origin-Resource-Policy: same-origin\r\nX-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
         body.len()
     );
     let _ = stream.write_all(head.as_bytes());
@@ -575,5 +615,28 @@ mod bridge_parity {
         assert!(!is_newer_semver("0.2.0", "v0.2.0"));
         assert!(!is_newer_semver("0.2.0", "v0.1.9"));
         assert!(!is_newer_semver("0.2.0", "v0.2.0-preview.5"));
+    }
+
+    #[test]
+    fn host_and_origin_validation_blocks_dns_rebinding_and_cross_site() {
+        use super::{host_allowed, origin_allowed};
+        use std::collections::BTreeMap;
+        assert!(host_allowed("127.0.0.1:4567", 4567));
+        assert!(host_allowed("localhost:4567", 4567));
+        assert!(!host_allowed("evil.com:4567", 4567));
+        assert!(!host_allowed("127.0.0.1:9999", 4567));
+
+        let mut ok_h = BTreeMap::new();
+        ok_h.insert("sec-fetch-site".into(), "same-origin".into());
+        ok_h.insert("origin".into(), "http://127.0.0.1:4567".into());
+        assert!(origin_allowed(&ok_h, 4567));
+
+        let mut bad_sfs = BTreeMap::new();
+        bad_sfs.insert("sec-fetch-site".into(), "cross-site".into());
+        assert!(!origin_allowed(&bad_sfs, 4567));
+
+        let mut bad_org = BTreeMap::new();
+        bad_org.insert("origin".into(), "https://attacker.example".into());
+        assert!(!origin_allowed(&bad_org, 4567));
     }
 }

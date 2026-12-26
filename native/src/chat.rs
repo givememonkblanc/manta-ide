@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::json::Json;
-use crate::pty::{resolve_manta_bin, EventSink};
+use crate::terminal::{resolve_manta_bin, EventSink};
 use crate::security::{hide_console_window, write_private_file};
 
 /// Bounds on what is written to disk: chat history must not grow without limit.

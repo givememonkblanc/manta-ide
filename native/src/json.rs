@@ -67,6 +67,7 @@ impl Json {
         let mut p = Parser {
             bytes: input.as_bytes(),
             pos: 0,
+            depth: 0,
         };
         let val = p.parse_value()?;
         p.skip_ws();
@@ -184,9 +185,12 @@ pub fn write_escaped_str(s: &str, out: &mut String) {
     out.push('"');
 }
 
+const MAX_JSON_DEPTH: usize = 64;
+
 struct Parser<'a> {
     bytes: &'a [u8],
     pos: usize,
+    depth: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -204,14 +208,27 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_value(&mut self) -> Result<Json, String> {
+        if self.depth >= MAX_JSON_DEPTH {
+            return Err("JSON nesting depth exceeded".to_string());
+        }
         self.skip_ws();
         match self.peek() {
             Some(b'n') => self.expect_lit(b"null", Json::Null),
             Some(b't') => self.expect_lit(b"true", Json::Bool(true)),
             Some(b'f') => self.expect_lit(b"false", Json::Bool(false)),
             Some(b'"') => self.parse_string().map(Json::Str),
-            Some(b'[') => self.parse_array(),
-            Some(b'{') => self.parse_object(),
+            Some(b'[') => {
+                self.depth += 1;
+                let res = self.parse_array();
+                self.depth -= 1;
+                res
+            }
+            Some(b'{') => {
+                self.depth += 1;
+                let res = self.parse_object();
+                self.depth -= 1;
+                res
+            }
             Some(b'-' | b'0'..=b'9') => self.parse_number(),
             other => Err(format!("Unexpected token {other:?} at {}", self.pos)),
         }
@@ -255,6 +272,9 @@ impl<'a> Parser<'a> {
                         {
                             self.pos += 2;
                             let low = self.parse_hex4()?;
+                            if !(0xDC00..=0xDFFF).contains(&low) {
+                                return Err("Invalid low surrogate".to_string());
+                            }
                             let cp = 0x10000 + (((code as u32 - 0xD800) << 10) | (low as u32 - 0xDC00));
                             out.push(char::from_u32(cp).ok_or("Invalid surrogate pair")?);
                         } else {

@@ -79,9 +79,19 @@ pub mod imp {
         f(obj, s)
     }
 
+    unsafe fn msg0_void(obj: Id, s: Sel) {
+        let f: extern "C" fn(Id, Sel) = std::mem::transmute(objc_msgSend as *const ());
+        f(obj, s);
+    }
+
     unsafe fn msg1_id(obj: Id, s: Sel, a1: Id) -> Id {
         let f: extern "C" fn(Id, Sel, Id) -> Id = std::mem::transmute(objc_msgSend as *const ());
         f(obj, s, a1)
+    }
+
+    unsafe fn msg1_id_void(obj: Id, s: Sel, a1: Id) {
+        let f: extern "C" fn(Id, Sel, Id) = std::mem::transmute(objc_msgSend as *const ());
+        f(obj, s, a1);
     }
 
     unsafe fn msg1_cstr(obj: Id, s: Sel, a1: *const c_char) -> Id {
@@ -90,13 +100,13 @@ pub mod imp {
         f(obj, s, a1)
     }
 
-    unsafe fn msg1_bool(obj: Id, s: Sel, a1: bool) {
-        let f: extern "C" fn(Id, Sel, bool) = std::mem::transmute(objc_msgSend as *const ());
+    unsafe fn msg1_bool(obj: Id, s: Sel, a1: i8) {
+        let f: extern "C" fn(Id, Sel, i8) = std::mem::transmute(objc_msgSend as *const ());
         f(obj, s, a1);
     }
 
-    unsafe fn msg1_long(obj: Id, s: Sel, a1: c_long) -> bool {
-        let f: extern "C" fn(Id, Sel, c_long) -> bool =
+    unsafe fn msg1_long(obj: Id, s: Sel, a1: c_long) -> i8 {
+        let f: extern "C" fn(Id, Sel, c_long) -> i8 =
             std::mem::transmute(objc_msgSend as *const ());
         f(obj, s, a1)
     }
@@ -159,8 +169,8 @@ pub mod imp {
                 return Err("NSWindow init failed".into());
             }
             let title_ns = ns_string(title)?;
-            let _ = msg1_id(window, sel("setTitle:"), title_ns);
-            let _ = msg0(window, sel("center"));
+            msg1_id_void(window, sel("setTitle:"), title_ns);
+            msg0_void(window, sel("center"));
 
             // Create WKWebView with default configuration.
             let cfg_cls = cls("WKWebViewConfiguration")?;
@@ -192,12 +202,12 @@ pub mod imp {
             let req = msg1_id(req_cls, sel("requestWithURL:"), nsurl);
             let _ = msg1_id(webview, sel("loadRequest:"), req);
 
-            let _ = msg1_id(window, sel("setContentView:"), webview);
-            let _ = msg1_id(window, sel("makeKeyAndOrderFront:"), std::ptr::null_mut());
-            msg1_bool(app, sel("activateIgnoringOtherApps:"), true);
+            msg1_id_void(window, sel("setContentView:"), webview);
+            msg1_id_void(window, sel("makeKeyAndOrderFront:"), std::ptr::null_mut());
+            msg1_bool(app, sel("activateIgnoringOtherApps:"), 1);
 
             println!("MANTA_WEBVIEW=wkwebview");
-            let _ = msg0(app, sel("run"));
+            msg0_void(app, sel("run"));
             Ok(())
         }
     }

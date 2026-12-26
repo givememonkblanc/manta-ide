@@ -5,22 +5,20 @@
 mod bridge_js;
 mod chat;
 mod check;
-mod conpty;
 mod env;
 mod git;
 mod http;
 mod json;
-mod mac_webview;
-mod pty;
 mod security;
+mod terminal;
 mod webview;
-mod win_webview2;
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 fn main() {
-    pty::init_terminal_env();
+    terminal::init_terminal_env();
+    webview::init_platform_env();
     let args: Vec<String> = std::env::args().collect();
     let mut dist_dir: Option<PathBuf> = None;
     let mut config_dir: Option<PathBuf> = None;

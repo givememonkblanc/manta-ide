@@ -96,7 +96,16 @@ pub fn safe_resolve_inside(root: &Path, rel: &str) -> Result<PathBuf, String> {
         }
     }
     let candidate = real_root.join(&clean);
-    if candidate.exists() {
+    // Reject dangling or escaping symlinks on the leaf itself (exists() follows symlinks and returns false for dangling ones!).
+    if let Ok(meta) = fs::symlink_metadata(&candidate) {
+        if meta.file_type().is_symlink() {
+            let real_cand = fs::canonicalize(&candidate)
+                .map_err(|_| "Dangling symlink blocked".to_string())?;
+            if !real_cand.starts_with(&real_root) {
+                return Err("Symlink escape blocked".to_string());
+            }
+            return Ok(real_cand);
+        }
         let real_cand = fs::canonicalize(&candidate).map_err(|e| e.to_string())?;
         if !real_cand.starts_with(&real_root) {
             return Err("Symlink escape blocked".to_string());
@@ -106,8 +115,9 @@ pub fn safe_resolve_inside(root: &Path, rel: &str) -> Result<PathBuf, String> {
     // Walk up to nearest existing ancestor to catch symlinked parent dirs.
     let mut anc = candidate.parent();
     while let Some(dir) = anc {
-        if dir.exists() {
-            let real_dir = fs::canonicalize(dir).map_err(|e| e.to_string())?;
+        if fs::symlink_metadata(dir).is_ok() {
+            let real_dir = fs::canonicalize(dir)
+                .map_err(|_| "Dangling symlink parent blocked".to_string())?;
             if !real_dir.starts_with(&real_root) {
                 return Err("Symlink parent escape blocked".to_string());
             }
@@ -157,11 +167,22 @@ pub fn write_private_file(path: &Path, content: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    fs::write(path, content).map_err(|e| e.to_string())?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut f = fs::OpenOptions::new()
+            .create(true)
+            .truncate(true)
+            .write(true)
+            .mode(0o600)
+            .open(path)
+            .map_err(|e| e.to_string())?;
+        f.write_all(content.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(unix))]
+    {
+        fs::write(path, content).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -182,6 +203,16 @@ mod tests {
         fs::create_dir_all(&tmp).unwrap();
         assert!(safe_resolve_inside(&tmp, "../etc/passwd").is_err());
         assert!(safe_resolve_inside(&tmp, "ok/file.txt").is_ok());
+        #[cfg(unix)]
+        {
+            let dangling = tmp.join("dangling_escape");
+            std::os::unix::fs::symlink("/tmp/nonexistent-manta-escape-target-99999", &dangling)
+                .unwrap();
+            assert!(
+                safe_resolve_inside(&tmp, "dangling_escape").is_err(),
+                "dangling symlink escaping workspace must be blocked"
+            );
+        }
         let _ = fs::remove_dir_all(&tmp);
     }
 }

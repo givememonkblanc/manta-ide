@@ -48,7 +48,7 @@ fn is_executable(p: &Path) -> bool {
 fn locate(id: &str, path_var: &str) -> Option<PathBuf> {
     if id == "manta" {
         // The same resolution the terminal uses, including a CLI bundled next to the app.
-        let resolved = crate::pty::resolve_manta_bin();
+        let resolved = crate::terminal::resolve_manta_bin();
         let p = PathBuf::from(&resolved);
         if p.is_absolute() && p.is_file() {
             return Some(p);

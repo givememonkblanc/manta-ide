@@ -4,6 +4,22 @@
 //!   fallback to built-in Edge chromeless app mode (`--app=<url>`).
 //! - macOS: launches default browser (`open`).
 
+pub mod mac_webview;
+pub mod win_webview2;
+
+/// Call from `main()` before spawning any background threads (avoids POSIX `setenv` race).
+pub fn init_platform_env() {
+    #[cfg(target_os = "linux")]
+    {
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none()
+            && std::fs::File::open("/dev/dri/renderD128").is_err()
+        {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+            std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+        }
+    }
+}
+
 pub fn open_native_window(url: &str, title: &str, width: i32, height: i32) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
@@ -15,7 +31,7 @@ pub fn open_native_window(url: &str, title: &str, width: i32, height: i32) -> Re
 
     #[cfg(windows)]
     {
-        match crate::win_webview2::imp::open_webview2(url, title, width, height) {
+        match win_webview2::imp::open_webview2(url, title, width, height) {
             Ok(()) => return Ok(()),
             Err(e) => {
                 eprintln!("Embedded WebView2 unavailable ({e}); falling back to Edge app window.");
@@ -26,7 +42,7 @@ pub fn open_native_window(url: &str, title: &str, width: i32, height: i32) -> Re
 
     #[cfg(target_os = "macos")]
     {
-        match crate::mac_webview::imp::open_wkwebview(url, title, width, height) {
+        match mac_webview::imp::open_wkwebview(url, title, width, height) {
             Ok(()) => return Ok(()),
             Err(e) => {
                 eprintln!("Native WKWebView unavailable ({e}); falling back to default browser.");
@@ -82,13 +98,6 @@ fn try_open_webkitgtk(url: &str, title: &str, width: i32, height: i32) -> Result
     }
 
     unsafe {
-        // Avoid blank WebKitGTK frame when DRM render node is unavailable (Xvfb/containers/headless).
-        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none()
-            && std::fs::File::open("/dev/dri/renderD128").is_err()
-        {
-            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
-            std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
-        }
         let gtk = open_lib(&["libgtk-3.so.0", "libgtk-3.so"]).ok_or("libgtk-3 not found")?;
         let wk = open_lib(&["libwebkit2gtk-4.1.so.0", "libwebkit2gtk-4.0.so.37"])
             .ok_or("libwebkit2gtk not found")?;
@@ -170,7 +179,7 @@ fn open_browser_app_fallback(url: &str, width: i32, height: i32) -> Result<(), S
 
 #[cfg(windows)]
 fn open_windows_edge_app(url: &str, width: i32, height: i32) -> Result<(), String> {
-    let profile = crate::win_webview2::webview_data_dir("edge-profile");
+    let profile = win_webview2::webview_data_dir("edge-profile");
     let _ = std::fs::create_dir_all(&profile);
     let candidates = [
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",

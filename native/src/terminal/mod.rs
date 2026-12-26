@@ -2,6 +2,8 @@
 //! - Unix (Linux/macOS): direct C-ABI FFI to `openpty`, `fork`, `setsid`, `TIOCSWINSZ`.
 //! - Windows: direct Win32 ConPTY (`CreatePseudoConsole`) or piped PowerShell fallback.
 
+pub mod conpty;
+
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -454,7 +456,7 @@ fn spawn_os_pty(
     let master_read = master;
     std::thread::spawn(move || {
         let mut buf = [0u8; 4096];
-        let mut chunker = crate::conpty::Utf8Chunker::default();
+        let mut chunker = conpty::Utf8Chunker::default();
         loop {
             let n = unsafe { read(master_read, buf.as_mut_ptr().cast(), buf.len()) };
             if n <= 0 {
@@ -532,7 +534,7 @@ fn spawn_os_pty(
     on_data: Arc<dyn Fn(String) + Send + Sync>,
     on_exit: Arc<dyn Fn(Option<i32>) + Send + Sync>,
 ) -> Result<Box<dyn PtyHandle + Send>, String> {
-    crate::conpty::win::spawn(cmd, cwd, cols, rows, on_data, on_exit)
+    conpty::win::spawn(cmd, cwd, cols, rows, on_data, on_exit)
 }
 
 #[cfg(test)]
