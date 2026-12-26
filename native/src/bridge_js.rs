@@ -103,6 +103,7 @@ pub fn render_bridge_js(token: &str) -> String {
     chatDelete: (id) => call("chatDelete", [id]),
     chatPickImage: async () => null,
     onChatEvent: (cb) => sub("chat-event", cb),
+    checkUpdate: () => call("checkUpdate", []),
   }};
 }})();"#
     )

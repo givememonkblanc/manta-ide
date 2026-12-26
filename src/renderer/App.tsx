@@ -86,6 +86,32 @@ export function App() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
+  useEffect(() => {
+    const KEY = "manta.updateChecked";
+    try {
+      if (sessionStorage.getItem(KEY)) return;
+      sessionStorage.setItem(KEY, "1");
+    } catch {
+      return;
+    }
+    if (!window.ide.checkUpdate) return;
+    let cancelled = false;
+    void window.ide
+      .checkUpdate()
+      .then((res) => {
+        if (cancelled || !res?.updateAvailable || !res.latest) return;
+        const msg =
+          lang === "ko"
+            ? `새 Manta IDE 버전(${res.latest})이 출시되었습니다 — ${res.url || "GitHub Releases"}`
+            : `New Manta IDE release available (${res.latest}) — ${res.url || "GitHub Releases"}`;
+        ws.setBannerNotice(msg);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const chat = useChatState(ws.activeWorktreePath);
   const wtStatus = useWorktreeStatus({
     repos: ws.repos,

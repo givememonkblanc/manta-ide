@@ -565,4 +565,15 @@ mod bridge_parity {
         let bridge = include_str!("bridge_js.rs");
         assert!(bridge.contains("imagePicker: false"), "missing capability: imagePicker");
     }
+
+    #[test]
+    fn semver_update_comparison_handles_prerelease_and_bumps() {
+        use super::is_newer_semver;
+        assert!(is_newer_semver("0.2.0-preview.4", "v0.2.0"));
+        assert!(is_newer_semver("0.2.0", "v0.2.1"));
+        assert!(is_newer_semver("0.2.0", "v1.0.0"));
+        assert!(!is_newer_semver("0.2.0", "v0.2.0"));
+        assert!(!is_newer_semver("0.2.0", "v0.1.9"));
+        assert!(!is_newer_semver("0.2.0", "v0.2.0-preview.5"));
+    }
 }

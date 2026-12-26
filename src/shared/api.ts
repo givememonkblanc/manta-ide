@@ -123,4 +123,11 @@ export interface IdeApi {
   chatDelete(threadId: string): Promise<void>;
   chatPickImage(): Promise<ChatImageAttachment | null>;
   onChatEvent(cb: (ev: ChatStreamEvent) => void): () => void;
+  checkUpdate?(): Promise<{
+    current: string;
+    latest?: string;
+    url?: string;
+    status?: string;
+    updateAvailable: boolean;
+  }>;
 }
