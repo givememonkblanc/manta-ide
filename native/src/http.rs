@@ -314,8 +314,95 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
             st.chat.delete(s(0));
             Ok(Json::Null)
         }
+        "checkUpdate" => Ok(check_latest_release()),
         other => Err(format!("Unknown RPC method: {other}")),
     }
+}
+
+/// Checks GitHub Releases API (4s timeout, zero external crates) for a newer Manta IDE version.
+pub fn check_latest_release() -> Json {
+    let current = env!("CARGO_PKG_VERSION");
+    let mut out = Json::obj();
+    out.insert("current".into(), Json::from(current));
+    out.insert("updateAvailable".into(), Json::from(false));
+    let url = "https://api.github.com/repos/givememonkblanc/manta-ide/releases/latest";
+
+    #[cfg(windows)]
+    let raw = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 4 -Headers @{'User-Agent'='manta-ide'} 'https://api.github.com/repos/givememonkblanc/manta-ide/releases/latest').Content } catch { '' }",
+        ])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+
+    #[cfg(not(windows))]
+    let raw = std::process::Command::new("curl")
+        .args([
+            "-fsSL",
+            "--max-time",
+            "4",
+            "-H",
+            "User-Agent: manta-ide",
+            url,
+        ])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+
+    let Some(body) = raw.filter(|s| !s.trim().is_empty()) else {
+        out.insert("status".into(), Json::from("offline"));
+        return Json::Obj(out);
+    };
+    let Ok(parsed) = Json::parse(&body) else {
+        out.insert("status".into(), Json::from("invalid_response"));
+        return Json::Obj(out);
+    };
+    let latest_tag = parsed
+        .get("tag_name")
+        .and_then(Json::as_str)
+        .unwrap_or("")
+        .to_string();
+    let html_url = parsed
+        .get("html_url")
+        .and_then(Json::as_str)
+        .unwrap_or("https://github.com/givememonkblanc/manta-ide/releases")
+        .to_string();
+    let newer = is_newer_semver(current, &latest_tag);
+    out.insert("status".into(), Json::from("ok"));
+    out.insert("latest".into(), Json::from(latest_tag));
+    out.insert("url".into(), Json::from(html_url));
+    out.insert("updateAvailable".into(), Json::from(newer));
+    Json::Obj(out)
+}
+
+fn parse_semver_core(tag: &str) -> Option<(u64, u64, u64, bool)> {
+    let trimmed = tag.trim().trim_start_matches('v');
+    let (core, has_pre) = match trimmed.split_once('-') {
+        Some((c, _)) => (c, true),
+        None => (trimmed, false),
+    };
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse::<u64>().ok()?;
+    let minor = parts.next()?.parse::<u64>().ok()?;
+    let patch = parts.next()?.parse::<u64>().ok()?;
+    Some((major, minor, patch, has_pre))
+}
+
+fn is_newer_semver(current: &str, candidate: &str) -> bool {
+    let (Some((cm, cn, cp, cpre)), Some((lm, ln, lp, lpre))) =
+        (parse_semver_core(current), parse_semver_core(candidate))
+    else {
+        return false;
+    };
+    if (lm, ln, lp) != (cm, cn, cp) {
+        return (lm, ln, lp) > (cm, cn, cp);
+    }
+    cpre && !lpre
 }
 
 fn serve_static(stream: &mut TcpStream, req_path: &str, state: &AppState) {
