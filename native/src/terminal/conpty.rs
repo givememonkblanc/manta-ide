@@ -84,7 +84,7 @@ pub mod win {
     use std::sync::{Arc, Mutex};
 
     use super::{build_command_line, Utf8Chunker};
-    use super::PtyHandle;
+    use crate::terminal::PtyHandle;
 
     type Handle = *mut c_void;
 
