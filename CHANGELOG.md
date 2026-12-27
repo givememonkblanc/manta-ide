@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.2.0-preview.5] - 2026-12-28
+
 ### Added
 
 - **Model setup help in chat.** When Manta native chat has no API key, saved sign-in or local model server, the chat pane now says so and offers a one-click Manta terminal for `/login`, instead of an unexplained failure on the first message. Backed by a new `checkModelConnection` RPC that reports only source names, never secrets.
@@ -116,7 +118,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Added
 - First public preview: Git worktree per agent, terminals with split panes, chat, diff review with line comments, local control API and optional mobile access.
 
-[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.4...HEAD
+[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.5...HEAD
+[0.2.0-preview.5]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.4...v0.2.0-preview.5
 [0.2.0-preview.4]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.3...v0.2.0-preview.4
 [0.2.0-preview.3]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.2...v0.2.0-preview.3
 [0.2.0-preview.2]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.1...v0.2.0-preview.2
