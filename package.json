@@ -22,16 +22,18 @@
   ],
   "main": "dist/main/index.js",
   "scripts": {
-    "build:main": "bun build src/main/index.ts --outfile dist/main/index.js --target node --external electron --external node-pty --format cjs && bun build src/main/preload.ts --outfile dist/main/preload.js --target node --external electron --format cjs",
     "build:renderer": "vite build",
-    "build": "bun run build:main && bun run build:renderer",
-    "dev": "bun run build:main && bun run scripts/dev.ts",
-    "start": "bun run build && electron .",
+    "build": "bun run build:renderer",
+    "native:build": "bun run build:renderer && cargo build --release --manifest-path native/Cargo.toml",
+    "start": "bun run build:renderer && cargo run --release --manifest-path native/Cargo.toml -- --dist dist/renderer",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "setup:electron": "node scripts/setup-electron.cjs",
-    "check": "bun run typecheck && bun test && bun run build",
-    "ctl": "bun run scripts/ctl.ts"
+    "check": "bun run typecheck && bun test && bun run legacy:electron:build",
+    "legacy:electron:setup": "node scripts/setup-electron.cjs",
+    "legacy:electron:build": "bun build src/main/index.ts --outfile dist/main/index.js --target node --external electron --external node-pty --format cjs && bun build src/main/preload.ts --outfile dist/main/preload.js --target node --external electron --format cjs && bun run build:renderer",
+    "legacy:electron:start": "bun run legacy:electron:build && electron .",
+    "legacy:electron:dev": "bun run legacy:electron:build && bun run scripts/dev.ts",
+    "legacy:electron:ctl": "bun run scripts/ctl.ts"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",

@@ -2,7 +2,7 @@
 
 English and Korean reports are welcome. Include the operating system, version, selected backend, reproduction steps and what you expected. Use the [security guide](SECURITY.md) for private reports.
 
-Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first: it explains the two desktop shells and the `window.ide` contract they share. Follow the [setup instructions](README.md#run-from-source), then run `bun run dev` for the renderer and desktop shell. Restart after changing the Electron main process or preload.
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first: it explains the two desktop shells and the `window.ide` contract they share. Follow the [setup instructions](README.md#run-from-source), then run `bun run start` for the renderer and the native shell (`bun run legacy:electron:dev` for the frozen Electron shell; restart it after changing the Electron main process or preload).
 
 | Directory | Responsibility |
 | --- | --- |
@@ -29,7 +29,7 @@ For a desktop change, run `bun run start` with a disposable repository. Check th
 
 ## Desktop packaging
 
-After `bun install --frozen-lockfile` and `bun run build`, use Python 3.9+ from the repository root.
+After `bun install --frozen-lockfile` and `bun run legacy:electron:build`, use Python 3.9+ from the repository root.
 
 **Windows x64** (works on Linux and Windows; supply a Windows x64 Manta CLI built separately, include its matching license notices, or omit both CLI options to use an existing CLI on PATH):
 

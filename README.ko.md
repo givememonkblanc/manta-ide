@@ -85,17 +85,16 @@ git clone --depth 1 https://github.com/givememonkblanc/manta-ide.git manta-demo
 
 ## 소스에서 실행
 
-Node.js 22.13 이상, Bun 1.5.0, Git을 준비하세요. Linux와 macOS에서는 터미널에 Python 3가 필요합니다. Linux는 그래픽 환경과 Electron 실행 라이브러리가 필요하며 일부 구형 CPU에서는 `unzip`도 사용합니다. Windows 10 22H2와 Windows 11 x64에서는 ConPTY로 PowerShell을 실행합니다.
+Bun 1.5.0, Rust 안정 버전 툴체인, Git을 준비하세요. Linux는 그래픽 환경과 GTK 3, WebKit2GTK가 필요합니다. Windows 10 22H2와 Windows 11 x64에서는 WebView2 런타임과 ConPTY 기반 PowerShell을 사용합니다.
 
-저장소 루트에서 아래 명령을 실행하세요. 최초 설정 시 Electron 실행 파일을 내려받습니다.
+저장소 루트에서 아래 명령을 실행하세요. `start`는 렌더러를 빌드한 뒤 Rust 네이티브 셸을 실행합니다.
 
 ```sh
 bun install --frozen-lockfile
-bun run setup:electron
 bun run start
 ```
 
-Windows에서는 대신 PowerShell에서 아래 명령을 실행해도 됩니다. 설치 스크립트가 사용자 PATH에 `manta-ide`와 `manta-ctl`을 추가하고 바로가기를 만듭니다. 설치 후에도 소스 폴더를 유지하세요.
+동결된 Electron 셸은 `legacy:electron:*` 스크립트로 계속 빌드할 수 있습니다(`bun run legacy:electron:setup` 후 `bun run legacy:electron:start`). Node.js 22.13 이상이 필요하고 Linux와 macOS에서는 터미널에 Python 3가 필요합니다. Windows에서는 PowerShell에서 아래 명령으로 이 Electron 빌드를 설치할 수 있습니다. 설치 스크립트가 사용자 PATH에 `manta-ide`와 `manta-ctl`을 추가하고 바로가기를 만듭니다. 설치 후에도 소스 폴더를 유지하세요.
 
 ```powershell
 powershell -File .\scripts\install-win.ps1
@@ -103,9 +102,9 @@ powershell -File .\scripts\install-win.ps1
 
 ## 첫 작업
 
-1. 왼쪽 **Add**에서 신뢰할 수 있는 저장소나 폴더를 엽니다. 모델을 연결하기 전에도 파일과 터미널을 사용할 수 있습니다.
-2. 브랜치별로 작업하려면 저장소 옆의 **New Git Worktree**를 누릅니다. 자동으로 채워진 초기화 명령은 실행 전에 읽어보세요.
-3. 기본 채팅을 사용하려면 [Manta CLI](https://github.com/givememonkblanc/manta)에 모델을 연결합니다. 소스에서 실행할 경우 CLI를 별도로 설치하세요. 터미널에서 `manta --help`가 동작하는지 확인하세요.
+1. 왼쪽 **추가**(영문 UI는 **Add**)에서 신뢰할 수 있는 저장소나 폴더를 엽니다. 모델을 연결하기 전에도 파일과 터미널을 사용할 수 있습니다.
+2. 브랜치별로 작업하려면 저장소 옆의 **+**(새 Git 워크트리)를 누릅니다. 자동으로 채워진 초기화 명령은 실행 전에 읽어보세요.
+3. 기본 채팅을 사용하려면 [Manta CLI](https://github.com/givememonkblanc/manta)에 모델을 연결합니다. 소스에서 실행할 경우 CLI를 별도로 설치하세요. 터미널에서 `manta --help`가 동작하는지 확인하세요. 모델이 연결되지 않은 상태에서는 채팅 입력창 위에 연결 안내가 나타나며, 안내의 버튼으로 Manta 터미널을 열어 `/login`으로 로그인할 수 있습니다.
 4. **Chat**에서 작업을 요청하고 **Changes**에서 수정 파일을 선택합니다. 변경된 줄을 클릭하면 에이전트에게 검토 의견을 보낼 수 있습니다. 스테이징한 파일이 없으면 **Commit**이 모든 변경을 스테이징하므로 먼저 목록을 확인하세요.
 
 **BUILD**에서는 도구 요청이 자동 승인될 수 있습니다. **PLAN**도 운영체제 수준에서 실행을 격리하지 않습니다.
@@ -120,7 +119,7 @@ powershell -File .\scripts\install-win.ps1
 - **Preview**는 실행 중인 웹 앱을 표시합니다.
 - [Remora](https://github.com/givememonkblanc/remora)로 모델을 연결하면 IDE가 CLI에 제품 식별자 `ide`를 전달합니다. 로컬 Reef 발신함이 있으면 AGY 직접 연결의 실행 시간과 사용량을 기록할 수 있습니다.
 
-IDE 실행 중 저장소 루트에서 `bun run ctl worktrees`와 `bun run ctl terminals`로 현재 상태를 조회합니다. 개발 모드는 `bun run dev`, 타입 검사·테스트·빌드는 `bun run check`로 실행합니다.
+제어 CLI는 기존 Electron 셸에서만 동작합니다. 그 셸을 실행한 상태에서 저장소 루트의 `bun run legacy:electron:ctl worktrees`와 `bun run legacy:electron:ctl terminals`로 현재 상태를 조회합니다. 네이티브 셸 실행은 `bun run start`, 타입 검사·테스트·빌드는 `bun run check`로 실행합니다.
 
 ## Electron 없는 Rust 네이티브 셸 (기본 릴리스 엔진)
 

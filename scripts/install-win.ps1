@@ -16,10 +16,10 @@ Push-Location $RepoRoot
 try {
     bun install --frozen-lockfile
     if ($LASTEXITCODE -ne 0) { throw "bun install failed (exit $LASTEXITCODE)" }
-    bun run setup:electron
+    bun run legacy:electron:setup
     if ($LASTEXITCODE -ne 0) { throw "Electron installation failed (exit $LASTEXITCODE)" }
-    bun run build
-    if ($LASTEXITCODE -ne 0) { throw "bun run build failed (exit $LASTEXITCODE)" }
+    bun run legacy:electron:build
+    if ($LASTEXITCODE -ne 0) { throw "bun run legacy:electron:build failed (exit $LASTEXITCODE)" }
 } finally {
     Pop-Location
 }

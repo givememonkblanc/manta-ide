@@ -85,17 +85,16 @@ Most parallel coding-agent tools assume macOS/Linux with `tmux` and tell Windows
 
 ## Run from source
 
-Use Node.js 22.13 or later, Bun 1.5.0 and Git. Linux and macOS use Python 3 for terminal sessions. Linux also needs a graphical session, Electron's system libraries and, on some older CPUs, `unzip`. Windows 10 22H2 and Windows 11 x64 use PowerShell with ConPTY.
+Use Bun 1.5.0, a stable Rust toolchain and Git. Linux also needs a graphical session with GTK 3 and WebKit2GTK; Windows 10 22H2 and Windows 11 x64 use the WebView2 runtime and PowerShell with ConPTY.
 
-From the repository root, run these commands. The first setup downloads the Electron runtime.
+From the repository root, run these commands. `start` builds the renderer and launches the native Rust shell.
 
 ```sh
 bun install --frozen-lockfile
-bun run setup:electron
 bun run start
 ```
 
-On Windows, you can instead run the following command in PowerShell. The installer builds from this checkout, adds `manta-ide` and `manta-ctl` to the user PATH, and creates shortcuts. Keep the checkout in place.
+The frozen Electron shell is still buildable from the `legacy:electron:*` scripts (`bun run legacy:electron:setup`, then `bun run legacy:electron:start`). It needs Node.js 22.13 or later and, on Linux and macOS, Python 3 for terminal sessions. On Windows, the following PowerShell command installs that Electron build from this checkout, adds `manta-ide` and `manta-ctl` to the user PATH, and creates shortcuts. Keep the checkout in place.
 
 ```powershell
 powershell -File .\scripts\install-win.ps1
@@ -105,7 +104,7 @@ powershell -File .\scripts\install-win.ps1
 
 1. Click **Add** and select a trusted Git repository or a plain folder. You can browse files and use a shell before configuring a model.
 2. For a Git repository, use **New Git Worktree** next to the repository name to try a change on its own branch. Read any proposed setup command before creating the worktree.
-3. For native chat, configure the [Manta CLI](https://github.com/givememonkblanc/manta). Install it separately when running from source. Make sure `manta --help` works in your terminal. Select **Chat** to send a task or **Terminal** for an interactive session.
+3. For native chat, configure the [Manta CLI](https://github.com/givememonkblanc/manta). Install it separately when running from source. Make sure `manta --help` works in your terminal. If no model is connected yet, the chat pane shows setup help with a button that opens a Manta terminal for `/login`. Select **Chat** to send a task or **Terminal** for an interactive session.
 4. Open **Changes** and select a file to inspect its diff. Click a line to send a review comment to the agent. Check the staged files before committing. When nothing is staged, **Commit** stages all changes.
 
 **BUILD** can approve tool requests automatically. **PLAN** limits approvals, but it is not a sandbox. Use a disposable checkout for unfamiliar projects. See [security and private data](SECURITY.md).
@@ -129,12 +128,12 @@ New chat sessions default to Manta native. With a configured [Remora](https://gi
 
 ### Local control
 
-With the IDE open, run these from the repository root. Run `bun run ctl` for the complete command list. The Windows source installer also provides the `manta-ctl` launcher.
+The control CLI talks to the legacy Electron shell only; the native shell does not expose it yet. With that shell open, run these from the repository root. Run `bun run legacy:electron:ctl` for the complete command list. The Windows source installer also provides the `manta-ctl` launcher.
 
 ```sh
-bun run ctl worktrees
-bun run ctl terminals
-bun run ctl tasks .
+bun run legacy:electron:ctl worktrees
+bun run legacy:electron:ctl terminals
+bun run legacy:electron:ctl tasks .
 ```
 
 ## Docs
@@ -144,12 +143,12 @@ bun run ctl tasks .
 ## Development
 
 ```sh
-bun run dev
+bun run start
 bun run check
 bun audit
 ```
 
-`check` runs TypeScript, the Bun tests and the production build. See [CONTRIBUTING.md](CONTRIBUTING.md) for platform checks and the source layout.
+`check` runs TypeScript, the Bun tests and the production build, including the frozen Electron main bundle so it keeps compiling. See [CONTRIBUTING.md](CONTRIBUTING.md) for platform checks and the source layout.
 
 ## Native Rust shell (default release engine — no Electron)
 
