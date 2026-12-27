@@ -26,7 +26,7 @@ fn shell_command(command: &str) -> Command {
     #[cfg(windows)]
     {
         let mut c = Command::new("powershell.exe");
-        c.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command]);
+        c.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-Command", command]);
         hide_console_window(&mut c);
         c
     }

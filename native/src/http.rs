@@ -278,7 +278,14 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
             let tname = task.get("name").and_then(Json::as_str).unwrap_or("task");
             let cmd_str = task.get("command").and_then(Json::as_str).ok_or("Missing command")?;
             #[cfg(windows)]
-            let cmd = vec!["powershell.exe".into(), "-NoProfile".into(), "-Command".into(), cmd_str.into()];
+            let cmd = vec![
+                "powershell.exe".into(),
+                "-NoProfile".into(),
+                "-ExecutionPolicy".into(),
+                "RemoteSigned".into(),
+                "-Command".into(),
+                cmd_str.into(),
+            ];
             #[cfg(not(windows))]
             let cmd = vec!["/bin/sh".into(), "-lc".into(), cmd_str.into()];
             st.pty.spawn(wt, "shell", 110, 32, Some(cmd), Some(tname.into()))

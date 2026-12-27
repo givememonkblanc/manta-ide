@@ -20,6 +20,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 - **Folder picker no longer opens in an unrelated directory.** It starts next to the most recent project, or in the home folder on first use, instead of Windows' per-executable "last used folder". The dialog title follows the UI language.
 - **`codex` and `agy` presets failed on Windows with "file not found".** npm installs these CLIs as `.cmd` wrappers, which `CreateProcess` does not find by bare name. The terminal and chat now resolve the wrapper on `PATH` and run it through `cmd.exe`; a failed start names what was looked for.
+- **`codex`, `npm` and other npm-installed commands were blocked in the IDE's PowerShell** (`UnauthorizedAccess` on `name.ps1`). Terminal tabs and tasks now start PowerShell with `-ExecutionPolicy RemoteSigned` for that process only: local scripts run, downloaded unsigned scripts stay blocked, no system setting is changed, and Group Policy still takes precedence.
 - **Sidebar refresh no longer waits on each repository in turn.** Projects and their worktrees are inspected in parallel.
 - **Korean toolbar labels wrapped one character per line** when the terminal preset strip squeezed the toolbar.
 

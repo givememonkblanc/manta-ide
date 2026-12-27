@@ -337,7 +337,19 @@ fn resolve_preset_cmd(preset: &str) -> (String, Vec<String>) {
         _ => {
             #[cfg(windows)]
             {
-                ("PowerShell".into(), vec!["powershell.exe".into(), "-NoLogo".into()])
+                // Windows' default policy (Restricted) blocks npm's `name.ps1` shims, so typing
+                // `codex` or `npm` fails with UnauthorizedAccess. RemoteSigned for this process
+                // only allows local scripts; downloaded unsigned scripts stay blocked, nothing is
+                // written to the registry, and a Group Policy setting still wins.
+                (
+                    "PowerShell".into(),
+                    vec![
+                        "powershell.exe".into(),
+                        "-NoLogo".into(),
+                        "-ExecutionPolicy".into(),
+                        "RemoteSigned".into(),
+                    ],
+                )
             }
             #[cfg(not(windows))]
             {
