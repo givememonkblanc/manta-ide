@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 
+import { useStrings } from "../../i18n";
+
 export interface PaletteCommand {
   id: string;
   label: string;
@@ -15,6 +17,7 @@ interface CommandPaletteProps {
 }
 
 export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
+  const tr = useStrings();
   const [query, setQuery] = useState("");
   const [selectedIdx, setSelectedIdx] = useState(0);
 
@@ -67,14 +70,14 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
             className="cmd-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Type a command, worktree, or agent..."
+            placeholder={tr.palettePlaceholder}
           />
           <span className="kbd-chip">ESC</span>
         </div>
 
         <div className="cmd-list">
           {filtered.length === 0 ? (
-            <div className="hub-empty">No matching commands.</div>
+            <div className="hub-empty">{tr.noCommands}</div>
           ) : (
             filtered.slice(0, 14).map((cmd, idx) => (
               <button

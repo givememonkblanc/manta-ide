@@ -55,13 +55,33 @@ impl WorkspaceStore {
         let _ = write_private_file(&self.state_file, &Json::Obj(root).stringify());
     }
 
+    /// Reads every project's Git state. Each project is inspected on its own thread so one large
+    /// repository (slow `git status`) does not hold up the whole sidebar.
     pub fn list_repos(&self) -> Json {
-        let items: Vec<Json> = self
-            .repo_paths
-            .iter()
-            .filter_map(|p| list_repo_state(p))
-            .collect();
+        let items: Vec<Json> = std::thread::scope(|scope| {
+            let handles: Vec<_> = self
+                .repo_paths
+                .iter()
+                .map(|p| scope.spawn(move || list_repo_state(p)))
+                .collect();
+            handles
+                .into_iter()
+                .filter_map(|h| h.join().ok().flatten())
+                .collect()
+        });
         Json::Arr(items)
+    }
+
+    /// Where the folder picker should start: next to the most recently added project that still
+    /// exists, otherwise the home folder. Never the OS "last used folder", which on Windows is
+    /// remembered per executable and can point at an unrelated directory.
+    pub fn picker_start_dir(&self) -> Option<PathBuf> {
+        self.repo_paths
+            .iter()
+            .rev()
+            .filter_map(|p| Path::new(p).parent().map(Path::to_path_buf))
+            .find(|d| d.is_dir())
+            .or_else(home_dir)
     }
 
     pub fn add_repo(&mut self, input: &str) -> Result<Json, String> {
@@ -90,12 +110,45 @@ fn default_layout() -> BTreeMap<String, Json> {
     m
 }
 
-pub fn pick_folder_dialog() -> Option<String> {
+pub fn home_dir() -> Option<PathBuf> {
+    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(var)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+}
+
+const DEFAULT_PICKER_TITLE: &str = "Open Folder or Git Repository";
+
+/// Keeps a renderer-supplied dialog title short and free of control characters.
+pub fn sanitize_dialog_title(title: Option<&str>) -> String {
+    let cleaned: String = title
+        .unwrap_or("")
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(80)
+        .collect();
+    let cleaned = cleaned.trim();
+    if cleaned.is_empty() {
+        DEFAULT_PICKER_TITLE.to_string()
+    } else {
+        cleaned.to_string()
+    }
+}
+
+/// Opens the OS folder picker starting in `start` (see [`WorkspaceStore::picker_start_dir`]).
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos", windows)), allow(unused_variables))]
+pub fn pick_folder_dialog(start: Option<&Path>, title: Option<&str>) -> Option<String> {
+    let title = sanitize_dialog_title(title);
     #[cfg(target_os = "linux")]
     {
-        if let Ok(out) = Command::new("zenity")
-            .args(["--file-selection", "--directory", "--title=Open Folder or Git Repository"])
-            .output()
+        let mut cmd = Command::new("zenity");
+        cmd.args(["--file-selection", "--directory"]).arg(format!("--title={title}"));
+        if let Some(dir) = start {
+            // A trailing separator makes zenity open *inside* the folder instead of selecting it.
+            cmd.arg(format!("--filename={}/", dir.to_string_lossy().trim_end_matches('/')));
+        }
+        if let Ok(out) = cmd.output()
         {
             if out.status.success() {
                 let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -107,9 +160,16 @@ pub fn pick_folder_dialog() -> Option<String> {
     }
     #[cfg(target_os = "macos")]
     {
-        if let Ok(out) = Command::new("osascript")
-            .args(["-e", "POSIX path of (choose folder with prompt \"Open Folder or Git Repository\")"])
-            .output()
+        let quote = |v: &str| v.replace('\\', "\\\\").replace('"', "\\\"");
+        let mut script = format!("POSIX path of (choose folder with prompt \"{}\"", quote(&title));
+        if let Some(dir) = start {
+            script.push_str(&format!(
+                " default location (POSIX file \"{}\")",
+                quote(&dir.to_string_lossy())
+            ));
+        }
+        script.push(')');
+        if let Ok(out) = Command::new("osascript").args(["-e", &script]).output()
         {
             if out.status.success() {
                 let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -121,7 +181,7 @@ pub fn pick_folder_dialog() -> Option<String> {
     }
     #[cfg(windows)]
     {
-        return win_pick_folder_dialog();
+        return win_pick_folder_dialog(start.map(Path::to_path_buf), title);
     }
     #[cfg(not(windows))]
     None
@@ -130,17 +190,17 @@ pub fn pick_folder_dialog() -> Option<String> {
 /// Native Win32 COM `IFileOpenDialog` (`FOS_PICKFOLDERS`) — opens the modern Windows Explorer
 /// folder picker directly inside this process with zero PowerShell or console windows.
 #[cfg(windows)]
-fn win_pick_folder_dialog() -> Option<String> {
+fn win_pick_folder_dialog(start: Option<PathBuf>, title: String) -> Option<String> {
     // Run on a dedicated short-lived thread so COM STA initialization never collides with any
     // caller thread's apartment state.
-    std::thread::spawn(win_pick_folder_dialog_sta)
+    std::thread::spawn(move || win_pick_folder_dialog_sta(start, title))
         .join()
         .ok()
         .flatten()
 }
 
 #[cfg(windows)]
-fn win_pick_folder_dialog_sta() -> Option<String> {
+fn win_pick_folder_dialog_sta(start: Option<PathBuf>, title: String) -> Option<String> {
     use std::ffi::c_void;
     use std::ptr::null_mut;
 
@@ -201,9 +261,11 @@ fn win_pick_folder_dialog_sta() -> Option<String> {
         set_options: unsafe extern "system" fn(*mut c_void, u32) -> Hresult,
         // 10: GetOptions
         get_options: unsafe extern "system" fn(*mut c_void, *mut u32) -> Hresult,
-        // 11..16: SetDefaultFolder..GetFileName
+        // 11: SetDefaultFolder
         _pad11: *const c_void,
-        _pad12: *const c_void,
+        // 12: SetFolder — forces the starting folder, overriding the per-app "last used" one
+        set_folder: unsafe extern "system" fn(*mut c_void, *mut c_void) -> Hresult,
+        // 13..16: GetFolder, GetCurrentSelection, SetFileName, GetFileName
         _pad13: *const c_void,
         _pad14: *const c_void,
         _pad15: *const c_void,
@@ -246,6 +308,24 @@ fn win_pick_folder_dialog_sta() -> Option<String> {
         fn GetForegroundWindow() -> Hwnd;
     }
 
+    // IID_IShellItem = {43826D1E-E718-42EE-BC55-A1E261C37BFE}
+    const IID_ISHELL_ITEM: Guid = Guid {
+        data1: 0x4382_6D1E,
+        data2: 0xE718,
+        data3: 0x42EE,
+        data4: [0xBC, 0x55, 0xA1, 0xE2, 0x61, 0xC3, 0x7B, 0xFE],
+    };
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn SHCreateItemFromParsingName(
+            psz_path: *const u16,
+            pbc: *mut c_void,
+            riid: *const Guid,
+            ppv: *mut *mut c_void,
+        ) -> Hresult;
+    }
+
     unsafe {
         let init_hr = CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         let should_uninit = init_hr >= 0;
@@ -273,8 +353,21 @@ fn win_pick_folder_dialog_sta() -> Option<String> {
             opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST,
         );
 
-        let title: Vec<u16> = "Open Folder or Git Repository\0".encode_utf16().collect();
+        let title: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
         let _ = ((*vtbl).set_title)(dialog, title.as_ptr());
+
+        if let Some(dir) = start {
+            use std::os::windows::ffi::OsStrExt;
+            let wide: Vec<u16> = dir.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+            let mut folder: *mut c_void = null_mut();
+            if SHCreateItemFromParsingName(wide.as_ptr(), null_mut(), &IID_ISHELL_ITEM, &mut folder) >= 0
+                && !folder.is_null()
+            {
+                let _ = ((*vtbl).set_folder)(dialog, folder);
+                let folder_vtbl = *(folder as *const *const IUnknownVtbl);
+                ((*folder_vtbl).release)(folder);
+            }
+        }
 
         let owner = GetForegroundWindow();
         let show_hr = ((*vtbl).show)(dialog, owner);

@@ -59,6 +59,19 @@ export function ChatPane({
   const [mode, setMode] = useState<ChatMode>("build");
   const [attachments, setAttachments] = useState<ChatImageAttachment[]>([]);
   const endRef = useRef<HTMLDivElement | null>(null);
+  // null = unknown (older shell, or check failed): never nag unless we know there is no model.
+  const [modelConnected, setModelConnected] = useState<boolean | null>(null);
+  const [checkingModel, setCheckingModel] = useState(false);
+
+  const recheckModel = () => {
+    if (!window.ide.checkModelConnection) return;
+    setCheckingModel(true);
+    void window.ide
+      .checkModelConnection()
+      .then((res) => setModelConnected(res.connected))
+      .catch(() => setModelConnected(null))
+      .finally(() => setCheckingModel(false));
+  };
 
   const visibleThreads = worktreePath
     ? threads.filter((t) => t.worktreePath === worktreePath)
@@ -72,6 +85,13 @@ export function ChatPane({
       setMode(activeThread.mode);
     }
   }, [activeThread?.id, activeThread?.backend, activeThread?.mode]);
+
+  // Re-check on open, on project switch, and after each turn (a sign-in may have just happened).
+  const threadBusy = activeThread?.busy ?? false;
+  useEffect(() => {
+    if (!threadBusy) recheckModel();
+  }, [worktreePath, threadBusy]);
+  const showModelSetup = Boolean(worktreePath) && backend === "manta-native" && modelConnected === false;
 
   const msgCount = activeThread?.messages.length ?? 0;
   const lastContentLen = activeThread?.messages.at(-1)?.content.length ?? 0;
@@ -152,7 +172,7 @@ export function ChatPane({
                 <span className="split-tag">{t.backend.replace("manta-", "")}</span>
                 <button
                   className="tab-close"
-                  title="Close chat thread"
+                  title={s.closeThread}
                   onClick={(e) => {
                     e.stopPropagation();
                     onDeleteThread(t.id);
@@ -197,8 +217,7 @@ export function ChatPane({
           <div className="chat-thread-body">
             {activeThread.restored && (
               <div className="chat-restored-note" role="note">
-                Restored from your last session. The agent starts fresh and does not remember this
-                conversation, so repeat any context it needs.
+                {s.restoredNote}
               </div>
             )}
             {activeThread.messages.map((m) => (
@@ -220,7 +239,7 @@ export function ChatPane({
                       <img src="./manta-icon.png" alt="Manta" className="chat-avatar" />
                       <span className="chat-ai-name">Manta</span>
                       <span className="pill pill-main">{activeThread.backend}</span>
-                      {m.streaming && <span className="pill pill-unread">streaming</span>}
+                      {m.streaming && <span className="pill pill-unread">{s.streaming}</span>}
                     </div>
 
                     {m.toolCalls && m.toolCalls.length > 0 && (
@@ -244,14 +263,14 @@ export function ChatPane({
                           className="preset-btn primary"
                           onClick={() => onOpenTerminal("manta-native")}
                         >
-                          Open Manta Terminal (/login)
+                          {s.openMantaTerminal}
                         </button>
                         <button
                           type="button"
                           className="preset-btn"
                           onClick={() => onOpenTerminal("shell")}
                         >
-                          Open Shell
+                          {s.openShell}
                         </button>
                       </div>
                     )}
@@ -276,6 +295,23 @@ export function ChatPane({
       </div>
 
       <div className="chat-composer-wrap">
+        {showModelSetup && (
+          <div className="chat-model-setup" role="status">
+            <strong>{s.modelSetupTitle}</strong>
+            <p>{s.modelSetupBody}</p>
+            <p>{s.modelSetupStep}</p>
+            <div className="chat-model-setup-actions">
+              {onOpenTerminal && (
+                <button type="button" className="preset-btn primary" onClick={() => onOpenTerminal("manta-native")}>
+                  {s.modelSetupOpenTerminal}
+                </button>
+              )}
+              <button type="button" className="preset-btn" disabled={checkingModel} onClick={recheckModel}>
+                {s.modelSetupRecheck}
+              </button>
+            </div>
+          </div>
+        )}
         <div className="chat-composer">
           {attachments.length > 0 && (
             <div className="chat-attach-strip">
@@ -285,6 +321,7 @@ export function ChatPane({
                   <span>{att.fileName}</span>
                   <button
                     type="button"
+                    title={s.removeAttachment}
                     onClick={() => setAttachments((p) => p.filter((x) => x.id !== att.id))}
                   >
                     ✕
@@ -315,7 +352,7 @@ export function ChatPane({
                 value={backend}
                 disabled={Boolean(activeThread && activeThread.messages.length > 0)}
                 onChange={(e) => setBackend(e.target.value as ChatBackendId)}
-                title="Agent backend"
+                title={s.backendTitle}
               >
                 {BACKENDS.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -333,7 +370,7 @@ export function ChatPane({
                   setMode(next);
                   if (activeThread) onSetMode(activeThread.id, next);
                 }}
-                title="Toggle BUILD (auto-edit) vs PLAN (read-only analysis)"
+                title={s.modeToggleTitle}
               >
                 {mode === "plan" ? <Shield size={11} /> : <Wrench size={11} />}
                 <span>{mode.toUpperCase()}</span>
@@ -345,7 +382,7 @@ export function ChatPane({
                   className="icon-btn"
                   style={{ padding: "4px 7px" }}
                   onClick={() => void handleAttachImage()}
-                  title="Attach screenshot or image"
+                  title={s.attachImage}
                 >
                   <ImagePlus size={14} />
                 </button>

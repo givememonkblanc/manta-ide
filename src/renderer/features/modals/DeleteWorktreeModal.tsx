@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { BranchCleanup, BranchSummary, WorktreeInfo } from "../../../shared/types";
+import { useStrings } from "../../i18n";
 
 interface DeleteWorktreeModalProps {
   repoPath: string;
@@ -20,6 +21,7 @@ export function DeleteWorktreeModal({
   onClose,
   onConfirm,
 }: DeleteWorktreeModalProps) {
+  const tr = useStrings();
   const [force, setForce] = useState(worktree.dirtyCount > 0);
   const [deleteBranch, setDeleteBranch] = useState(false);
   const [summary, setSummary] = useState<BranchSummary | null>(null);
@@ -59,16 +61,16 @@ export function DeleteWorktreeModal({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <form className="modal-card" onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
-        <h3>Remove Git Worktree</h3>
+        <h3>{tr.removeWorktreeHeading}</h3>
         <p style={{ margin: 0, color: "var(--ink-muted)", lineHeight: 1.5 }}>
-          Remove worktree <strong style={{ color: "var(--ink)" }}>{worktree.branch}</strong> and
-          close any running agent tabs inside it?
+          {tr.removeWtBefore}
+          <strong style={{ color: "var(--ink)" }}>{worktree.branch}</strong>
+          {tr.removeWtAfter}
         </p>
         <div className="modal-hint">{worktree.path}</div>
         {worktree.dirtyCount > 0 && (
           <div className="error-banner">
-            This worktree has {worktree.dirtyCount} uncommitted change(s). Enable force removal to
-            discard them.
+            {tr.dirtyForceNote(worktree.dirtyCount)}
           </div>
         )}
         <label className="checkbox-row">
@@ -77,7 +79,7 @@ export function DeleteWorktreeModal({
             checked={force}
             onChange={(e) => setForce(e.target.checked)}
           />
-          <span>Force remove (`git worktree remove --force`)</span>
+          <span>{tr.forceRemove}</span>
         </label>
         {canDeleteBranch && (
           <>
@@ -88,18 +90,19 @@ export function DeleteWorktreeModal({
                 onChange={(e) => setDeleteBranch(e.target.checked)}
               />
               <span>
-                Also delete branch <code>{worktree.branch}</code>
-                {summary && !unmerged && summary.base ? ` (already merged into ${summary.base})` : ""}
+                {tr.alsoDeleteBranchBefore}
+                <code>{worktree.branch}</code>
+                {tr.alsoDeleteBranchAfter}
+                {summary && !unmerged && summary.base ? tr.alreadyMerged(summary.base) : ""}
               </span>
             </label>
             {deleteBranch && unmerged && summary && (
               <div className="error-banner">
-                {summary.ahead} commit{summary.ahead === 1 ? "" : "s"} on this branch are not merged
-                into {summary.base} and will be lost from the branch. To recover them later, run{" "}
+                {tr.unmergedBefore(summary.ahead, summary.base)}
                 <code>
                   git branch {worktree.branch} {worktree.head}
                 </code>
-                . Squash-merged work also appears as unmerged here.
+                {tr.unmergedAfter}
               </div>
             )}
           </>
@@ -107,14 +110,14 @@ export function DeleteWorktreeModal({
         {error && <div className="error-banner">{error}</div>}
         <div className="modal-actions">
           <button type="button" className="preset-btn" onClick={onClose}>
-            Cancel
+            {tr.cancel}
           </button>
           <button type="submit" className="preset-btn danger-btn" disabled={removing}>
             {removing
-              ? "Removing..."
+              ? tr.removing
               : branchMode === "none"
-                ? "Remove Worktree"
-                : "Remove Worktree & Branch"}
+                ? tr.removeWorktree
+                : tr.removeWorktreeAndBranch}
           </button>
         </div>
       </form>

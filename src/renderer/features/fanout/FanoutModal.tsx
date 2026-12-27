@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { slugify, uniqueGroupName } from "../../../shared/fanout";
 import type { RepoState } from "../../../shared/types";
+import { useStrings } from "../../i18n";
 import { DEFAULT_FANOUT_SELECTION, FANOUT_AGENTS } from "./agents";
 import { runFanout } from "./runFanout";
 
@@ -13,6 +14,7 @@ interface FanoutModalProps {
 }
 
 export function FanoutModal({ repo, onClose, onLaunched }: FanoutModalProps) {
+  const tr = useStrings();
   const [prompt, setPrompt] = useState("");
   const [selected, setSelected] = useState<string[]>(DEFAULT_FANOUT_SELECTION);
   const [baseRef, setBaseRef] = useState("HEAD");
@@ -53,15 +55,15 @@ export function FanoutModal({ repo, onClose, onLaunched }: FanoutModalProps) {
     );
     const failed = outcomes.filter((o) => o.error);
     if (failed.length === outcomes.length) {
-      setErrors(failed.map((o) => `${o.agent.label}: ${o.error}`));
+      setErrors(failed.map((o) => `${tr.fanoutAgentLabel(o.agent.label)}: ${o.error}`));
       setProgress(null);
       return;
     }
     if (failed.length > 0) {
       // Keep going: the successful agents are running. Failures are listed in the compare view.
       window.alert(
-        `Started ${outcomes.length - failed.length} of ${outcomes.length} agents.\n` +
-          failed.map((o) => `${o.agent.label}: ${o.error}`).join("\n"),
+        `${tr.fanoutStartedSome(outcomes.length - failed.length, outcomes.length)}\n` +
+          failed.map((o) => `${tr.fanoutAgentLabel(o.agent.label)}: ${o.error}`).join("\n"),
       );
     }
     onLaunched(group);
@@ -75,23 +77,22 @@ export function FanoutModal({ repo, onClose, onLaunched }: FanoutModalProps) {
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => void handleSubmit(e)}
       >
-        <h3>Fan out a task — {repo.name}</h3>
+        <h3>{tr.fanoutHeading} — {repo.name}</h3>
         <p style={{ margin: 0, color: "var(--ink-muted)", lineHeight: 1.5 }}>
-          Send one prompt to several agents. Each works in its own worktree so you can compare the
-          results side by side and merge the best one.
+          {tr.fanoutIntro}
         </p>
         <div className="field">
-          <label>Prompt</label>
+          <label>{tr.prompt}</label>
           <textarea
             autoFocus
             rows={4}
-            placeholder="e.g. Fix the login redirect loop and add a regression test"
+            placeholder={tr.fanoutPromptPlaceholder}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
           />
         </div>
         <div className="field">
-          <label>Agents (pick at least two)</label>
+          <label>{tr.agentsPickTwo}</label>
           <div className="fanout-agents">
             {FANOUT_AGENTS.map((a) => (
               <label key={a.id} className="checkbox-row">
@@ -100,15 +101,15 @@ export function FanoutModal({ repo, onClose, onLaunched }: FanoutModalProps) {
                   checked={selected.includes(a.id)}
                   onChange={() => toggle(a.id)}
                 />
-                <span>{a.label}</span>
+                <span>{tr.fanoutAgentLabel(a.label)}</span>
               </label>
             ))}
           </div>
         </div>
         <div className="field">
-          <label>Base branch / ref</label>
+          <label>{tr.baseRef}</label>
           <select value={baseRef} onChange={(e) => setBaseRef(e.target.value)}>
-            <option value="HEAD">HEAD (current)</option>
+            <option value="HEAD">{tr.headCurrent}</option>
             {branches
               .filter((b) => !b.startsWith("fanout/"))
               .map((b) => (
@@ -119,7 +120,7 @@ export function FanoutModal({ repo, onClose, onLaunched }: FanoutModalProps) {
           </select>
         </div>
         <div className="modal-hint">
-          → {agents.length} worktree{agents.length === 1 ? "" : "s"}: fanout/{group}/…
+          → {tr.fanoutWorktrees(agents.length)}: fanout/{group}/…
         </div>
         {errors.map((msg) => (
           <div key={msg} className="error-banner">
@@ -128,10 +129,10 @@ export function FanoutModal({ repo, onClose, onLaunched }: FanoutModalProps) {
         ))}
         <div className="modal-actions">
           <button type="button" className="preset-btn" onClick={onClose} disabled={running}>
-            Cancel
+            {tr.cancel}
           </button>
           <button type="submit" className="preset-btn primary" disabled={!canSubmit}>
-            {running ? `Starting ${progress.done}/${progress.total}...` : `Fan out to ${agents.length} agents`}
+            {running ? tr.fanoutStarting(progress.done, progress.total) : tr.fanOutTo(agents.length)}
           </button>
         </div>
       </form>

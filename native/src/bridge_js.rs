@@ -48,7 +48,7 @@ pub fn render_bridge_js(token: &str) -> String {
 
   window.ide = {{
     listRepos: () => call("listRepos"),
-    pickRepoFolder: () => call("pickRepoFolder"),
+    pickRepoFolder: (title) => call("pickRepoFolder", [title || ""]),
     addRepo: (p) => call("addRepo", [p]),
     removeRepo: (p) => call("removeRepo", [p]),
     createWorktree: (params) => call("createWorktree", [params]),
@@ -83,6 +83,7 @@ pub fn render_bridge_js(token: &str) -> String {
     undoMerge: (p) => call("undoMerge", [p]),
     runCheck: (w, c, t) => call("runCheck", [w, c, t]),
     checkEnvironment: () => call("checkEnvironment", []),
+    checkModelConnection: () => call("checkModelConnection", []),
     spawnTerminal: (w, p, c, r) => call("spawnTerminal", [w, p, c || 110, r || 32]),
     getTerminalBuffer: (id) => call("getTerminalBuffer", [id]),
     writeTerminal: (id, data) => {{ void call("writeTerminal", [id, data]); }},

@@ -11,6 +11,7 @@ import type {
   TerminalOutputEvent,
   TerminalSessionInfo,
 } from "../../../shared/types";
+import { currentStrings } from "../../i18n";
 import { TerminalLauncher } from "./TerminalLauncher";
 import { TerminalSearchBar } from "./TerminalSearchBar";
 import { TerminalTabStrip } from "./TerminalTabStrip";
@@ -110,7 +111,7 @@ export function TerminalPane({
     const unsubExit = window.ide.onTerminalExit(({ sessionId, exitCode }) => {
       mountedRef.current
         .get(sessionId)
-        ?.term.writeln(`\r\n\x1b[90m[process exited with code ${exitCode ?? "?"}]\x1b[0m`);
+        ?.term.writeln(`\r\n\x1b[90m${currentStrings().processExited(String(exitCode ?? "?"))}\x1b[0m`);
     });
     return () => {
       unsubData();

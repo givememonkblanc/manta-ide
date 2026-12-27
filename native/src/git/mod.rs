@@ -76,46 +76,55 @@ pub fn list_repo_state(repo_path: &str) -> Option<Json> {
     let mut worktrees = Vec::new();
     if is_git {
         if let Ok(raw) = run_git(&root, &["worktree", "list", "--porcelain"]) {
-            let mut cur_path = String::new();
-            let mut cur_head = String::new();
-            let mut cur_branch = String::new();
-            let flush = |p: &str, h: &str, b: &str, list: &mut Vec<Json>| {
-                if p.is_empty() {
-                    return;
-                }
-                let cp = canonical_path(Path::new(p));
-                let cps = cp.to_string_lossy().to_string();
-                let is_main = cp == root;
-                let mut m = Json::obj();
-                m.insert("path".into(), Json::from(cps));
-                m.insert(
-                    "branch".into(),
-                    Json::from(if b.is_empty() { "(detached)" } else { b }),
-                );
-                m.insert("head".into(), Json::from(h.chars().take(7).collect::<String>()));
-                m.insert("isMain".into(), Json::from(is_main));
-                m.insert("dirtyCount".into(), Json::from(count_dirty(&cp)));
-                list.push(Json::Obj(m));
-            };
+            // (canonical path, HEAD, branch) for each worktree, in `git worktree list` order.
+            let mut entries: Vec<(PathBuf, String, String)> = Vec::new();
+            let mut cur: Option<(String, String, String)> = None;
             for line in raw.lines() {
                 if let Some(rest) = line.strip_prefix("worktree ") {
-                    flush(&cur_path, &cur_head, &cur_branch, &mut worktrees);
-                    cur_path = rest.trim().to_string();
-                    cur_head.clear();
-                    cur_branch.clear();
+                    if let Some((p, h, b)) = cur.take() {
+                        entries.push((canonical_path(Path::new(&p)), h, b));
+                    }
+                    cur = Some((rest.trim().to_string(), String::new(), String::new()));
                 } else if let Some(rest) = line.strip_prefix("HEAD ") {
-                    cur_head = rest.trim().to_string();
+                    if let Some(c) = cur.as_mut() {
+                        c.1 = rest.trim().to_string();
+                    }
                 } else if let Some(rest) = line.strip_prefix("branch ") {
-                    cur_branch = rest.trim().trim_start_matches("refs/heads/").to_string();
+                    if let Some(c) = cur.as_mut() {
+                        c.2 = rest.trim().trim_start_matches("refs/heads/").to_string();
+                    }
                 }
             }
-            flush(&cur_path, &cur_head, &cur_branch, &mut worktrees);
+            if let Some((p, h, b)) = cur.take() {
+                entries.push((canonical_path(Path::new(&p)), h, b));
+            }
+            // `git status` is the slow part; run it for all worktrees at once.
+            let dirty: Vec<usize> = std::thread::scope(|scope| {
+                let handles: Vec<_> = entries
+                    .iter()
+                    .map(|(p, _, _)| scope.spawn(move || count_dirty(p)))
+                    .collect();
+                handles.into_iter().map(|h| h.join().unwrap_or(0)).collect()
+            });
+            for ((cp, h, b), dirty_count) in entries.iter().zip(dirty) {
+                let mut m = Json::obj();
+                m.insert("path".into(), Json::from(cp.to_string_lossy().to_string()));
+                m.insert(
+                    "branch".into(),
+                    Json::from(if b.is_empty() { "(detached)" } else { b.as_str() }),
+                );
+                m.insert("head".into(), Json::from(h.chars().take(7).collect::<String>()));
+                m.insert("isMain".into(), Json::from(*cp == root));
+                m.insert("dirtyCount".into(), Json::from(dirty_count));
+                worktrees.push(Json::Obj(m));
+            }
         }
     }
     if worktrees.is_empty() {
         let mut m = Json::obj();
         m.insert("path".into(), Json::from(root_str.clone()));
-        m.insert("branch".into(), Json::from(if is_git { "main" } else { "folder" }));
+        // A plain folder has no branch: label it with the folder's own name, not a placeholder.
+        m.insert("branch".into(), Json::from(if is_git { "main" } else { name.as_str() }));
         m.insert("head".into(), Json::from(""));
         m.insert("isMain".into(), Json::from(true));
         m.insert("dirtyCount".into(), Json::from(0usize));

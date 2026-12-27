@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Check, Copy, RefreshCw, X } from "lucide-react";
 
 import { environmentVerdict, type EnvironmentReport } from "../../../shared/environment";
+import { useStrings } from "../../i18n";
 
 interface EnvironmentModalProps {
   onClose: () => void;
@@ -11,6 +12,7 @@ const isUrl = (s: string) => /^https?:\/\//.test(s);
 
 /** Shows which tools Manta IDE found, with a copyable install hint for each one that is missing. */
 export function EnvironmentModal({ onClose }: EnvironmentModalProps) {
+  const tr = useStrings();
   const [report, setReport] = useState<EnvironmentReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -35,24 +37,22 @@ export function EnvironmentModal({ onClose }: EnvironmentModalProps) {
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card env-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Environment check">
+      <div className="modal-card env-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={tr.envCheck}>
         <div className="env-head">
-          <h3>Environment check</h3>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+          <h3>{tr.envCheck}</h3>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={tr.close}>
             <X size={14} />
           </button>
         </div>
         {error && <div className="error-banner">{error}</div>}
         {verdict?.gitMissing && (
-          <div className="error-banner">Git was not found. Manta IDE needs it to create worktrees.</div>
+          <div className="error-banner">{tr.envGitMissing}</div>
         )}
         {verdict && !verdict.gitMissing && verdict.noAgent && (
-          <div className="error-banner">
-            No agent CLI found. Install at least one below, or use the plain Terminal to run anything you like.
-          </div>
+          <div className="error-banner">{tr.envNoAgent}</div>
         )}
         {verdict && !verdict.needsAttention && (
-          <p className="modal-hint wrap">Everything you need is installed. Create a worktree and launch an agent.</p>
+          <p className="modal-hint wrap">{tr.envAllGood}</p>
         )}
         <ul className="env-list">
           {report?.tools.map((t) => (
@@ -63,17 +63,17 @@ export function EnvironmentModal({ onClose }: EnvironmentModalProps) {
               <div className="env-main">
                 <strong>{t.label}</strong>
                 <span className="env-detail" title={t.path ?? undefined}>
-                  {t.found ? t.path : "not found"}
+                  {t.found ? t.path : tr.notFound}
                 </span>
               </div>
               {!t.found &&
                 (isUrl(t.install) ? (
                   <a className="env-action" href={t.install} target="_blank" rel="noreferrer">
-                    Get it
+                    {tr.getIt}
                   </a>
                 ) : (
                   <button type="button" className="env-action" onClick={() => copy(t.id, t.install)} title={t.install}>
-                    <Copy size={12} /> {copied === t.id ? "Copied" : "Copy command"}
+                    <Copy size={12} /> {copied === t.id ? tr.copied : tr.copyCommand}
                   </button>
                 ))}
             </li>
@@ -81,10 +81,10 @@ export function EnvironmentModal({ onClose }: EnvironmentModalProps) {
         </ul>
         <div className="modal-actions">
           <button type="button" className="preset-btn" onClick={load}>
-            <RefreshCw size={12} /> Check again
+            <RefreshCw size={12} /> {tr.checkAgain}
           </button>
           <button type="button" className="preset-btn" onClick={onClose}>
-            Done
+            {tr.done}
           </button>
         </div>
       </div>

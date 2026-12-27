@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FileCode2, Search } from "lucide-react";
 
 import type { SearchMatch } from "../../../shared/types";
+import { useStrings } from "../../i18n";
 
 export type QuickOpenMode = "files" | "text";
 
@@ -18,6 +19,7 @@ export function QuickOpenModal({
   onSelectFile,
   onClose,
 }: QuickOpenModalProps) {
+  const tr = useStrings();
   const [mode, setMode] = useState<QuickOpenMode>(initialMode);
   const [query, setQuery] = useState("");
   const [allFiles, setAllFiles] = useState<string[]>([]);
@@ -131,8 +133,8 @@ export function QuickOpenModal({
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
               mode === "files"
-                ? "Quick open file by path (Ctrl+P)..."
-                : "Search text across all files (Ctrl+Shift+F)..."
+                ? tr.quickOpenPlaceholder
+                : tr.grepPlaceholder
             }
           />
           <div className="seg-group" style={{ padding: 2 }}>
@@ -142,7 +144,7 @@ export function QuickOpenModal({
               style={{ padding: "2px 8px", fontSize: 11 }}
               onClick={() => setMode("files")}
             >
-              Files
+              {tr.filesTab}
             </button>
             <button
               type="button"
@@ -150,7 +152,7 @@ export function QuickOpenModal({
               style={{ padding: "2px 8px", fontSize: 11 }}
               onClick={() => setMode("text")}
             >
-              Grep
+              {tr.grepTab}
             </button>
           </div>
           <span className="kbd-chip">ESC</span>
@@ -159,7 +161,7 @@ export function QuickOpenModal({
         <div className="cmd-list" style={{ maxHeight: 400 }}>
           {mode === "files" ? (
             filteredFiles.length === 0 ? (
-              <div className="hub-empty">No matching files found.</div>
+              <div className="hub-empty">{tr.noFiles}</div>
             ) : (
               filteredFiles.map((file, idx) => (
                 <button
@@ -176,11 +178,11 @@ export function QuickOpenModal({
               ))
             )
           ) : query.trim().length < 2 ? (
-            <div className="hub-empty">Type at least 2 characters to search across the worktree.</div>
+            <div className="hub-empty">{tr.typeTwoChars}</div>
           ) : searching ? (
-            <div className="hub-empty">Searching...</div>
+            <div className="hub-empty">{tr.searching}</div>
           ) : textMatches.length === 0 ? (
-            <div className="hub-empty">No matches for "{query.trim()}".</div>
+            <div className="hub-empty">{tr.noMatchesFor(query.trim())}</div>
           ) : (
             textMatches.map((m, idx) => (
               <button

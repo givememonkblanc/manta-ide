@@ -303,14 +303,37 @@ pub fn resolve_manta_bin() -> String {
     "manta".to_string()
 }
 
+/// Full path of an agent CLI (`codex`, `agy`) on Windows, where npm installs it as `name.cmd` and
+/// `CreateProcess` would only look for `name.exe`. Elsewhere, or when not found, the bare name.
+pub fn resolve_cli_path(name: &str) -> String {
+    if cfg!(windows) {
+        let path_var = std::env::var("PATH").unwrap_or_default();
+        if let Some(found) = crate::env::find_in_path(name, &path_var) {
+            return found.to_string_lossy().to_string();
+        }
+    }
+    name.to_string()
+}
+
+/// argv that starts `program` under a pseudo console. A `.cmd`/`.bat` wrapper is not an
+/// executable image, so it has to run through `cmd.exe`.
+pub fn cli_argv(program: &str) -> Vec<String> {
+    let lower = program.to_ascii_lowercase();
+    if lower.ends_with(".cmd") || lower.ends_with(".bat") {
+        vec!["cmd.exe".into(), "/d".into(), "/c".into(), program.to_string()]
+    } else {
+        vec![program.to_string()]
+    }
+}
+
 fn resolve_preset_cmd(preset: &str) -> (String, Vec<String>) {
     let manta = resolve_manta_bin();
     match preset {
         "manta-native" => ("manta (native)".into(), vec![manta, "--backend".into(), "native".into()]),
         "manta-agy" => ("manta (agy)".into(), vec![manta, "--backend".into(), "agy".into()]),
         "manta-codex" => ("manta (codex)".into(), vec![manta, "--backend".into(), "codex".into()]),
-        "agy" => ("agy".into(), vec!["agy".into()]),
-        "codex" => ("codex".into(), vec!["codex".into()]),
+        "agy" => ("agy".into(), cli_argv(&resolve_cli_path("agy"))),
+        "codex" => ("codex".into(), cli_argv(&resolve_cli_path("codex"))),
         _ => {
             #[cfg(windows)]
             {
@@ -540,6 +563,18 @@ fn spawn_os_pty(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cmd_and_bat_wrappers_run_through_cmd_exe() {
+        assert_eq!(cli_argv("codex"), vec!["codex".to_string()]);
+        assert_eq!(cli_argv(r"C:\bin\codex.exe"), vec![r"C:\bin\codex.exe".to_string()]);
+        let wrapped = cli_argv(r"C:\Users\U\AppData\Roaming\npm\codex.CMD");
+        assert_eq!(&wrapped[..3], ["cmd.exe", "/d", "/c"]);
+        assert_eq!(wrapped[3], r"C:\Users\U\AppData\Roaming\npm\codex.CMD");
+        assert_eq!(cli_argv("agy.bat").len(), 4);
+        // Off Windows (and for unknown names) the bare name is kept so the OS reports the error.
+        assert_eq!(resolve_cli_path("definitely-not-installed-xyz"), "definitely-not-installed-xyz");
+    }
 
     #[test]
     fn spawns_real_pty_and_captures_output() {

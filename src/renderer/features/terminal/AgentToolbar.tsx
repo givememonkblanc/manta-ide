@@ -112,7 +112,7 @@ export function AgentToolbar({
               <button
                 key={preset.id}
                 className={`preset-btn ${preset.id === "manta-native" ? "primary" : ""}`}
-                title={preset.description}
+                title={s.presetDescription[preset.id]}
                 onClick={() => onSpawnPreset(preset.id)}
               >
                 {preset.id === "shell" ? <Terminal size={13} /> : <Sparkles size={13} />}
@@ -127,7 +127,7 @@ export function AgentToolbar({
             <button
               className={`icon-btn ${tasksOpen ? "split-toggle active" : ""}`}
               style={{ marginBottom: 0 }}
-              title="Run project tasks (package.json / Cargo / Makefile / manta.json)"
+              title={s.tasksTitle}
               onClick={() => setTasksOpen((v) => !v)}
             >
               <Play size={13} />
@@ -135,7 +135,7 @@ export function AgentToolbar({
             </button>
             {tasksOpen && (
               <div className="task-popover">
-                <div className="task-popover-head">Workspace Tasks</div>
+                <div className="task-popover-head">{s.tasksHead}</div>
                 {tasks.map((t) => (
                   <button
                     key={`${t.source}:${t.name}`}
@@ -158,7 +158,7 @@ export function AgentToolbar({
           <button
             className="icon-btn"
             onClick={onOpenQuickSearch}
-            title="Quick Open / Cross-file Search (Ctrl+P / Ctrl+Shift+F)"
+            title={s.quickSearchTitle}
           >
             <Search size={14} />
           </button>
@@ -177,7 +177,7 @@ export function AgentToolbar({
           <button
             className="icon-btn"
             onClick={onToggleInspector}
-            title={inspectorOpen ? "Hide Inspector (Ctrl+Shift+I)" : "Show Inspector (Ctrl+Shift+I)"}
+            title={inspectorOpen ? s.hideInspector : s.showInspector}
           >
             {inspectorOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
           </button>

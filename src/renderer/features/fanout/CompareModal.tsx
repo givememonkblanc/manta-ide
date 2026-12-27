@@ -3,13 +3,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FanoutGroup, FanoutMember } from "../../../shared/fanout";
 import type { BranchChangeEntry, BranchSummary } from "../../../shared/types";
 import {
-  checkLabel,
   checkPassed,
   detectCheckCommand,
   formatDuration,
   type CheckState,
 } from "../../../shared/check";
-import { STATUS_LABEL, type WorktreeStatus } from "../../../shared/worktreeStatus";
+import type { WorktreeStatus } from "../../../shared/worktreeStatus";
+import { useStrings } from "../../i18n";
 import { MergeModal } from "../modals/MergeModal";
 import { FANOUT_AGENTS } from "./agents";
 
@@ -45,6 +45,7 @@ export function CompareModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const tr = useStrings();
   const [command, setCommand] = useState("");
   const [checks, setChecks] = useState<Record<string, CheckState>>({});
   const runningAll = useRef(false);
@@ -135,9 +136,9 @@ export function CompareModal({
       <div className="compare-card" onClick={(e) => e.stopPropagation()}>
         <div className="compare-head">
           <h3>
-            Compare results — <code>{group.group}</code>
+            {tr.compareResults} — <code>{group.group}</code>
           </h3>
-          <button className="icon-btn" onClick={onClose} title="Close">
+          <button className="icon-btn" onClick={onClose} title={tr.close}>
             ✕
           </button>
         </div>
@@ -145,21 +146,22 @@ export function CompareModal({
         {mergedAgent && (
           <div className="compare-banner">
             <span>
-              Merged <strong>{agentLabel(mergedAgent)}</strong>. Remove the other {others.length}{" "}
-              attempt{others.length === 1 ? "" : "s"} (worktrees and branches)?
+              {tr.compareMergedBefore}
+              <strong>{tr.fanoutAgentLabel(agentLabel(mergedAgent))}</strong>
+              {tr.compareMergedAfter(others.length)}
             </span>
             {confirmDiscard ? (
               <span className="compare-banner-actions">
                 <button className="preset-btn danger-btn" disabled={busy} onClick={() => void discardOthers()}>
-                  {busy ? "Removing..." : "Yes, discard them"}
+                  {busy ? tr.removing : tr.yesDiscard}
                 </button>
                 <button className="preset-btn" disabled={busy} onClick={() => setConfirmDiscard(false)}>
-                  Keep
+                  {tr.keep}
                 </button>
               </span>
             ) : (
               <button className="preset-btn" onClick={() => setConfirmDiscard(true)}>
-                Discard others…
+                {tr.discardOthers}
               </button>
             )}
           </div>
@@ -167,12 +169,12 @@ export function CompareModal({
         {error && <div className="error-banner">{error}</div>}
 
         <div className="compare-check-bar">
-          <label htmlFor="check-cmd">Check</label>
+          <label htmlFor="check-cmd">{tr.check}</label>
           <input
             id="check-cmd"
             className="compare-check-input"
             value={command}
-            placeholder="Command to verify each attempt, e.g. npm test"
+            placeholder={tr.checkPlaceholder}
             spellCheck={false}
             onChange={(e) => updateCommand(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void runAllChecks()}
@@ -181,9 +183,9 @@ export function CompareModal({
             className="preset-btn"
             disabled={!command.trim() || anyRunning}
             onClick={() => void runAllChecks()}
-            title="Runs the command in each attempt's worktree, one after another"
+            title={tr.runOnAllTitle}
           >
-            {anyRunning ? "Running..." : "Run on all"}
+            {anyRunning ? tr.running : tr.runOnAll}
           </button>
         </div>
 
@@ -256,6 +258,7 @@ function CompareColumn({
   onMerge,
   onChanged,
 }: ColumnProps) {
+  const tr = useStrings();
   const [showOutput, setShowOutput] = useState(false);
   const failed = check.kind === "done" && !checkPassed(check.result);
   const path = member.worktree.path;
@@ -296,7 +299,7 @@ function CompareColumn({
     void window.ide
       .gitBranchDiff(path, selected, summary.base)
       .then((d) => live && setDiff(d))
-      .catch(() => live && setDiff("(diff unavailable)"));
+      .catch(() => live && setDiff(tr.diffUnavailable));
     return () => {
       live = false;
     };
@@ -320,51 +323,48 @@ function CompareColumn({
   return (
     <section className={`compare-col ${merged ? "merged" : ""}`}>
       <header className="compare-col-head">
-        <strong title={member.worktree.branch}>{agentLabel(member.agentId)}</strong>
+        <strong title={member.worktree.branch}>{tr.fanoutAgentLabel(agentLabel(member.agentId))}</strong>
         {status !== "idle" && (
           <span className={`pill wt-status status-${status}`}>
             <span className="status-dot-mini" />
-            {STATUS_LABEL[status]}
+            {tr.statusLabel[status]}
           </span>
         )}
-        {merged && <span className="pill pill-live">merged</span>}
+        {merged && <span className="pill pill-live">{tr.mergedPill}</span>}
       </header>
       <div className="compare-stats">
         {summary ? (
-          <span>
-            {summary.ahead} commit{summary.ahead === 1 ? "" : "s"} · {summary.files} file
-            {summary.files === 1 ? "" : "s"}
-          </span>
+          <span>{tr.commitsFiles(summary.ahead, summary.files)}</span>
         ) : (
-          <span>no comparison</span>
+          <span>{tr.noComparison}</span>
         )}
-        {dirty > 0 && <span className="pill pill-dirty">{dirty} uncommitted</span>}
+        {dirty > 0 && <span className="pill pill-dirty">{tr.nUncommitted(dirty)}</span>}
       </div>
       <div className="compare-actions">
         <button className="preset-btn" onClick={onOpen}>
-          Open
+          {tr.open}
         </button>
         <button
           className="preset-btn"
           onClick={onRunCheck}
           disabled={!canRunCheck || check.kind === "running"}
-          title="Run the check command in this attempt's worktree"
+          title={tr.runCheckTitle}
         >
-          {check.kind === "running" ? "Checking..." : "Run check"}
+          {check.kind === "running" ? tr.checking : tr.runCheck}
         </button>
         {dirty > 0 && (
           <button
             className="preset-btn"
             onClick={() => void commitAll()}
             disabled={committing}
-            title="Commit this agent's uncommitted work so it can be compared and merged"
+            title={tr.commitChangesTitle}
           >
-            {committing ? "Committing..." : "Commit changes"}
+            {committing ? tr.committing : tr.commitChanges}
           </button>
         )}
         {summary && summary.ahead > 0 && dirty === 0 && !merged && canMerge && (
           <button className="preset-btn primary" onClick={() => onMerge(summary, dirty)}>
-            {failed ? "Merge anyway" : "Merge this one"}
+            {failed ? tr.mergeAnyway : tr.mergeThisOne}
           </button>
         )}
       </div>
@@ -372,20 +372,20 @@ function CompareColumn({
       {check.kind !== "idle" && (
         <div className={`compare-check check-${check.kind === "done" ? (checkPassed(check.result) ? "pass" : "fail") : check.kind}`}>
           <div className="compare-check-row">
-            {check.kind === "running" && <span>Running check…</span>}
-            {check.kind === "error" && <span title={check.message}>Could not run: {check.message}</span>}
+            {check.kind === "running" && <span>{tr.runningCheck}</span>}
+            {check.kind === "error" && <span title={check.message}>{tr.couldNotRun(check.message)}</span>}
             {check.kind === "done" && (
               <>
-                <strong>{checkLabel(check.result)}</strong>
+                <strong>{tr.checkResult(check.result.timedOut, check.result.exitCode)}</strong>
                 <span>{formatDuration(check.result.durationMs)}</span>
                 <button className="link-btn" onClick={() => setShowOutput((v) => !v)}>
-                  {showOutput ? "Hide output" : "Show output"}
+                  {showOutput ? tr.hideOutput : tr.showOutput}
                 </button>
               </>
             )}
           </div>
           {check.kind === "done" && showOutput && (
-            <pre className="compare-check-output">{check.result.output || "(no output)"}</pre>
+            <pre className="compare-check-output">{check.result.output || tr.noOutput}</pre>
           )}
         </div>
       )}
@@ -393,8 +393,8 @@ function CompareColumn({
         {changes.length === 0 ? (
           <div className="compare-empty">
             {dirty > 0
-              ? "Nothing committed yet. Commit the changes to compare them."
-              : "No committed changes yet."}
+              ? tr.nothingCommittedYet
+              : tr.noCommittedYet}
           </div>
         ) : (
           changes.map((c) => (
@@ -425,7 +425,7 @@ function CompareColumn({
             );
           })
         ) : (
-          <div className="compare-empty">{selected ? "Loading..." : "Select a file to see its diff."}</div>
+          <div className="compare-empty">{selected ? tr.loading : tr.selectFileDiff}</div>
         )}
       </div>
     </section>

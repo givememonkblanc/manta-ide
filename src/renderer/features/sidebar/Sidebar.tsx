@@ -1,9 +1,9 @@
-import { Folder, FolderGit2, FolderPlus, GitBranch, Plus, RefreshCw, Split, Trash2 } from "lucide-react";
+import { Folder, FolderGit2, FolderPlus, GitBranch, Plus, RefreshCw, Split, Trash2, X } from "lucide-react";
 
 import type { FanoutGroup } from "../../../shared/fanout";
 
 import type { RepoState, TerminalSessionInfo, WorktreeInfo } from "../../../shared/types";
-import { STATUS_LABEL, type WorktreeStatus } from "../../../shared/worktreeStatus";
+import type { WorktreeStatus } from "../../../shared/worktreeStatus";
 import { getStrings, type UiLang } from "../../i18n";
 
 interface SidebarProps {
@@ -115,7 +115,7 @@ export function Sidebar({
                     className="icon-btn"
                     style={{ padding: "2px 5px" }}
                     onClick={() => onOpenNewWorktree(repo)}
-                    title="New Git Worktree"
+                    title={s.newWorktreeTitle}
                   >
                     <Plus size={13} />
                   </button>
@@ -125,7 +125,7 @@ export function Sidebar({
                     className="icon-btn"
                     style={{ padding: "2px 5px" }}
                     onClick={() => onOpenFanout(repo)}
-                    title="Fan out a task to several agents and compare the results"
+                    title={s.fanoutTitle}
                   >
                     <Split size={13} />
                   </button>
@@ -134,9 +134,10 @@ export function Sidebar({
                   className="icon-btn"
                   style={{ padding: "2px 5px" }}
                   onClick={() => onRemoveRepo(repo.path)}
-                  title="Remove repo from sidebar"
+                  title={s.removeRepoTitle}
+                  aria-label={s.removeRepoTitle}
                 >
-                  <Trash2 size={12} />
+                  <X size={13} />
                 </button>
               </div>
             </div>
@@ -150,10 +151,10 @@ export function Sidebar({
                       key={g.group}
                       className="fanout-row"
                       onClick={() => onOpenCompare(g)}
-                      title="Compare the results side by side"
+                      title={s.compareTitle}
                     >
                       <span className="fanout-name">⑂ {g.group}</span>
-                      <span>{g.members.length} agents · Compare</span>
+                      <span>{s.fanoutRow(g.members.length)}</span>
                     </button>
                   ))}
               </div>
@@ -182,7 +183,7 @@ export function Sidebar({
                     {!wt.isMain && (
                       <button
                         className="wt-del"
-                        title="Remove worktree"
+                        title={s.removeWorktreeTitle}
                         onClick={(e) => {
                           e.stopPropagation();
                           onRequestRemoveWorktree(repo.path, wt);
@@ -194,7 +195,7 @@ export function Sidebar({
                   </div>
                   <div className="wt-meta">
                     <span style={{ fontFamily: "var(--font-mono)" }}>
-                      {repo.isGit ? wt.head || "HEAD" : "folder"}
+                      {repo.isGit ? wt.head || "HEAD" : s.folderHint}
                     </span>
                     <div className="wt-badges">
                       {wt.isMain && repo.isGit && <span className="pill pill-main">main</span>}
@@ -204,10 +205,10 @@ export function Sidebar({
                       {status !== "idle" && (
                         <span className={`pill wt-status status-${status}`}>
                           <span className="status-dot-mini" />
-                          {STATUS_LABEL[status]}
+                          {s.statusLabel[status]}
                         </span>
                       )}
-                      {unread && status === "idle" && <span className="pill pill-unread">new</span>}
+                      {unread && status === "idle" && <span className="pill pill-unread">{s.pillNew}</span>}
                       {live > 0 && <span className="pill pill-live">● {live}</span>}
                     </div>
                   </div>

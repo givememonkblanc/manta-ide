@@ -11,6 +11,7 @@ import type {
   WorktreeInfo,
   WorkspaceTask,
 } from "../../shared/types";
+import { currentStrings } from "../i18n";
 
 interface UseWorkspaceStateOptions {
   sidebarWidth: number;
@@ -303,17 +304,21 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
     setBannerNotice(null);
     setOpeningFolder(true);
     try {
-      const picked = await window.ide.pickRepoFolder();
+      const picked = await window.ide.pickRepoFolder(currentStrings().pickFolderDialogTitle);
       if (!picked) return;
+      // The dialog is closed; say what is happening while Git state is read.
+      const pickedName = picked.split(/[\\/]/).filter(Boolean).pop() ?? picked;
+      setBannerNotice(currentStrings().loadingFolder(pickedName));
       const updated = await window.ide.addRepo(picked);
       setRepos(updated);
       const added =
         updated.find((r) => r.worktrees.some((w) => w.path === picked)) ?? updated.at(-1);
       if (added?.worktrees[0]) setActiveWorktreePath(added.worktrees[0].path);
       if (added) {
-        showNotice(onOpenedName ? onOpenedName(added.name) : `Opened "${added.name}".`);
+        showNotice((onOpenedName ?? currentStrings().openedFolder)(added.name));
       }
     } catch (err) {
+      setBannerNotice(null);
       setBannerError(err instanceof Error ? err.message : String(err));
     } finally {
       setOpeningFolder(false);
@@ -322,8 +327,10 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
 
   const removeRepo = useCallback(
     async (repoPath: string) => {
+      const removedName = repos.find((r) => r.path === repoPath)?.name;
       const updated = await window.ide.removeRepo(repoPath);
       setRepos(updated);
+      if (removedName) showNotice(currentStrings().removedFromList(removedName));
       if (
         activeWorktreePath &&
         !updated.some((r) => r.worktrees.some((w) => w.path === activeWorktreePath))
@@ -331,7 +338,7 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
         setActiveWorktreePath(updated[0]?.worktrees[0]?.path ?? null);
       }
     },
-    [activeWorktreePath],
+    [activeWorktreePath, repos, showNotice],
   );
 
   const createWorktree = useCallback(

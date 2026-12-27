@@ -350,7 +350,16 @@ pub mod win {
             DeleteProcThreadAttributeList(attr_list);
             if ok == 0 {
                 let err = std::io::Error::last_os_error();
-                return Err(fail(format!("Failed to start {}: {err}", cmd[0]), console, in_write, out_read));
+                // "File not found" alone does not say which file or why; name the lookup.
+                let hint = if err.kind() == std::io::ErrorKind::NotFound {
+                    format!(
+                        " — \"{0}\" was not found on PATH (looked for {0}.exe, {0}.cmd, {0}.bat). Install it, or open a new terminal tab and check that it runs there.",
+                        cmd[0]
+                    )
+                } else {
+                    String::new()
+                };
+                return Err(fail(format!("Failed to start {}: {err}{hint}", cmd[0]), console, in_write, out_read));
             }
             CloseHandle(pi.thread);
 

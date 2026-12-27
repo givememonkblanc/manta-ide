@@ -1,6 +1,8 @@
 import type { RefObject } from "react";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 
+import { useStrings } from "../../i18n";
+
 interface TerminalSearchBarProps {
   inputRef: RefObject<HTMLInputElement | null>;
   query: string;
@@ -18,6 +20,7 @@ export function TerminalSearchBar({
   onPrev,
   onClose,
 }: TerminalSearchBarProps) {
+  const tr = useStrings();
   return (
     <div className="term-search-bar">
       <Search size={12} color="var(--ink-subtle)" />
@@ -25,7 +28,7 @@ export function TerminalSearchBar({
         ref={inputRef}
         className="term-search-input"
         value={query}
-        placeholder="Find in terminal..."
+        placeholder={tr.findInTerminal}
         onChange={(e) => onQueryChange(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
@@ -37,13 +40,13 @@ export function TerminalSearchBar({
           }
         }}
       />
-      <button className="row-act-btn" title="Previous match" onClick={onPrev}>
+      <button className="row-act-btn" title={tr.prevMatch} onClick={onPrev}>
         <ChevronUp size={13} />
       </button>
-      <button className="row-act-btn" title="Next match" onClick={onNext}>
+      <button className="row-act-btn" title={tr.nextMatch} onClick={onNext}>
         <ChevronDown size={13} />
       </button>
-      <button className="row-act-btn" title="Close (Esc)" onClick={onClose}>
+      <button className="row-act-btn" title={tr.closeEsc} onClick={onClose}>
         <X size={12} />
       </button>
     </div>

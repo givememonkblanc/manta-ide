@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Columns2, RotateCw, Rows2, Search, X } from "lucide-react";
 
 import type { SplitDirection, TerminalSessionInfo } from "../../../shared/types";
+import { useStrings } from "../../i18n";
 
 interface TerminalTabStripProps {
   tabs: TerminalSessionInfo[];
@@ -34,6 +35,7 @@ export function TerminalTabStrip({
   onToggleSplit,
   onToggleSplitDirection,
 }: TerminalTabStripProps) {
+  const tr = useStrings();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
 
@@ -60,7 +62,7 @@ export function TerminalTabStrip({
                 setEditingId(tab.id);
                 setTitleDraft(tab.title);
               }}
-              title="Double-click to rename tab"
+              title={tr.renameTabTitle}
             >
               <span
                 className={`status-dot ${hasUnread ? "unread" : tab.running ? "live" : ""}`}
@@ -81,11 +83,11 @@ export function TerminalTabStrip({
               ) : (
                 <span>{tab.title}</span>
               )}
-              {isSplit && <span className="split-tag">split</span>}
+              {isSplit && <span className="split-tag">{tr.splitTag}</span>}
               {!tab.running && (
                 <button
                   className="tab-close"
-                  title="Restart exited session"
+                  title={tr.restartSession}
                   onClick={(e) => {
                     e.stopPropagation();
                     onRestartSession(tab.id);
@@ -96,7 +98,7 @@ export function TerminalTabStrip({
               )}
               <button
                 className="tab-close"
-                title="Close tab (Ctrl+Shift+W)"
+                title={tr.closeTab}
                 onClick={(e) => {
                   e.stopPropagation();
                   onCloseSession(tab.id);
@@ -112,7 +114,7 @@ export function TerminalTabStrip({
         <button
           className={`icon-btn split-toggle ${searchOpen ? "active" : ""}`}
           onClick={onToggleSearch}
-          title="Find in terminal (Ctrl+F)"
+          title={tr.findInTerminalTitle}
         >
           <Search size={13} />
         </button>
@@ -122,8 +124,8 @@ export function TerminalTabStrip({
             onClick={onToggleSplitDirection}
             title={
               splitDirection === "horizontal"
-                ? "Switch to top/bottom split"
-                : "Switch to left/right split"
+                ? tr.switchSplitTopBottom
+                : tr.switchSplitLeftRight
             }
           >
             {splitDirection === "horizontal" ? <Rows2 size={13} /> : <Columns2 size={13} />}
@@ -134,12 +136,12 @@ export function TerminalTabStrip({
           onClick={onToggleSplit}
           title={
             effectiveSplitId
-              ? "Close split pane (Ctrl+Shift+\\)"
-              : "Split terminal (Ctrl+Shift+\\)"
+              ? tr.closeSplit
+              : tr.splitTerminal
           }
         >
           {splitDirection === "vertical" ? <Rows2 size={14} /> : <Columns2 size={14} />}
-          <span>{effectiveSplitId ? "Unsplit" : "Split"}</span>
+          <span>{effectiveSplitId ? tr.unsplit : tr.split}</span>
         </button>
       </div>
     </div>

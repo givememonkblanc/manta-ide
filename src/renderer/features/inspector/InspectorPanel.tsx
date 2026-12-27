@@ -65,7 +65,7 @@ export function InspectorPanel({
         <button
           className="icon-btn"
           onClick={() => setRefreshTick((t) => t + 1)}
-          title="Refresh inspector"
+          title={getStrings(lang).refreshInspector}
         >
           <RefreshCw size={13} />
         </button>
@@ -75,7 +75,7 @@ export function InspectorPanel({
         <PreviewTab url={previewUrl} onUrlChange={onPreviewUrlChange} />
       ) : !worktreePath ? (
         <div className="empty-stage" style={{ fontSize: 12 }}>
-          No active worktree selected.
+          {getStrings(lang).noActiveWorktree}
         </div>
       ) : activeTab === "changes" ? (
         <ChangesTab

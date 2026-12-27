@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, FileCode2, Folder, Pencil, Save } from "lucide-react";
 
 import type { FileTreeEntry } from "../../../../shared/types";
+import { currentStrings, useStrings } from "../../../i18n";
 
 interface FilesTabProps {
   worktreePath: string;
@@ -11,6 +12,7 @@ interface FilesTabProps {
 }
 
 export function FilesTab({ worktreePath, refreshTick, jumpTarget, onFileSaved }: FilesTabProps) {
+  const tr = useStrings();
   const [rootEntries, setRootEntries] = useState<FileTreeEntry[]>([]);
   const [expandedDirs, setExpandedDirs] = useState<Record<string, FileTreeEntry[]>>({});
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
@@ -90,7 +92,7 @@ export function FilesTab({ worktreePath, refreshTick, jumpTarget, onFileSaved }:
         setFileContent(res.content);
         setFileTruncated(res.truncated);
       } catch (e) {
-        setFileContent(`Error reading file: ${String(e)}`);
+        setFileContent(currentStrings().fileReadError(String(e)));
         setFileTruncated(false);
       }
     },
@@ -173,9 +175,9 @@ export function FilesTab({ worktreePath, refreshTick, jumpTarget, onFileSaved }:
       <div className="inspector-list">{renderTree(rootEntries)}</div>
       <div className="inspector-viewer">
         <div className="viewer-header">
-          <span>{selectedFile ?? "File Viewer"}</span>
+          <span>{selectedFile ?? tr.fileViewer}</span>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            {fileTruncated && <span style={{ color: "var(--amber)" }}>truncated (256KB)</span>}
+            {fileTruncated && <span style={{ color: "var(--amber)" }}>{tr.truncated}</span>}
             {canEditSelected && !editing && (
               <button
                 className="icon-btn"
@@ -186,7 +188,7 @@ export function FilesTab({ worktreePath, refreshTick, jumpTarget, onFileSaved }:
                 }}
               >
                 <Pencil size={11} />
-                <span>Edit</span>
+                <span>{tr.edit}</span>
               </button>
             )}
             {editing && (
@@ -196,7 +198,7 @@ export function FilesTab({ worktreePath, refreshTick, jumpTarget, onFileSaved }:
                   style={{ padding: "2px 6px", fontSize: 11 }}
                   onClick={() => setEditing(false)}
                 >
-                  Cancel
+                  {tr.cancel}
                 </button>
                 <button
                   className="preset-btn primary"
@@ -205,7 +207,7 @@ export function FilesTab({ worktreePath, refreshTick, jumpTarget, onFileSaved }:
                   onClick={() => void handleSaveFile()}
                 >
                   <Save size={11} />
-                  <span>{saving ? "Saving..." : "Save"}</span>
+                  <span>{saving ? tr.saving : tr.save}</span>
                 </button>
               </>
             )}
@@ -242,7 +244,7 @@ export function FilesTab({ worktreePath, refreshTick, jumpTarget, onFileSaved }:
             })
           ) : (
             <div style={{ padding: 12, color: "var(--ink-subtle)" }}>
-              Select a file above to view or edit its contents.
+              {tr.selectFile}
             </div>
           )}
         </div>

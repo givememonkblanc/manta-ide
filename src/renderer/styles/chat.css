@@ -399,3 +399,27 @@
 }
 
 .chat-restored-note { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--border, rgba(255,255,255,.12)); border-radius: 8px; background: color-mix(in srgb, var(--primary) 8%, transparent); color: var(--ink-muted); font-size: 12px; line-height: 1.5; }
+
+.chat-model-setup {
+  max-width: 780px;
+  margin: 0 auto 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--hairline-strong);
+  border-left: 3px solid var(--primary);
+  border-radius: 8px;
+  background: var(--surface-1);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.chat-model-setup p {
+  margin: 4px 0 0;
+  color: var(--ink-subtle);
+}
+
+.chat-model-setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}

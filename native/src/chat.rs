@@ -80,9 +80,12 @@ impl AcpSession {
         let mut child = command.spawn().map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 let name = Path::new(cmd).file_name().and_then(|s| s.to_str()).unwrap_or(cmd);
-                format!(
-                    "CLI \"{name}\" was not found on PATH. Install Manta CLI (https://github.com/givememonkblanc/manta) or switch to Terminal."
-                )
+                let install = if name.to_ascii_lowercase().starts_with("agy") {
+                    "Install Antigravity (https://antigravity.google)"
+                } else {
+                    "Install Manta CLI (https://github.com/givememonkblanc/manta)"
+                };
+                format!("CLI \"{name}\" was not found on PATH. {install} or switch to Terminal.")
             } else {
                 e.to_string()
             }
@@ -879,7 +882,7 @@ fn run_persistent_acp_turn(
             let (cmd, args): (String, Vec<String>) = if let Some((c, a)) = acp_override {
                 (c.clone(), a.clone())
             } else if backend == "manta-agy" {
-                ("agy".into(), vec!["acp".into()])
+                (crate::terminal::resolve_cli_path("agy"), vec!["acp".into()])
             } else {
                 (
                     resolve_manta_bin(),

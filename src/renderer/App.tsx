@@ -22,10 +22,10 @@ import { useIdeShortcuts } from "./hooks/useIdeShortcuts";
 import { usePaneResize } from "./hooks/usePaneResize";
 import { useWorkspaceState } from "./hooks/useWorkspaceState";
 import { useWorktreeStatus } from "./hooks/useWorktreeStatus";
-import { detectInitialLang, getStrings, saveLang, type UiLang } from "./i18n";
+import { currentStrings, setLang, useLang, useStrings, type UiLang } from "./i18n";
 
 export function App() {
-  const [lang, setLang] = useState<UiLang>(detectInitialLang);
+  const lang = useLang();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth >= 960 : true,
@@ -68,13 +68,10 @@ export function App() {
     },
   });
 
-  const strings = useMemo(() => getStrings(lang), [lang]);
+  const strings = useStrings();
   const toggleLang = () => {
-    setLang((prev) => {
-      const next: UiLang = prev === "ko" ? "en" : "ko";
-      saveLang(next);
-      return next;
-    });
+    const next: UiLang = lang === "ko" ? "en" : "ko";
+    setLang(next);
   };
   const handleAddRepo = () => void ws.addRepo(strings.openedFolder);
 
@@ -100,11 +97,7 @@ export function App() {
       .checkUpdate()
       .then((res) => {
         if (cancelled || !res?.updateAvailable || !res.latest) return;
-        const msg =
-          lang === "ko"
-            ? `새 Manta IDE 버전(${res.latest})이 출시되었습니다 — ${res.url || "GitHub Releases"}`
-            : `New Manta IDE release available (${res.latest}) — ${res.url || "GitHub Releases"}`;
-        ws.setBannerNotice(msg);
+        ws.setBannerNotice(currentStrings().updateAvailable(res.latest, res.url || ""));
       })
       .catch(() => {});
     return () => {
@@ -165,8 +158,8 @@ export function App() {
   const paletteCommands: PaletteCommand[] = useMemo(() => {
     const list: PaletteCommand[] = AGENT_PRESETS.map((preset) => ({
       id: `spawn-${preset.id}`,
-      group: "Agent",
-      label: `Launch ${preset.label}`,
+      group: strings.groupAgent,
+      label: strings.cmdLaunch(strings.presetLabel[preset.id]),
       hint: preset.shortLabel,
       run: () => void ws.spawnPreset(preset.id),
     }));
@@ -176,49 +169,49 @@ export function App() {
     };
 
     list.push(
-      { id: "mode-chat", group: "View", label: "Switch to Web Chat Mode", run: () => setStageMode("chat") },
-      { id: "mode-terminal", group: "View", label: "Switch to Terminal PTY Mode", run: () => setStageMode("terminal") },
-      { id: "environment-check", group: "Help", label: "Check Environment (git, agent CLIs)", run: () => setEnvOpen(true) },
+      { id: "mode-chat", group: strings.groupView, label: strings.cmdModeChat, run: () => setStageMode("chat") },
+      { id: "mode-terminal", group: strings.groupView, label: strings.cmdModeTerminal, run: () => setStageMode("terminal") },
+      { id: "environment-check", group: strings.groupHelp, label: strings.cmdEnvCheck, run: () => setEnvOpen(true) },
       {
         id: "quick-open-files",
-        group: "Search",
-        label: "Quick Open File...",
+        group: strings.groupSearch,
+        label: strings.cmdQuickOpen,
         hint: "Ctrl+P",
         run: () => { if (ws.activeWorktreePath) setQuickOpenMode("files"); },
       },
       {
         id: "quick-open-grep",
-        group: "Search",
-        label: "Search Text Across Files...",
+        group: strings.groupSearch,
+        label: strings.cmdSearchText,
         hint: "Ctrl+Shift+F",
         run: () => { if (ws.activeWorktreePath) setQuickOpenMode("text"); },
       },
       {
         id: "split-pane",
-        group: "View",
-        label: ws.splitSessionId ? "Unsplit Terminal" : "Split Terminal",
+        group: strings.groupView,
+        label: ws.splitSessionId ? strings.cmdUnsplit : strings.cmdSplit,
         hint: "Ctrl+Shift+\\",
         run: () => void ws.toggleSplit(),
       },
       {
         id: "split-dir",
-        group: "View",
-        label: splitDirection === "horizontal" ? "Switch Split to Top / Bottom" : "Switch Split to Left / Right",
+        group: strings.groupView,
+        label: splitDirection === "horizontal" ? strings.cmdSplitTopBottom : strings.cmdSplitLeftRight,
         run: () => setSplitDirection((d) => (d === "horizontal" ? "vertical" : "horizontal")),
       },
-      { id: "tab-changes", group: "Inspector", label: "Open Git Changes & Diff", run: openTab("changes") },
-      { id: "tab-files", group: "Inspector", label: "Open Workspace Files & Editor", run: openTab("files") },
-      { id: "tab-preview", group: "Inspector", label: "Open Embedded Web Preview", run: openTab("preview") },
-      { id: "toggle-sidebar", group: "View", label: "Toggle Sidebar", hint: "Ctrl+Shift+B", run: () => setSidebarOpen((v) => !v) },
-      { id: "toggle-inspector", group: "View", label: "Toggle Right Inspector", hint: "Ctrl+Shift+I", run: () => setInspectorOpen((v) => !v) },
-      { id: "add-repo", group: "Workspace", label: "Add Git Repository or Folder...", run: () => void ws.addRepo() },
+      { id: "tab-changes", group: strings.groupInspector, label: strings.cmdOpenChanges, run: openTab("changes") },
+      { id: "tab-files", group: strings.groupInspector, label: strings.cmdOpenFiles, run: openTab("files") },
+      { id: "tab-preview", group: strings.groupInspector, label: strings.cmdOpenPreview, run: openTab("preview") },
+      { id: "toggle-sidebar", group: strings.groupView, label: strings.cmdToggleSidebar, hint: "Ctrl+Shift+B", run: () => setSidebarOpen((v) => !v) },
+      { id: "toggle-inspector", group: strings.groupView, label: strings.cmdToggleInspector, hint: "Ctrl+Shift+I", run: () => setInspectorOpen((v) => !v) },
+      { id: "add-repo", group: strings.groupWorkspace, label: strings.cmdAddRepo, run: () => void ws.addRepo(strings.openedFolder) },
     );
 
     for (const task of ws.tasks) {
       list.push({
         id: `task-${task.source}-${task.name}`,
-        group: "Task",
-        label: `Run ${task.name}`,
+        group: strings.groupTask,
+        label: strings.cmdRunTask(task.name),
         hint: task.source,
         run: () => void ws.runTask(task),
       });
@@ -226,22 +219,22 @@ export function App() {
     for (const repo of ws.repos) {
       if (repo.isGit) {
         list.push(
-          { id: `new-wt-${repo.path}`, group: "Worktree", label: `New Git Worktree in ${repo.name}...`, run: () => setModalRepo(repo) },
-          { id: `fanout-${repo.path}`, group: "Worktree", label: `Fan out a task to several agents in ${repo.name}...`, run: () => setFanoutRepo(repo) },
+          { id: `new-wt-${repo.path}`, group: strings.groupWorktree, label: strings.cmdNewWorktreeIn(repo.name), run: () => setModalRepo(repo) },
+          { id: `fanout-${repo.path}`, group: strings.groupWorktree, label: strings.cmdFanoutIn(repo.name), run: () => setFanoutRepo(repo) },
         );
       }
       for (const wt of repo.worktrees) {
         list.push({
           id: `wt-${wt.path}`,
-          group: "Switch",
+          group: strings.groupSwitch,
           label: `${repo.name} / ${wt.branch}`,
-          hint: wt.head || "folder",
+          hint: wt.head || strings.folderHint,
           run: () => ws.setActiveWorktreePath(wt.path),
         });
       }
     }
     return list;
-  }, [ws, splitDirection]);
+  }, [ws, splitDirection, strings]);
 
   return (
     <div className="ide-shell">

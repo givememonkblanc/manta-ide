@@ -220,7 +220,11 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
             st.renderer_booted.store(true, Ordering::Release);
             Ok(st.store.lock().unwrap().list_repos())
         }
-        "pickRepoFolder" => Ok(git::pick_folder_dialog().map(Json::Str).unwrap_or(Json::Null)),
+        "pickRepoFolder" => {
+            // Resolve the start folder first so the store lock is not held while the dialog is open.
+            let start = st.store.lock().unwrap().picker_start_dir();
+            Ok(git::pick_folder_dialog(start.as_deref(), opt_s(0)).map(Json::Str).unwrap_or(Json::Null))
+        }
         "addRepo" => st.store.lock().unwrap().add_repo(s(0)),
         "removeRepo" => Ok(st.store.lock().unwrap().remove_repo(s(0))),
         "createWorktree" => {
@@ -290,6 +294,7 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
         "undoMerge" => git::undo_merge(args.first().ok_or("Missing undoMerge params")?),
         "runCheck" => crate::check::run_check_json(s(0), s(1), args.get(2).and_then(Json::as_i64).filter(|v| *v > 0).map(|v| v as u64)),
         "checkEnvironment" => Ok(crate::env::check_environment()),
+        "checkModelConnection" => Ok(crate::env::check_model_connection()),
         "gitStatus" => Ok(git::git_status(s(0))),
         "gitDiff" => Ok(Json::from(git::git_diff(s(0), opt_s(1)))),
         "gitStage" => {

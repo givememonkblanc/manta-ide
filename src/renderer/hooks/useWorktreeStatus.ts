@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChatThread, RepoState, TerminalSessionInfo } from "../../shared/types";
 import {
   deriveWorktreeStatus,
-  STATUS_LABEL,
   type WorktreeStatus,
 } from "../../shared/worktreeStatus";
+import { currentStrings } from "../i18n";
 
 interface Options {
   repos: RepoState[];
@@ -138,14 +138,15 @@ function notify(
 ): void {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   const wt = repos.flatMap((r) => r.worktrees).find((w) => w.path === worktreePath);
+  const tr = currentStrings();
   try {
-    const n = new Notification(`Manta IDE — ${wt?.branch ?? "worktree"}`, {
+    const n = new Notification(`Manta IDE — ${wt?.branch ?? tr.notifyWorktreeFallback}`, {
       body:
         status === "waiting"
-          ? "An agent is waiting for you."
+          ? tr.notifyWaiting
           : status === "failed"
-            ? "A session exited with an error."
-            : `Finished (${STATUS_LABEL[status]}).`,
+            ? tr.notifyFailed
+            : tr.notifyFinished(tr.statusLabel[status]),
     });
     n.onclick = () => {
       window.focus();

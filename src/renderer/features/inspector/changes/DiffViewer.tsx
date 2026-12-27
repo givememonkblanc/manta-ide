@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { MessageSquarePlus, Send } from "lucide-react";
 
+import { useStrings } from "../../../i18n";
+
 interface DiffViewerProps {
   selectedChange: string | null;
   diffText: string;
@@ -10,14 +12,15 @@ interface DiffViewerProps {
 export function DiffViewer({ selectedChange, diffText, onSubmitComment }: DiffViewerProps) {
   const [commentLineIdx, setCommentLineIdx] = useState<number | null>(null);
   const [commentDraft, setCommentDraft] = useState("");
+  const tr = useStrings();
 
   return (
     <div className="inspector-viewer">
       <div className="viewer-header">
-        <span>{selectedChange ? `diff — ${selectedChange}` : "Git Diff"}</span>
+        <span>{selectedChange ? `diff — ${selectedChange}` : tr.diffHeader}</span>
         {selectedChange && (
           <span style={{ color: "var(--ink-tertiary)", fontSize: 10.5 }}>
-            Click any line to comment → Agent
+            {tr.clickLineHint}
           </span>
         )}
       </div>
@@ -42,7 +45,7 @@ export function DiffViewer({ selectedChange, diffText, onSubmitComment }: DiffVi
                       setCommentDraft("");
                     }
                   }}
-                  title="Click to attach review comment for the active agent"
+                  title={tr.clickLineTitle}
                 >
                   <MessageSquarePlus size={10} className="diff-comment-icon" />
                   <span>{line || " "}</span>
@@ -64,7 +67,7 @@ export function DiffViewer({ selectedChange, diffText, onSubmitComment }: DiffVi
                       className="commit-input"
                       value={commentDraft}
                       onChange={(e) => setCommentDraft(e.target.value)}
-                      placeholder="Write review instruction to send to active agent..."
+                      placeholder={tr.reviewPlaceholder}
                       onKeyDown={(e) => {
                         if (e.key === "Escape") setCommentLineIdx(null);
                       }}
@@ -76,7 +79,7 @@ export function DiffViewer({ selectedChange, diffText, onSubmitComment }: DiffVi
                       disabled={!commentDraft.trim()}
                     >
                       <Send size={11} />
-                      <span>Send</span>
+                      <span>{tr.send}</span>
                     </button>
                   </form>
                 )}
@@ -85,7 +88,7 @@ export function DiffViewer({ selectedChange, diffText, onSubmitComment }: DiffVi
           })
         ) : (
           <div style={{ padding: 12, color: "var(--ink-subtle)" }}>
-            Select a changed file above to inspect its diff.
+            {tr.selectChangedFile}
           </div>
         )}
       </div>

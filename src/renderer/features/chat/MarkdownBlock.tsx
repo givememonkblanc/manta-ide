@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 
+import { useStrings } from "../../i18n";
+
 interface MarkdownBlockProps {
   text: string;
 }
@@ -24,10 +26,11 @@ function renderInline(line: string): React.ReactNode[] {
 
 function CodeFence({ lang, code }: { lang: string; code: string }) {
   const [copied, setCopied] = useState(false);
+  const tr = useStrings();
   return (
     <div className="md-code-block">
       <div className="md-code-head">
-        <span>{lang || "code"}</span>
+        <span>{lang || tr.codeLabel}</span>
         <button
           type="button"
           className="icon-btn"
@@ -44,7 +47,7 @@ function CodeFence({ lang, code }: { lang: string; code: string }) {
           }}
         >
           {copied ? <Check size={11} /> : <Copy size={11} />}
-          <span>{copied ? "Copied" : "Copy"}</span>
+          <span>{copied ? tr.copied : tr.copy}</span>
         </button>
       </div>
       <pre className="md-code-pre">

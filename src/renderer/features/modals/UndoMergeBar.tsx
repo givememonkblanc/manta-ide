@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Undo2, X } from "lucide-react";
 
 import type { MergeResult } from "../../../shared/types";
+import { useStrings } from "../../i18n";
 import { dismissMerge, useLastMerge } from "../../lib/lastMerge";
 
 interface UndoMergeBarProps {
@@ -11,6 +12,7 @@ interface UndoMergeBarProps {
 
 /** Floating confirmation after a merge, with a one-click undo while that is still safe. */
 export function UndoMergeBar({ onUndone }: UndoMergeBarProps) {
+  const tr = useStrings();
   const merge = useLastMerge();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,8 +51,8 @@ export function UndoMergeBar({ onUndone }: UndoMergeBarProps) {
       });
       setDone(
         out.restoredWorktreePath
-          ? `Merge undone. ${m.branch} is back as a worktree.`
-          : `Merge undone. ${m.base} is back to how it was.`,
+          ? tr.undoneWorktree(m.branch)
+          : tr.undoneBase(m.base),
       );
       onUndone();
     } catch (e) {
@@ -66,12 +68,16 @@ export function UndoMergeBar({ onUndone }: UndoMergeBarProps) {
       ) : merge ? (
         <>
           <span className="undo-bar-text">
-            Merged <code>{merge.branch}</code> into <code>{merge.base}</code>.
+            {tr.mergedNote[0]}
+            <code>{merge.branch}</code>
+            {tr.mergedNote[1]}
+            <code>{merge.base}</code>
+            {tr.mergedNote[2]}
           </span>
           <button className="preset-btn" disabled={busy} onClick={() => void undo(merge)}>
-            <Undo2 size={12} /> {busy ? "Undoing..." : "Undo merge"}
+            <Undo2 size={12} /> {busy ? tr.undoing : tr.undoMerge}
           </button>
-          <button className="icon-btn" onClick={dismissMerge} aria-label="Dismiss" title="Dismiss">
+          <button className="icon-btn" onClick={dismissMerge} aria-label={tr.dismiss} title={tr.dismiss}>
             <X size={13} />
           </button>
           {error && <div className="undo-bar-error">{error}</div>}

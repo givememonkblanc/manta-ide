@@ -4,6 +4,25 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+
+- **Model setup help in chat.** When Manta native chat has no API key, saved sign-in or local model server, the chat pane now says so and offers a one-click Manta terminal for `/login`, instead of an unexplained failure on the first message. Backed by a new `checkModelConnection` RPC that reports only source names, never secrets.
+
+### Changed
+
+- **The whole UI follows the language toggle.** Every renderer string — worktree, merge, fan-out and environment dialogs, the Changes/Files/Preview panels, terminal launcher, command palette, notifications — now has English and Korean text. Language is a shared store (`useStrings()`), so components no longer thread a `lang` prop.
+- **Native shell is the default `bun run start`.** Electron-only scripts moved to `legacy:electron:*` (`setup`, `build`, `start`, `dev`, `ctl`); `check` still builds the frozen Electron main bundle so it keeps compiling.
+- **Removing a project is clearly not a delete.** The sidebar button is an ✕ labelled "Remove from this list (files on disk are not deleted)" and confirms with a notice.
+- **Plain folders show their own name** instead of the `folder / folder` placeholder.
+- **Clearer progress.** The Open Folder button distinguishes waiting on the OS dialog from reading Git state, and the worktree dialog explains the checkout wait.
+
+### Fixed
+
+- **Folder picker no longer opens in an unrelated directory.** It starts next to the most recent project, or in the home folder on first use, instead of Windows' per-executable "last used folder". The dialog title follows the UI language.
+- **`codex` and `agy` presets failed on Windows with "file not found".** npm installs these CLIs as `.cmd` wrappers, which `CreateProcess` does not find by bare name. The terminal and chat now resolve the wrapper on `PATH` and run it through `cmd.exe`; a failed start names what was looked for.
+- **Sidebar refresh no longer waits on each repository in turn.** Projects and their worktrees are inspected in parallel.
+- **Korean toolbar labels wrapped one character per line** when the terminal preset strip squeezed the toolbar.
+
 ## [0.2.0-preview.4] - 2026-12-26
 
 ### Added

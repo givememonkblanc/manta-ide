@@ -40,7 +40,8 @@ export interface IdeApi {
   capabilities: IdeCapabilities;
   // Repos & Git Worktrees
   listRepos(): Promise<RepoState[]>;
-  pickRepoFolder(): Promise<string | null>;
+  /** Opens the OS folder picker next to the most recent project (or the home folder). */
+  pickRepoFolder(title?: string): Promise<string | null>;
   addRepo(repoPath: string): Promise<RepoState[]>;
   removeRepo(repoPath: string): Promise<RepoState[]>;
   createWorktree(params: CreateWorktreeParams): Promise<{ repos: RepoState[]; createdPath: string }>;
@@ -123,6 +124,8 @@ export interface IdeApi {
   chatDelete(threadId: string): Promise<void>;
   chatPickImage(): Promise<ChatImageAttachment | null>;
   onChatEvent(cb: (ev: ChatStreamEvent) => void): () => void;
+  /** Native shell only: can Manta native chat reach a model (API key, saved sign-in, local server)? */
+  checkModelConnection?(): Promise<{ connected: boolean; sources: string[]; configDir: string }>;
   checkUpdate?(): Promise<{
     current: string;
     latest?: string;

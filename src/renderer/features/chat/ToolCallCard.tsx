@@ -2,9 +2,11 @@ import { useState } from "react";
 import { Check, ChevronDown, ChevronRight, Loader2, XCircle } from "lucide-react";
 
 import type { ChatToolCall } from "../../../shared/types";
+import { useStrings } from "../../i18n";
 
 export function ToolCallCard({ toolCall }: { toolCall: ChatToolCall }) {
   const [open, setOpen] = useState(false);
+  const tr = useStrings();
   const hasDetails = Boolean(toolCall.args || toolCall.output);
 
   return (
@@ -36,7 +38,7 @@ export function ToolCallCard({ toolCall }: { toolCall: ChatToolCall }) {
         <div className="tool-card-body">
           {toolCall.args && (
             <pre className="tool-card-pre">
-              <strong>input:</strong> {toolCall.args}
+              <strong>{tr.toolInput}</strong> {toolCall.args}
             </pre>
           )}
           {toolCall.output && (

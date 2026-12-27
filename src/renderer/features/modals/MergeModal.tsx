@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { useStrings } from "../../i18n";
 import { announceMerge } from "../../lib/lastMerge";
 import type { BranchSummary, MergeResult, MergeStrategy } from "../../../shared/types";
 
@@ -25,6 +26,7 @@ export function buildConflictPrompt(base: string, conflicts: string[]): string {
 }
 
 export function MergeModal({ worktreePath, summary, dirtyCount, onClose, onMerged, onAskAgent }: MergeModalProps) {
+  const tr = useStrings();
   const [strategy, setStrategy] = useState<MergeStrategy>("no-ff");
   const [message, setMessage] = useState("");
   const [cleanup, setCleanup] = useState(true);
@@ -60,33 +62,31 @@ export function MergeModal({ worktreePath, summary, dirtyCount, onClose, onMerge
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <form className="modal-card" onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
-        <h3>Merge into {summary.base}</h3>
+        <h3>{tr.mergeInto(summary.base)}</h3>
         <p style={{ margin: 0, color: "var(--ink-muted)", lineHeight: 1.5 }}>
-          {summary.ahead} commit{summary.ahead === 1 ? "" : "s"} · {summary.files} file
-          {summary.files === 1 ? "" : "s"} will be merged into{" "}
-          <strong style={{ color: "var(--ink)" }}>{summary.base}</strong>.
+          {tr.mergeSummaryBefore(summary.ahead, summary.files)}
+          <strong style={{ color: "var(--ink)" }}>{summary.base}</strong>
+          {tr.mergeSummaryAfter}
         </p>
         {dirtyCount > 0 && (
           <div className="error-banner">
-            This worktree has {dirtyCount} uncommitted change(s). Commit or discard them before
-            merging.
+            {tr.dirtyMergeNote(dirtyCount)}
           </div>
         )}
         {summary.behind > 0 && (
           <div className="modal-hint wrap">
-            {summary.base} has moved {summary.behind} commit{summary.behind === 1 ? "" : "s"} ahead
-            since this branch started. Conflicts, if any, abort the merge without changing anything.
+            {tr.behindNote(summary.base, summary.behind)}
           </div>
         )}
         <div className="field">
-          <label>Strategy</label>
+          <label>{tr.strategy}</label>
           <select value={strategy} onChange={(e) => setStrategy(e.target.value as MergeStrategy)}>
-            <option value="no-ff">Merge commit (keeps history, easy to revert)</option>
-            <option value="squash">Squash into one commit</option>
+            <option value="no-ff">{tr.strategyNoFf}</option>
+            <option value="squash">{tr.strategySquash}</option>
           </select>
         </div>
         <div className="field">
-          <label>Message (optional)</label>
+          <label>{tr.messageOptional}</label>
           <input
             placeholder={`Merge branch into ${summary.base}`}
             value={message}
@@ -95,12 +95,11 @@ export function MergeModal({ worktreePath, summary, dirtyCount, onClose, onMerge
         </div>
         <label className="checkbox-row">
           <input type="checkbox" checked={cleanup} onChange={(e) => setCleanup(e.target.checked)} />
-          <span>Remove the worktree and branch after merging</span>
+          <span>{tr.cleanupAfterMerge}</span>
         </label>
         {conflicts.length > 0 && (
           <div className="error-banner">
-            Merge aborted — nothing was changed. Conflicts in: {conflicts.join(", ")}. Ask the agent
-            to merge {summary.base} into this branch and resolve them, then try again.
+            {tr.mergeAborted(conflicts.join(", "), summary.base)}
           </div>
         )}
         {conflicts.length > 0 && onAskAgent && (
@@ -110,20 +109,20 @@ export function MergeModal({ worktreePath, summary, dirtyCount, onClose, onMerge
             style={{ alignSelf: "flex-start" }}
             onClick={() => onAskAgent(buildConflictPrompt(summary.base, conflicts))}
           >
-            Ask agent to resolve conflicts
+            {tr.askAgentResolve}
           </button>
         )}
         {error && <div className="error-banner">{error}</div>}
         <div className="modal-actions">
           <button type="button" className="preset-btn" onClick={onClose}>
-            Cancel
+            {tr.cancel}
           </button>
           <button
             type="submit"
             className="preset-btn primary"
             disabled={merging || dirtyCount > 0}
           >
-            {merging ? "Merging..." : "Merge"}
+            {merging ? tr.merging : tr.merge}
           </button>
         </div>
       </form>

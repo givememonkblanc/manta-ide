@@ -458,3 +458,12 @@
   color: var(--ink-tertiary);
   flex-shrink: 0;
 }
+
+/* Korean has no spaces to break on, so a squeezed label wraps one character per line.
+   Keep toolbar buttons on one line and let the preset strip scroll instead. */
+.seg-group,
+.seg-btn,
+.icon-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

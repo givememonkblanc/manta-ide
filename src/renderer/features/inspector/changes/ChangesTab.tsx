@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import type { BranchChangeEntry, BranchSummary, GitChangeEntry } from "../../../../shared/types";
+import { currentStrings, useStrings } from "../../../i18n";
 import { MergeModal } from "../../modals/MergeModal";
 import { DiffViewer } from "./DiffViewer";
 
@@ -33,6 +34,7 @@ export function ChangesTab({
   onGitChanged,
   onWorktreeMerged,
 }: ChangesTabProps) {
+  const tr = useStrings();
   const [changes, setChanges] = useState<GitChangeEntry[]>([]);
   const [view, setView] = useState<"uncommitted" | "branch">("uncommitted");
   const [summary, setSummary] = useState<BranchSummary | null>(null);
@@ -78,15 +80,15 @@ export function ChangesTab({
         if (branchMode) {
           if (bc.some((c) => c.path === cur)) {
             const d = await window.ide.gitBranchDiff(worktreePath, cur, sum.base);
-            setDiffText(d || "(No textual diff)");
+            setDiffText(d || currentStrings().noTextDiff);
           } else {
-            setDiffText("(File has no changes against base)");
+            setDiffText(currentStrings().noChangesVsBase);
           }
         } else if (st.some((c) => c.path === cur)) {
           const d = await window.ide.gitDiff(worktreePath, cur);
-          setDiffText(d || "(No textual diff)");
+          setDiffText(d || currentStrings().noTextDiff);
         } else {
-          setDiffText("(File is now clean)");
+          setDiffText(currentStrings().fileNowClean);
         }
       }
     } catch {
@@ -126,9 +128,9 @@ export function ChangesTab({
         view === "branch" && summary
           ? await window.ide.gitBranchDiff(worktreePath, relPath, summary.base)
           : await window.ide.gitDiff(worktreePath, relPath);
-      setDiffText(d || "(No textual diff)");
+      setDiffText(d || tr.noTextDiff);
     } catch (e) {
-      setDiffText(`Error loading diff: ${String(e)}`);
+      setDiffText(tr.diffLoadError(String(e)));
     }
   };
 
@@ -164,7 +166,7 @@ export function ChangesTab({
       if (stagedCount === 0 && changes.length > 0) await window.ide.gitStage(worktreePath);
       await window.ide.gitCommit(worktreePath, msg);
       setCommitMsg("");
-      setGitFeedback({ ok: true, text: `Committed: ${msg}` });
+      setGitFeedback({ ok: true, text: tr.committed(msg) });
       await refresh();
       onGitChanged();
     } catch (err) {
@@ -183,7 +185,7 @@ export function ChangesTab({
       const prUrl = await window.ide.gitCreatePr(worktreePath, title);
       setPrTitle("");
       setPrFormOpen(false);
-      setGitFeedback({ ok: true, text: `PR created: ${prUrl}` });
+      setGitFeedback({ ok: true, text: tr.prCreated(prUrl) });
     } catch (err) {
       setGitFeedback({ ok: false, text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -194,7 +196,7 @@ export function ChangesTab({
   if (!isGit) {
     return (
       <div className="empty-stage" style={{ fontSize: 12 }}>
-        Plain folder workspace — Git actions are disabled. Use the Files tab to browse & edit.
+        {tr.plainFolderNote}
       </div>
     );
   }
@@ -210,11 +212,11 @@ export function ChangesTab({
           onAskAgent={(prompt) => {
             setMergeOpen(false);
             onSendCommentToAgent(prompt);
-            setGitFeedback({ ok: true, text: "Asked the agent to resolve merge conflicts" });
+            setGitFeedback({ ok: true, text: tr.askedAgentConflicts });
           }}
           onMerged={(cleaned) => {
             setMergeOpen(false);
-            setGitFeedback({ ok: true, text: `Merged into ${summary.base}` });
+            setGitFeedback({ ok: true, text: tr.mergedInto(summary.base) });
             onWorktreeMerged(worktreePath, cleaned);
             void refresh();
           }}
@@ -229,12 +231,12 @@ export function ChangesTab({
           onClick={() =>
             void runGitAction(async () => {
               const out = await window.ide.gitPull(worktreePath);
-              setGitFeedback({ ok: true, text: out.split("\n")[0] || "Pulled" });
+              setGitFeedback({ ok: true, text: out.split("\n")[0] || tr.pulled });
             })
           }
         >
           <ArrowDownToLine size={12} />
-          <span>Pull</span>
+          <span>{tr.pull}</span>
         </button>
         <button
           type="button"
@@ -244,22 +246,22 @@ export function ChangesTab({
           onClick={() =>
             void runGitAction(async () => {
               const out = await window.ide.gitPush(worktreePath);
-              setGitFeedback({ ok: true, text: out.split("\n")[0] || "Pushed" });
+              setGitFeedback({ ok: true, text: out.split("\n")[0] || tr.pushed });
             })
           }
         >
           <ArrowUpFromLine size={12} />
-          <span>Push</span>
+          <span>{tr.push}</span>
         </button>
         <button
           type="button"
           className="icon-btn"
           style={{ padding: "3px 7px", fontSize: 11.5 }}
-          title="Create GitHub Pull Request (gh pr create)"
+          title={tr.createPrTitle}
           onClick={() => setPrFormOpen((v) => !v)}
         >
           <GitPullRequest size={12} />
-          <span>Create PR</span>
+          <span>{tr.createPr}</span>
         </button>
         {summary && (
           <button
@@ -268,14 +270,14 @@ export function ChangesTab({
             style={{ padding: "3px 7px", fontSize: 11.5 }}
             title={
               summary.ahead === 0
-                ? `Nothing to merge into ${summary.base}`
-                : `Merge into ${summary.base}`
+                ? tr.nothingToMerge(summary.base)
+                : tr.mergeInto(summary.base)
             }
             disabled={summary.ahead === 0}
             onClick={() => setMergeOpen(true)}
           >
             <GitMerge size={12} />
-            <span>Merge</span>
+            <span>{tr.merge}</span>
           </button>
         )}
       </div>
@@ -285,7 +287,7 @@ export function ChangesTab({
           <input
             autoFocus
             className="commit-input"
-            placeholder="Pull Request title..."
+            placeholder={tr.prTitlePlaceholder}
             value={prTitle}
             onChange={(e) => setPrTitle(e.target.value)}
             onKeyDown={(e) => {
@@ -298,7 +300,7 @@ export function ChangesTab({
             style={{ padding: "4px 7px", fontSize: 11 }}
             onClick={() => setPrFormOpen(false)}
           >
-            Cancel
+            {tr.cancel}
           </button>
           <button
             type="submit"
@@ -306,7 +308,7 @@ export function ChangesTab({
             disabled={creatingPr || !prTitle.trim()}
             style={{ padding: "4px 9px", fontSize: 11 }}
           >
-            {creatingPr ? "..." : "Create"}
+            {creatingPr ? "..." : tr.create}
           </button>
         </form>
       )}
@@ -317,8 +319,8 @@ export function ChangesTab({
             className="commit-input"
             placeholder={
               stagedCount > 0
-                ? `Commit message (${stagedCount} staged)...`
-                : "Commit message (stages all if none staged)..."
+                ? tr.commitPlaceholderStaged(stagedCount)
+                : tr.commitPlaceholderAll
             }
             value={commitMsg}
             onChange={(e) => setCommitMsg(e.target.value)}
@@ -326,7 +328,7 @@ export function ChangesTab({
           <button
             type="button"
             className="icon-btn"
-            title="Stage all changes"
+            title={tr.stageAllTitle}
             onClick={() => void runGitAction(() => window.ide.gitStage(worktreePath))}
           >
             <Plus size={13} />
@@ -338,13 +340,13 @@ export function ChangesTab({
             style={{ padding: "4px 10px" }}
           >
             <Check size={12} />
-            <span>{committing ? "..." : "Commit"}</span>
+            <span>{committing ? "..." : tr.commit}</span>
           </button>
         </form>
       )}
 
       {summary && (
-        <div className="view-switch" role="tablist" aria-label="Diff scope">
+        <div className="view-switch" role="tablist" aria-label={tr.diffScope}>
           <button
             type="button"
             role="tab"
@@ -352,7 +354,7 @@ export function ChangesTab({
             className={view === "uncommitted" ? "active" : ""}
             onClick={() => switchView("uncommitted")}
           >
-            Uncommitted
+            {tr.uncommitted}
           </button>
           <button
             type="button"
@@ -360,12 +362,12 @@ export function ChangesTab({
             aria-selected={view === "branch"}
             className={view === "branch" ? "active" : ""}
             onClick={() => switchView("branch")}
-            title={`Committed changes since diverging from ${summary.base}`}
+            title={tr.vsBaseTitle(summary.base)}
           >
-            vs {summary.base}
+            {tr.vsBase(summary.base)}
           </button>
           <span className="view-switch-meta">
-            ↑{summary.ahead} ↓{summary.behind} · {summary.files} file{summary.files === 1 ? "" : "s"}
+            ↑{summary.ahead} ↓{summary.behind} · {tr.fileCount(summary.files)}
           </span>
         </div>
       )}
@@ -386,7 +388,7 @@ export function ChangesTab({
         {view === "branch" && summary ? (
           branchChanges.length === 0 ? (
             <div style={{ padding: 12, color: "var(--ink-subtle)", fontSize: 12 }}>
-              No committed changes against {summary.base}.
+              {tr.noCommittedVsBase(summary.base)}
             </div>
           ) : (
             branchChanges.map((c) => (
@@ -403,7 +405,7 @@ export function ChangesTab({
           )
         ) : changes.length === 0 ? (
           <div style={{ padding: 12, color: "var(--ink-subtle)", fontSize: 12 }}>
-            Working tree is clean.
+            {tr.workingTreeClean}
           </div>
         ) : (
           changes.map((c) => {
@@ -429,11 +431,11 @@ export function ChangesTab({
                           void runGitAction(() => window.ide.gitDiscard(worktreePath, c.path));
                         }}
                       >
-                        Discard
+                        {tr.discard}
                       </button>
                       <button
                         className="row-act-btn"
-                        title="Cancel"
+                        title={tr.cancel}
                         onClick={() => setConfirmDiscardPath(null)}
                       >
                         ✕
@@ -444,7 +446,7 @@ export function ChangesTab({
                       {(c.unstaged || c.untracked) && (
                         <button
                           className="row-act-btn"
-                          title="Stage file"
+                          title={tr.stageFileTitle}
                           onClick={() =>
                             void runGitAction(() => window.ide.gitStage(worktreePath, c.path))
                           }
@@ -455,7 +457,7 @@ export function ChangesTab({
                       {c.staged && (
                         <button
                           className="row-act-btn"
-                          title="Unstage file"
+                          title={tr.unstageFileTitle}
                           onClick={() =>
                             void runGitAction(() => window.ide.gitUnstage(worktreePath, c.path))
                           }
@@ -466,7 +468,7 @@ export function ChangesTab({
                       {(c.unstaged || c.untracked) && (
                         <button
                           className="row-act-btn danger"
-                          title="Discard changes"
+                          title={tr.discardTitle}
                           onClick={() => setConfirmDiscardPath(c.path)}
                         >
                           <RotateCcw size={11} />
@@ -490,7 +492,7 @@ export function ChangesTab({
           onSendCommentToAgent(
             `[Review Comment] ${selectedChange} (diff line ${lineIdx + 1})\n> ${diffLine}\n${text}\n`,
           );
-          setGitFeedback({ ok: true, text: `Sent review comment on ${selectedChange} to active agent` });
+          setGitFeedback({ ok: true, text: tr.reviewCommentSent(selectedChange) });
         }}
       />
     </div>

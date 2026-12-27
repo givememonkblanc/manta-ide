@@ -80,6 +80,95 @@ pub fn check_environment() -> Json {
     Json::Obj(out)
 }
 
+/// API-key environment variables the Manta CLI reads (`apps/cli/src/runtime/env.rs`).
+const MODEL_KEY_ENV: &[&str] = &[
+    "OPENAI_API_KEY",
+    "OPENROUTER_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+];
+
+/// The Manta CLI's config folder, resolved the way the CLI does it (`manta`, or legacy `rustcode`
+/// when only that exists).
+fn manta_cli_config_dir(env: &dyn Fn(&str) -> Option<String>) -> PathBuf {
+    let non_empty = |key: &str| env(key).filter(|v| !v.trim().is_empty()).map(PathBuf::from);
+    let home = non_empty("HOME").or_else(|| non_empty("USERPROFILE")).unwrap_or_else(|| PathBuf::from("."));
+    let base = if cfg!(windows) {
+        non_empty("XDG_CONFIG_HOME")
+            .or_else(|| non_empty("APPDATA"))
+            .unwrap_or_else(|| home.join("AppData").join("Roaming"))
+    } else {
+        non_empty("XDG_CONFIG_HOME")
+            .filter(|p| p.is_absolute())
+            .unwrap_or_else(|| home.join(".config"))
+    };
+    let (manta, legacy) = (base.join("manta"), base.join("rustcode"));
+    if !manta.exists() && legacy.exists() {
+        legacy
+    } else {
+        manta
+    }
+}
+
+/// Names of saved sign-ins in the CLI's `credentials.json` (API keys and OAuth tokens that are
+/// actually filled in). Only names are returned, never the secrets.
+fn saved_credential_names(raw: &str) -> Vec<String> {
+    let Ok(parsed) = Json::parse(raw) else { return Vec::new() };
+    let mut names = Vec::new();
+    if let Some(keys) = parsed.get("api_keys").and_then(Json::as_obj) {
+        for (name, val) in keys {
+            if val.as_str().is_some_and(|v| !v.trim().is_empty()) {
+                names.push(name.clone());
+            }
+        }
+    }
+    if let Some(tokens) = parsed.get("oauth_tokens").and_then(Json::as_obj) {
+        for (name, tok) in tokens {
+            let filled = |k: &str| tok.get(k).and_then(Json::as_str).is_some_and(|v| !v.trim().is_empty());
+            if filled("access_token") || filled("refresh_token") {
+                names.push(format!("{name} (OAuth)"));
+            }
+        }
+    }
+    names
+}
+
+fn local_port_open(port: u16) -> bool {
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(250)).is_ok()
+}
+
+/// "Can native Manta chat reach a model?" — true when an API key is in the environment, a sign-in
+/// is saved by the CLI, or a local model server (Ollama, Remora) is listening. Used to show setup
+/// help in the chat pane instead of letting the first message fail.
+pub fn check_model_connection() -> Json {
+    let env = |k: &str| std::env::var(k).ok();
+    let mut sources: Vec<Json> = MODEL_KEY_ENV
+        .iter()
+        .filter(|k| env(k).is_some_and(|v| !v.trim().is_empty()))
+        .map(|k| Json::from(format!("env:{k}")))
+        .collect();
+
+    let config_dir = manta_cli_config_dir(&env);
+    let credentials = config_dir.join("credentials.json");
+    if let Ok(raw) = std::fs::read_to_string(&credentials) {
+        sources.extend(saved_credential_names(&raw).into_iter().map(|n| Json::from(format!("saved:{n}"))));
+    }
+    if local_port_open(11434) {
+        sources.push(Json::from("local:ollama"));
+    }
+    if local_port_open(8343) && config_dir.with_file_name("remora").join("router.json").is_file() {
+        sources.push(Json::from("local:remora"));
+    }
+
+    let mut out = Json::obj();
+    out.insert("connected".into(), Json::from(!sources.is_empty()));
+    out.insert("sources".into(), Json::from(sources));
+    out.insert("configDir".into(), Json::from(config_dir.to_string_lossy().to_string()));
+    Json::Obj(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,6 +204,39 @@ mod tests {
             for key in ["id", "label", "found", "path", "install"] {
                 assert!(t.contains_key(key), "missing {key}");
             }
+        }
+    }
+
+    #[test]
+    fn saved_credentials_count_only_filled_entries_and_never_leak_secrets() {
+        let raw = r#"{"api_keys":{"openai":"sk-secret","gemini":"  "},
+                      "oauth_tokens":{"chatgpt":{"access_token":"","refresh_token":"r-secret"},
+                                      "empty":{"access_token":"","refresh_token":""}}}"#;
+        let mut names = saved_credential_names(raw);
+        names.sort();
+        assert_eq!(names, vec!["chatgpt (OAuth)".to_string(), "openai".to_string()]);
+        assert!(saved_credential_names("not json").is_empty());
+        assert!(saved_credential_names("{}").is_empty());
+    }
+
+    #[test]
+    fn cli_config_dir_follows_xdg_then_home() {
+        let env = |k: &str| match k {
+            "HOME" => Some("/nonexistent-home".to_string()),
+            _ => None,
+        };
+        let dir = manta_cli_config_dir(&env);
+        assert!(dir.ends_with("manta"), "{dir:?}");
+        if !cfg!(windows) {
+            assert_eq!(dir, PathBuf::from("/nonexistent-home/.config/manta"));
+        }
+    }
+
+    #[test]
+    fn model_connection_report_has_stable_shape() {
+        let Json::Obj(m) = check_model_connection() else { panic!("object") };
+        for key in ["connected", "sources", "configDir"] {
+            assert!(m.contains_key(key), "missing {key}");
         }
     }
 }

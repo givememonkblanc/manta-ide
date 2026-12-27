@@ -1,4 +1,5 @@
 import { AGENT_PRESETS, type AgentPresetId } from "../../../shared/types";
+import { useStrings } from "../../i18n";
 
 interface TerminalLauncherProps {
   worktreePath: string | null;
@@ -6,14 +7,13 @@ interface TerminalLauncherProps {
 }
 
 export function TerminalLauncher({ worktreePath, onSpawnPreset }: TerminalLauncherProps) {
+  const tr = useStrings();
   return (
     <div className="empty-stage">
       <img src="./manta-icon.png" alt="Manta" className="launcher-emblem" />
-      <h2>{worktreePath ? "Launch an Agent or Terminal" : "Welcome to Manta IDE"}</h2>
+      <h2>{worktreePath ? tr.launcherTitle : tr.welcomeTitle}</h2>
       {worktreePath && (
-        <p className="empty-sub">
-          Each worktree runs independent parallel tabs in full interactive PTY.
-        </p>
+        <p className="empty-sub">{tr.launcherSub}</p>
       )}
       {worktreePath ? (
         <div className="launcher-grid">
@@ -23,16 +23,13 @@ export function TerminalLauncher({ worktreePath, onSpawnPreset }: TerminalLaunch
               className={`launcher-card ${preset.id === "manta-native" ? "featured" : ""}`}
               onClick={() => onSpawnPreset(preset.id)}
             >
-              <strong>{preset.label}</strong>
-              <span>{preset.description}</span>
+              <strong>{tr.presetLabel[preset.id]}</strong>
+              <span>{tr.presetDescription[preset.id]}</span>
             </button>
           ))}
         </div>
       ) : (
-        <p style={{ margin: 0 }}>
-          Add a Git repository or folder on the left sidebar to manage worktrees and parallel
-          agents.
-        </p>
+        <p style={{ margin: 0 }}>{tr.launcherNoWorktree}</p>
       )}
     </div>
   );

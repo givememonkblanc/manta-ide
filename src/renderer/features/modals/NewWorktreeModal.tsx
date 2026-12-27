@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { RepoState } from "../../../shared/types";
+import { useStrings } from "../../i18n";
 
 interface NewWorktreeModalProps {
   repo: RepoState;
@@ -14,6 +15,7 @@ interface NewWorktreeModalProps {
 }
 
 export function NewWorktreeModal({ repo, onClose, onCreated }: NewWorktreeModalProps) {
+  const tr = useStrings();
   const [branchName, setBranchName] = useState("");
   const [baseRef, setBaseRef] = useState("HEAD");
   const [setupScript, setSetupScript] = useState("");
@@ -42,7 +44,7 @@ export function NewWorktreeModal({ repo, onClose, onCreated }: NewWorktreeModalP
     e.preventDefault();
     const trimmed = branchName.trim();
     if (!trimmed) {
-      setError("Enter a branch name (e.g. feat/new-panel).");
+      setError(tr.branchNameRequired);
       return;
     }
     setSubmitting(true);
@@ -59,9 +61,9 @@ export function NewWorktreeModal({ repo, onClose, onCreated }: NewWorktreeModalP
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <form className="modal-card" onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
-        <h3>New Git Worktree — {repo.name}</h3>
+        <h3>{tr.newWorktreeTitle} — {repo.name}</h3>
         <div className="field">
-          <label>Branch name</label>
+          <label>{tr.branchName}</label>
           <input
             autoFocus
             placeholder="feat/my-task"
@@ -70,9 +72,9 @@ export function NewWorktreeModal({ repo, onClose, onCreated }: NewWorktreeModalP
           />
         </div>
         <div className="field">
-          <label>Base branch / ref</label>
+          <label>{tr.baseRef}</label>
           <select value={baseRef} onChange={(e) => setBaseRef(e.target.value)}>
-            <option value="HEAD">HEAD (current)</option>
+            <option value="HEAD">{tr.headCurrent}</option>
             {branches.map((b) => (
               <option key={b} value={b}>
                 {b}
@@ -81,9 +83,9 @@ export function NewWorktreeModal({ repo, onClose, onCreated }: NewWorktreeModalP
           </select>
         </div>
         <div className="field">
-          <label>Setup command (optional — review before running)</label>
+          <label>{tr.setupCommand}</label>
           <input
-            placeholder="e.g. bun install && cp ../.env .env"
+            placeholder={tr.setupPlaceholder}
             value={setupScript}
             onChange={(e) => setSetupScript(e.target.value)}
           />
@@ -94,13 +96,18 @@ export function NewWorktreeModal({ repo, onClose, onCreated }: NewWorktreeModalP
             .replace(/[^a-zA-Z0-9._-]+/g, "-")
             .replace(/^-+|-+$/g, "") || "wt"}
         </div>
+        {submitting && (
+          <div className="modal-hint" role="status">
+            {tr.creatingWorktreeHint}
+          </div>
+        )}
         {error && <div className="error-banner">{error}</div>}
         <div className="modal-actions">
           <button type="button" className="preset-btn" onClick={onClose}>
-            Cancel
+            {tr.cancel}
           </button>
           <button type="submit" className="preset-btn primary" disabled={submitting}>
-            {submitting ? "Creating..." : "Create Worktree"}
+            {submitting ? tr.creating : tr.createWorktree}
           </button>
         </div>
       </form>

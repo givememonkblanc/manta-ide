@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, Globe, RotateCw } from "lucide-react";
 
+import { useStrings } from "../../../i18n";
+
 interface PreviewTabProps {
   url: string;
   onUrlChange: (url: string) => void;
@@ -22,6 +24,7 @@ function normalizePreviewUrl(raw: string): string | null {
 }
 
 export function PreviewTab({ url, onUrlChange }: PreviewTabProps) {
+  const tr = useStrings();
   const [draft, setDraft] = useState(url);
   const [reloadKey, setReloadKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +36,7 @@ export function PreviewTab({ url, onUrlChange }: PreviewTabProps) {
   const navigate = (raw: string) => {
     const safe = normalizePreviewUrl(raw);
     if (!safe) {
-      setError("Only http:// and https:// URLs are allowed in Preview.");
+      setError(tr.previewUrlError);
       return;
     }
     setError(null);
@@ -64,7 +67,7 @@ export function PreviewTab({ url, onUrlChange }: PreviewTabProps) {
         <button
           type="button"
           className="icon-btn"
-          title="Reload preview"
+          title={tr.reloadPreview}
           onClick={() => setReloadKey((k) => k + 1)}
         >
           <RotateCw size={12} />
@@ -74,7 +77,7 @@ export function PreviewTab({ url, onUrlChange }: PreviewTabProps) {
           href={url}
           target="_blank"
           rel="noreferrer"
-          title="Open in system browser"
+          title={tr.openInBrowser}
           style={{ textDecoration: "none" }}
         >
           <ExternalLink size={12} />
@@ -117,7 +120,7 @@ export function PreviewTab({ url, onUrlChange }: PreviewTabProps) {
           <iframe
             key={`${url}-${reloadKey}`}
             src={url}
-            title="Manta Live Preview"
+            title={tr.previewFrameTitle}
             className="preview-frame"
           />
         )}
