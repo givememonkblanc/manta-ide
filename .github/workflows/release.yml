@@ -213,6 +213,18 @@ jobs:
           sha256sum Manta-IDE-* > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           flags=(--generate-notes)
+          # Lead the release body with this version's CHANGELOG.md section; without it the
+          # generated notes are only a "Full Changelog" link.
+          awk -v ver="${TAG#v}" '
+            index($0, "## [" ver "]") == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' ../CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            flags+=(--notes-file "$RUNNER_TEMP/notes.md")
+          else
+            echo "::warning::No CHANGELOG.md section for ${TAG#v}; release notes will only link the diff."
+          fi
           if [[ "$TAG" == *-* ]]; then
             flags+=(--prerelease)
           else
