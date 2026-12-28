@@ -17,11 +17,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.6/Manta-IDE-Setup-x64.exe">Windows</a> ·
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.6/Manta-IDE-Windows-x64.zip">ZIP</a> ·
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.6/Manta-IDE-Linux-x64.tar.gz">Linux</a> ·
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.5/Manta-IDE-macOS-arm64.zip">macOS</a> ·
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.6/SHA256SUMS.txt">체크섬</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.7/Manta-IDE-Setup-x64.exe">Windows</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.7/Manta-IDE-Windows-x64.zip">ZIP</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.7/Manta-IDE-Linux-x64.tar.gz">Linux</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.7/Manta-IDE-macOS-arm64.zip">macOS</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.7/SHA256SUMS.txt">체크섬</a> ·
   <a href="#api-키-없이-체험하기">체험하기</a> ·
   <a href="#소스에서-실행">소스 빌드</a> ·
   <a href="README.md">English</a>
@@ -51,7 +51,7 @@ irm https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.ps1
 curl -fsSL https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.sh | sh
 ```
 
-직접 내려받으려면 [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.6/Manta-IDE-Setup-x64.exe) (7.6MB), [포터블 ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.6/Manta-IDE-Windows-x64.zip) (6.7MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.6/Manta-IDE-Linux-x64.tar.gz) (7.7MB), [macOS arm64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.5/Manta-IDE-macOS-arm64.zip) (6.5MB) 또는 Scoop(`scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`)을 사용하세요. 모든 배포본은 네이티브 Rust 셸과 Manta CLI(`manta.exe`/`manta`)를 기본 포함하며 코드 서명은 아직 없습니다. [Windows 실행 안내](docs/windows.md) · [릴리스 노트](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.2.0-preview.4)
+직접 내려받으려면 [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.7/Manta-IDE-Setup-x64.exe) (7.6MB), [포터블 ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.7/Manta-IDE-Windows-x64.zip) (6.7MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.7/Manta-IDE-Linux-x64.tar.gz) (7.7MB), [macOS arm64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.7/Manta-IDE-macOS-arm64.zip) (6.5MB) 또는 Scoop(`scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`)을 사용하세요. 모든 배포본은 네이티브 Rust 셸과 Manta CLI(`manta.exe`/`manta`)를 기본 포함하며 코드 서명은 아직 없습니다. [Windows 실행 안내](docs/windows.md) · [릴리스 노트](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.2.0-preview.4)
 
 Git이 설치된 PC에서 아래 명령으로 체험용 저장소를 만드세요. 모델이나 Node.js, Bun을 설치할 필요가 없습니다.
 
