@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.2.0-preview.6] - 2026-12-28
+
 ### Fixed
 
 - **Terminal paste no longer triggers a WebView permission prompt.** Copy and paste go through the OS clipboard in the native shell (Win32 clipboard API; `pbpaste`/`pbcopy`; `wl-clipboard`, `xclip` or `xsel`) instead of `navigator.clipboard`, which made WebView2 ask "127.0.0.1 wants to see text copied to the clipboard". On Windows, plain Ctrl+V now pastes, as in Windows Terminal.
@@ -124,7 +126,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Added
 - First public preview: Git worktree per agent, terminals with split panes, chat, diff review with line comments, local control API and optional mobile access.
 
-[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.5...HEAD
+[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.6...HEAD
+[0.2.0-preview.6]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.5...v0.2.0-preview.6
 [0.2.0-preview.5]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.4...v0.2.0-preview.5
 [0.2.0-preview.4]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.3...v0.2.0-preview.4
 [0.2.0-preview.3]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.2...v0.2.0-preview.3
