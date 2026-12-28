@@ -17,6 +17,10 @@ import { TerminalSearchBar } from "./TerminalSearchBar";
 import { TerminalTabStrip } from "./TerminalTabStrip";
 import { IDE_CTRL_SHIFT_KEYS, XTERM_THEME } from "./xtermTheme";
 
+const IS_WINDOWS =
+  typeof navigator !== "undefined" &&
+  (/^win/i.test(navigator.platform) || /windows/i.test(navigator.userAgent));
+
 interface TerminalPaneProps {
   allSessions: TerminalSessionInfo[];
   worktreePath: string | null;
@@ -175,6 +179,12 @@ export function TerminalPane({
           return false;
         }
         if (mod && ev.shiftKey && key === "v") {
+          paste();
+          return false;
+        }
+        // Windows terminals paste on plain Ctrl+V (elsewhere it stays the shell's literal-next key).
+        if (IS_WINDOWS && ev.ctrlKey && !ev.shiftKey && !ev.altKey && key === "v") {
+          ev.preventDefault();
           paste();
           return false;
         }

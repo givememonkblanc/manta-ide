@@ -77,8 +77,15 @@ pub fn render_bridge_js(token: &str) -> String {
     gitCreatePr: (w, t, b) => call("gitCreatePr", [w, t, b || ""]),
     getLayout: () => call("getLayout"),
     saveLayout: (l) => call("saveLayout", [l]),
-    readClipboardText: async () => (navigator.clipboard ? navigator.clipboard.readText().catch(() => "") : ""),
-    writeClipboardText: async (t) => {{ if (navigator.clipboard) await navigator.clipboard.writeText(t).catch(() => {{}}); }},
+    // Through the shell, not navigator.clipboard: the WebView would show a permission prompt.
+    // navigator.clipboard is only the fallback (e.g. Linux without wl-clipboard/xclip).
+    readClipboardText: () => call("readClipboardText", []).catch(() =>
+      navigator.clipboard ? navigator.clipboard.readText().catch(() => "") : ""),
+    writeClipboardText: async (t) => {{
+      await call("writeClipboardText", [t]).catch(async () => {{
+        if (navigator.clipboard) await navigator.clipboard.writeText(t).catch(() => {{}});
+      }});
+    }},
     listTerminals: () => call("listTerminals"),
     undoMerge: (p) => call("undoMerge", [p]),
     runCheck: (w, c, t) => call("runCheck", [w, c, t]),

@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Fixed
+
+- **Terminal paste no longer triggers a WebView permission prompt.** Copy and paste go through the OS clipboard in the native shell (Win32 clipboard API; `pbpaste`/`pbcopy`; `wl-clipboard`, `xclip` or `xsel`) instead of `navigator.clipboard`, which made WebView2 ask "127.0.0.1 wants to see text copied to the clipboard". On Windows, plain Ctrl+V now pastes, as in Windows Terminal.
+- **Laggy typing and late terminal updates.** The loopback sockets now disable Nagle's algorithm, so each keystroke and output chunk is sent immediately instead of waiting on a delayed ACK.
+- **Doubled characters in the bundled `manta` TUI on Windows** (`안녕` → `안안녕녕`) are fixed in the Manta CLI, which now ignores key-release events; Windows bundles pick it up at build time.
+
 ## [0.2.0-preview.5] - 2026-12-28
 
 ### Added

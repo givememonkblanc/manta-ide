@@ -5,6 +5,7 @@
 mod bridge_js;
 mod chat;
 mod check;
+mod clipboard;
 mod env;
 mod git;
 mod http;

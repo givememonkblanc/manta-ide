@@ -62,6 +62,10 @@ pub fn start_server(
     let bound_port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let handle = std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
+            // Terminal output and keystrokes are many tiny writes. With Nagle's algorithm each one
+            // can wait on the peer's delayed ACK (up to ~200 ms on Windows), which shows up as
+            // laggy typing and late screen updates.
+            let _ = stream.set_nodelay(true);
             let st = Arc::clone(&state);
             std::thread::spawn(move || handle_connection(stream, st, bound_port));
         }
@@ -302,6 +306,8 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
         "runCheck" => crate::check::run_check_json(s(0), s(1), args.get(2).and_then(Json::as_i64).filter(|v| *v > 0).map(|v| v as u64)),
         "checkEnvironment" => Ok(crate::env::check_environment()),
         "checkModelConnection" => Ok(crate::env::check_model_connection()),
+        "readClipboardText" => crate::clipboard::read_text().map(Json::from),
+        "writeClipboardText" => crate::clipboard::write_text(s(0)).map(|_| Json::Null),
         "gitStatus" => Ok(git::git_status(s(0))),
         "gitDiff" => Ok(Json::from(git::git_diff(s(0), opt_s(1)))),
         "gitStage" => {
