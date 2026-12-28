@@ -127,7 +127,7 @@ pub fn render_bridge_js(token: &str) -> String {
     onTerminalExit: (cb) => sub("terminal-exit", cb),
     onStateChanged: (cb) => sub("state-changed", cb),
     onPreviewOpen: (cb) => sub("preview-open", cb),
-    capabilities: {{ imagePicker: false }},
+    capabilities: {{ imagePicker: false, directAgents: true }},
     chatList: (w) => call("chatList", [w || ""]),
     chatCreate: (w, b, m) => call("chatCreate", [w, b || "manta-native", m || "build"]),
     chatSetMode: (id, m) => call("chatSetMode", [id, m]),

@@ -33,11 +33,24 @@ interface ChatPaneProps {
   onOpenTerminal?: (preset: "manta-native" | "shell") => void;
 }
 
-const BACKENDS: Array<{ id: ChatBackendId; label: string }> = [
+const MANTA_BACKENDS: Array<{ id: ChatBackendId; label: string }> = [
   { id: "manta-native", label: "manta·native" },
   { id: "manta-agy", label: "manta·agy" },
   { id: "manta-codex", label: "manta·codex" },
 ];
+
+/** The agents' own CLIs, with no Manta wrapper in between. Native shell only. */
+const DIRECT_BACKENDS: Array<{ id: ChatBackendId; label: string }> = [
+  { id: "claude", label: "Claude Code" },
+  { id: "codex", label: "Codex" },
+  { id: "agy", label: "Antigravity" },
+  { id: "opencode", label: "OpenCode" },
+];
+
+/** Name shown for an engine, so `manta·codex` (through Manta) and `Codex` (direct) stay distinct. */
+function backendLabel(id: ChatBackendId): string {
+  return [...MANTA_BACKENDS, ...DIRECT_BACKENDS].find((b) => b.id === id)?.label ?? id;
+}
 
 export function ChatPane({
   worktreePath,
@@ -120,19 +133,25 @@ export function ChatPane({
             ),
           }
         : { ok: false, text: s.engineNativeMissing }
-      : backend === "manta-codex"
-        ? !modelInfo.engines
-          ? null
-          : !modelInfo.engines.codexInstalled
+      : !modelInfo.engines
+        ? null
+        : backend === "manta-codex" || backend === "codex"
+          ? !modelInfo.engines.codexInstalled
             ? { ok: false, text: s.engineCodexMissing }
             : modelInfo.engines.codexSignedIn
               ? { ok: true, text: s.engineCodexReady }
               : { ok: false, text: s.engineCodexSignIn }
-        : !modelInfo.engines
-          ? null
-          : modelInfo.engines.agyInstalled
-            ? { ok: true, text: s.engineAgyReady }
-            : { ok: false, text: s.engineAgyMissing };
+          : backend === "claude"
+            ? modelInfo.engines.claudeInstalled
+              ? { ok: true, text: s.engineInstalled("Claude Code") }
+              : { ok: false, text: s.engineMissing("Claude Code") }
+            : backend === "opencode"
+              ? modelInfo.engines.opencodeInstalled
+                ? { ok: true, text: s.engineInstalled("OpenCode") }
+                : { ok: false, text: s.engineMissing("OpenCode") }
+              : modelInfo.engines.agyInstalled
+                ? { ok: true, text: s.engineAgyReady }
+                : { ok: false, text: s.engineAgyMissing };
 
   const msgCount = activeThread?.messages.length ?? 0;
   const lastContentLen = activeThread?.messages.at(-1)?.content.length ?? 0;
@@ -215,7 +234,7 @@ export function ChatPane({
                 <span style={{ maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis" }}>
                   {t.title}
                 </span>
-                <span className="split-tag">{t.backend.replace("manta-", "")}</span>
+                <span className="split-tag">{backendLabel(t.backend)}</span>
                 <button
                   className="tab-close"
                   title={s.closeThread}
@@ -284,7 +303,7 @@ export function ChatPane({
                     <div className="chat-ai-head">
                       <img src="./manta-icon.png" alt="Manta" className="chat-avatar" />
                       <span className="chat-ai-name">Manta</span>
-                      <span className="pill pill-main">{activeThread.backend}</span>
+                      <span className="pill pill-main">{backendLabel(activeThread.backend)}</span>
                       {m.streaming && <span className="pill pill-unread">{s.streaming}</span>}
                     </div>
 
@@ -399,7 +418,7 @@ export function ChatPane({
             className="chat-textarea"
             rows={2}
             value={draft}
-            placeholder={s.chatPlaceholder(backend, mode.toUpperCase())}
+            placeholder={s.chatPlaceholder(backendLabel(backend), mode.toUpperCase())}
             onChange={(e) => setDraft(e.target.value)}
             onCompositionStart={() => {
               compositionTextRef.current = "";
@@ -443,11 +462,23 @@ export function ChatPane({
                 onChange={(e) => setBackend(e.target.value as ChatBackendId)}
                 title={s.backendTitle}
               >
-                {BACKENDS.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.label}
-                  </option>
-                ))}
+                <optgroup label={s.engineGroupManta}>
+                  {MANTA_BACKENDS.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.label}
+                    </option>
+                  ))}
+                </optgroup>
+                {(window.ide.capabilities.directAgents ||
+                  DIRECT_BACKENDS.some((b) => b.id === backend)) && (
+                  <optgroup label={s.engineGroupDirect}>
+                    {DIRECT_BACKENDS.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
               {engineStatus && (
                 <span

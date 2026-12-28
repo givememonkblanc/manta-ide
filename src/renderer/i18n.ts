@@ -56,6 +56,10 @@ const en = {
     engineCodexMissing: "Codex CLI not installed",
     engineAgyReady: "Antigravity (agy) · installed",
     engineAgyMissing: "Antigravity (agy) not installed",
+    engineGroupManta: "Through Manta",
+    engineGroupDirect: "Agents, directly",
+    engineInstalled: (name: string) => `${name} · installed`,
+    engineMissing: (name: string) => `${name} not installed`,
     engineStatusTitle: "Which account or model this chat engine uses",
     modelSetupTitle: "No model is connected yet",
     modelSetupBody:
@@ -443,6 +447,10 @@ const ko: typeof en = {
     engineCodexMissing: "Codex CLI 미설치",
     engineAgyReady: "Antigravity(agy) · 설치됨",
     engineAgyMissing: "Antigravity(agy) 미설치",
+    engineGroupManta: "Manta 경유",
+    engineGroupDirect: "에이전트 직접 연결",
+    engineInstalled: (name: string) => `${name} · 설치됨`,
+    engineMissing: (name: string) => `${name} 미설치`,
     engineStatusTitle: "이 채팅 엔진이 사용하는 계정 또는 모델",
     modelSetupTitle: "아직 연결된 모델이 없습니다",
     modelSetupBody:

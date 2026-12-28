@@ -124,7 +124,7 @@ powershell -File .\scripts\install-win.ps1
 
 ### Model routing and traces
 
-New chat sessions default to Manta native. With a configured [Remora](https://github.com/givememonkblanc/remora) gateway, the IDE identifies itself to the CLI as `ide`. The CLI reads the product key from the local Remora configuration. Direct AGY sessions can write timing and usage records to an existing Reef outbox. Neither service is required to launch the desktop.
+New chat sessions default to Manta native. The engine picker also offers Claude Code, Codex, Antigravity and OpenCode directly, using each tool's own CLI and sign-in. With a configured [Remora](https://github.com/givememonkblanc/remora) gateway, the IDE identifies itself to the CLI as `ide`. The CLI reads the product key from the local Remora configuration. Direct AGY sessions can write timing and usage records to an existing Reef outbox. Neither service is required to launch the desktop.
 
 ### Local control
 

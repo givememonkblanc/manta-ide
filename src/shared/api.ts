@@ -34,6 +34,8 @@ import type {
 export interface IdeCapabilities {
   /** Native file dialog for attaching images to chat. */
   imagePicker: boolean;
+  /** Chat can talk to Claude Code, Codex, Antigravity and OpenCode directly (native shell only). */
+  directAgents?: boolean;
 }
 
 export interface IdeApi {
@@ -130,7 +132,13 @@ export interface IdeApi {
     /** Where the connection comes from, e.g. `env:OPENAI_API_KEY`, `saved:chatgpt (OAuth)`, `local:ollama`. */
     sources: string[];
     configDir: string;
-    engines?: { codexInstalled: boolean; codexSignedIn: boolean; agyInstalled: boolean };
+    engines?: {
+      codexInstalled: boolean;
+      codexSignedIn: boolean;
+      agyInstalled: boolean;
+      claudeInstalled?: boolean;
+      opencodeInstalled?: boolean;
+    };
   }>;
   checkUpdate?(): Promise<{
     current: string;

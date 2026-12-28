@@ -267,6 +267,8 @@ impl AcpSession {
                         if let Some(tc) = parse_tool_call(upd) {
                             on_tool_call(tc);
                         }
+                    } else if kind == "agent_thought_chunk" || kind == "user_message_chunk" {
+                        // Private reasoning and the echoed prompt are not part of the answer.
                     } else if let Some(t) = upd.get("content").and_then(|c| c.get("text")).and_then(Json::as_str) {
                         on_delta(t);
                     }
@@ -442,6 +444,9 @@ pub struct ChatManager {
     threads: Arc<Mutex<BTreeMap<String, ChatThread>>>,
     acp_sessions: Arc<Mutex<BTreeMap<String, Arc<Mutex<AcpSession>>>>>,
     active_oneshot: Arc<Mutex<BTreeMap<String, Arc<Mutex<Child>>>>>,
+    /// Session ids of directly-run CLIs (Claude Code, Codex), so the next turn resumes the same
+    /// conversation. Kept in memory only, like live ACP sessions.
+    cli_sessions: Arc<Mutex<BTreeMap<String, String>>>,
     seq: Arc<Mutex<u64>>,
     emit: EventSink,
     store: Option<PathBuf>,
@@ -463,6 +468,7 @@ impl ChatManager {
             threads: Arc::new(Mutex::new(threads)),
             acp_sessions: Arc::new(Mutex::new(BTreeMap::new())),
             active_oneshot: Arc::new(Mutex::new(BTreeMap::new())),
+            cli_sessions: Arc::new(Mutex::new(BTreeMap::new())),
             seq: Arc::new(Mutex::new(next)),
             emit,
             store,
@@ -592,6 +598,7 @@ impl ChatManager {
         if let Some(sess_arc) = self.acp_sessions.lock().unwrap().remove(thread_id) {
             dispose_acp_session(sess_arc, false);
         }
+        self.cli_sessions.lock().unwrap().remove(thread_id);
     }
 
     pub fn send(&self, thread_id: &str, text: &str) -> Result<Json, String> {
@@ -637,6 +644,7 @@ impl ChatManager {
         let threads = Arc::clone(&self.threads);
         let acp_sessions = Arc::clone(&self.acp_sessions);
         let active_oneshot = Arc::clone(&self.active_oneshot);
+        let cli_sessions = Arc::clone(&self.cli_sessions);
         let store = self.store.clone();
         let emit = Arc::clone(&self.emit);
         let acp_override = self.acp_override.clone();
@@ -688,6 +696,18 @@ impl ChatManager {
 
             let res = if backend == "manta-codex" {
                 run_codex_oneshot(&mode, &worktree, &prompt, &tid, &active_oneshot, emit_delta, emit_tool)
+            } else if let Some(cli) = DirectCli::for_backend(&backend) {
+                run_direct_cli_turn(
+                    cli,
+                    &mode,
+                    &worktree,
+                    &prompt,
+                    &tid,
+                    &active_oneshot,
+                    &cli_sessions,
+                    emit_delta,
+                    emit_tool,
+                )
             } else {
                 run_persistent_acp_turn(
                     &backend,
@@ -858,7 +878,7 @@ impl OneshotParser {
             self.current = Some(ChatToolCall {
                 id: format!("oneshot-{}", self.seq),
                 name: name.to_string(),
-                status: "in_progress".into(),
+                status: "running".into(),
                 args: Some(args.trim().to_string()).filter(|a| !a.is_empty()),
                 output: None,
             });
@@ -974,6 +994,290 @@ fn run_codex_oneshot(
     Ok(())
 }
 
+/// Coding-agent CLIs the chat talks to directly — no Manta wrapper in between — through their
+/// own machine-readable output. (Antigravity and OpenCode speak ACP and use `AcpSession`.)
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum DirectCli {
+    /// `claude -p --output-format stream-json`
+    Claude,
+    /// `codex exec --json`
+    Codex,
+}
+
+/// One thing a line of CLI output contributes to the chat.
+#[derive(Debug, PartialEq)]
+enum CliEvent {
+    Text(String),
+    Tool(ChatToolCall),
+    /// The CLI's own conversation id, to resume on the next turn.
+    Session(String),
+    Failed(String),
+}
+
+fn json_text(v: &Json) -> String {
+    match v {
+        Json::Str(s) => s.clone(),
+        // Claude tool results may be a list of `{type: "text", text}` blocks.
+        Json::Arr(items) => items
+            .iter()
+            .filter_map(|i| i.get("text").and_then(Json::as_str))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Json::Null => String::new(),
+        other => other.stringify(),
+    }
+}
+
+impl DirectCli {
+    fn for_backend(backend: &str) -> Option<Self> {
+        match backend {
+            "claude" => Some(Self::Claude),
+            "codex" => Some(Self::Codex),
+            _ => None,
+        }
+    }
+
+    fn program(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+        }
+    }
+
+    fn install_hint(self) -> &'static str {
+        match self {
+            Self::Claude => "Install Claude Code (npm i -g @anthropic-ai/claude-code) and sign in by running `claude` once",
+            Self::Codex => "Install Codex CLI (npm i -g @openai/codex) and sign in with `codex login`",
+        }
+    }
+
+    /// Arguments for one turn. The prompt is not among them: it goes to the CLI on stdin, so
+    /// multi-line text and quotes survive Windows `.cmd` wrappers unchanged.
+    fn args(self, mode: &str, session: Option<&str>) -> Vec<String> {
+        let plan = mode == "plan";
+        let mut args: Vec<String> = Vec::new();
+        match self {
+            Self::Claude => {
+                args.extend(["-p", "--output-format", "stream-json", "--verbose", "--permission-mode"].map(String::from));
+                // BUILD may edit files without asking; anything else that needs approval is
+                // declined by the CLI because nobody is there to answer.
+                args.push(if plan { "plan" } else { "acceptEdits" }.into());
+                if let Some(id) = session {
+                    args.extend(["--resume".to_string(), id.to_string()]);
+                }
+            }
+            Self::Codex => {
+                args.extend(["exec", "--json", "--skip-git-repo-check", "-s"].map(String::from));
+                args.push(if plan { "read-only" } else { "workspace-write" }.into());
+                if let Some(id) = session {
+                    args.extend(["resume".to_string(), id.to_string()]);
+                }
+                // `-` = read the prompt from stdin.
+                args.push("-".into());
+            }
+        }
+        args
+    }
+
+    /// Translates one JSON line of the CLI's output.
+    fn parse(self, ev: &Json) -> Vec<CliEvent> {
+        let kind = ev.get("type").and_then(Json::as_str).unwrap_or("");
+        let mut out = Vec::new();
+        match self {
+            Self::Claude => match kind {
+                "system" => {
+                    if let Some(id) = ev.get("session_id").and_then(Json::as_str) {
+                        out.push(CliEvent::Session(id.to_string()));
+                    }
+                }
+                "assistant" | "user" => {
+                    let blocks = ev
+                        .get("message")
+                        .and_then(|m| m.get("content"))
+                        .and_then(Json::as_arr)
+                        .unwrap_or(&[]);
+                    for b in blocks {
+                        match b.get("type").and_then(Json::as_str).unwrap_or("") {
+                            "text" if kind == "assistant" => {
+                                if let Some(t) = b.get("text").and_then(Json::as_str).filter(|t| !t.is_empty()) {
+                                    out.push(CliEvent::Text(format!("{t}\n\n")));
+                                }
+                            }
+                            "tool_use" => out.push(CliEvent::Tool(ChatToolCall {
+                                id: b.get("id").and_then(Json::as_str).unwrap_or("tool").to_string(),
+                                name: b.get("name").and_then(Json::as_str).unwrap_or("tool").to_string(),
+                                status: "running".into(),
+                                args: b.get("input").map(Json::stringify).map(|a| truncate_chars(a, 2000)),
+                                output: None,
+                            })),
+                            "tool_result" => {
+                                let failed = b.get("is_error").and_then(Json::as_bool).unwrap_or(false);
+                                out.push(CliEvent::Tool(ChatToolCall {
+                                    id: b.get("tool_use_id").and_then(Json::as_str).unwrap_or("tool").to_string(),
+                                    // "tool" keeps the name from the matching tool_use.
+                                    name: "tool".into(),
+                                    status: if failed { "failed" } else { "completed" }.into(),
+                                    args: None,
+                                    output: b.get("content").map(json_text).map(|o| truncate_chars(o, 8000)),
+                                }));
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                "result" => {
+                    if let Some(id) = ev.get("session_id").and_then(Json::as_str) {
+                        out.push(CliEvent::Session(id.to_string()));
+                    }
+                    if ev.get("is_error").and_then(Json::as_bool).unwrap_or(false) {
+                        let msg = ev.get("result").map(json_text).filter(|m| !m.is_empty());
+                        out.push(CliEvent::Failed(msg.unwrap_or_else(|| "Claude Code reported an error".into())));
+                    }
+                }
+                _ => {}
+            },
+            Self::Codex => match kind {
+                "thread.started" => {
+                    if let Some(id) = ev.get("thread_id").and_then(Json::as_str) {
+                        out.push(CliEvent::Session(id.to_string()));
+                    }
+                }
+                "item.started" | "item.updated" | "item.completed" => {
+                    let Some(item) = ev.get("item") else { return out };
+                    let item_type = item.get("type").and_then(Json::as_str).unwrap_or("");
+                    let done = kind == "item.completed";
+                    match item_type {
+                        "agent_message" => {
+                            if done {
+                                if let Some(t) = item.get("text").and_then(Json::as_str).filter(|t| !t.is_empty()) {
+                                    out.push(CliEvent::Text(format!("{t}\n\n")));
+                                }
+                            }
+                        }
+                        // The model's private reasoning is not part of the answer.
+                        "reasoning" | "" => {}
+                        _ => {
+                            let failed = item.get("status").and_then(Json::as_str) == Some("failed")
+                                || item.get("exit_code").and_then(Json::as_i64).is_some_and(|c| c != 0);
+                            let args = item
+                                .get("command")
+                                .map(json_text)
+                                .or_else(|| item.get("changes").map(Json::stringify))
+                                .or_else(|| item.get("query").map(json_text))
+                                .filter(|a| !a.is_empty());
+                            let output = item
+                                .get("aggregated_output")
+                                .or_else(|| item.get("output"))
+                                .map(json_text)
+                                .filter(|o| !o.is_empty());
+                            out.push(CliEvent::Tool(ChatToolCall {
+                                id: item.get("id").and_then(Json::as_str).unwrap_or("item").to_string(),
+                                name: item_type.to_string(),
+                                status: if !done { "running" } else if failed { "failed" } else { "completed" }.into(),
+                                args: args.map(|a| truncate_chars(a, 2000)),
+                                output: output.map(|o| truncate_chars(o, 8000)),
+                            }));
+                        }
+                    }
+                }
+                "turn.failed" | "error" => {
+                    let msg = ev
+                        .get("error")
+                        .and_then(|e| e.get("message"))
+                        .or_else(|| ev.get("message"))
+                        .map(json_text)
+                        .filter(|m| !m.is_empty());
+                    out.push(CliEvent::Failed(msg.unwrap_or_else(|| "Codex reported an error".into())));
+                }
+                _ => {}
+            },
+        }
+        out
+    }
+}
+
+/// Runs one chat turn by starting the agent's own CLI, feeding it the prompt on stdin and
+/// reading its JSON event stream.
+#[allow(clippy::too_many_arguments)]
+fn run_direct_cli_turn(
+    cli: DirectCli,
+    mode: &str,
+    cwd: &str,
+    prompt: &str,
+    tid: &str,
+    active_oneshot: &Arc<Mutex<BTreeMap<String, Arc<Mutex<Child>>>>>,
+    cli_sessions: &Arc<Mutex<BTreeMap<String, String>>>,
+    mut on_delta: impl FnMut(&str),
+    mut on_tool_call: impl FnMut(ChatToolCall),
+) -> Result<(), String> {
+    let session = cli_sessions.lock().unwrap().get(tid).cloned();
+    let program = crate::terminal::resolve_cli_path(cli.program());
+    let mut command = Command::new(&program);
+    command
+        .args(cli.args(mode, session.as_deref()))
+        .current_dir(cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    hide_console_window(&mut command);
+
+    let mut child = command.spawn().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            format!("\"{}\" was not found on PATH. {}.", cli.program(), cli.install_hint())
+        } else {
+            format!("Could not start {}: {e}", cli.program())
+        }
+    })?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(prompt.as_bytes());
+        // Dropping stdin closes it, which is what tells the CLI the prompt is complete.
+    }
+    let stdout = child.stdout.take().ok_or("Missing stdout")?;
+    // Drain stderr on its own thread so a chatty CLI cannot block on a full pipe.
+    let stderr_tail = Arc::new(Mutex::new(String::new()));
+    if let Some(mut se) = child.stderr.take() {
+        let tail = Arc::clone(&stderr_tail);
+        std::thread::spawn(move || {
+            let mut buf = String::new();
+            let _ = se.read_to_string(&mut buf);
+            *tail.lock().unwrap() = buf;
+        });
+    }
+    let child_arc = Arc::new(Mutex::new(child));
+    active_oneshot.lock().unwrap().insert(tid.to_string(), Arc::clone(&child_arc));
+
+    let mut failure: Option<String> = None;
+    for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+        let Ok(ev) = Json::parse(line.trim()) else { continue };
+        for out in cli.parse(&ev) {
+            match out {
+                CliEvent::Text(t) => on_delta(&t),
+                CliEvent::Tool(tc) => on_tool_call(tc),
+                CliEvent::Session(id) => {
+                    cli_sessions.lock().unwrap().insert(tid.to_string(), id);
+                }
+                CliEvent::Failed(msg) => failure = Some(msg),
+            }
+        }
+    }
+    let status = child_arc.lock().unwrap().wait().map_err(|e| e.to_string())?;
+    if let Some(msg) = failure {
+        return Err(msg);
+    }
+    if !status.success() {
+        // Give the reader thread a moment to finish collecting stderr.
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let err = stderr_tail.lock().unwrap().trim().to_string();
+        return Err(if err.is_empty() {
+            format!("{} exited with {status}", cli.program())
+        } else {
+            err.chars().rev().take(600).collect::<Vec<_>>().into_iter().rev().collect()
+        });
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_persistent_acp_turn(
     backend: &str,
@@ -993,8 +1297,10 @@ fn run_persistent_acp_turn(
         _ => {
             let (cmd, args): (String, Vec<String>) = if let Some((c, a)) = acp_override {
                 (c.clone(), a.clone())
-            } else if backend == "manta-agy" {
+            } else if backend == "manta-agy" || backend == "agy" {
                 (crate::terminal::resolve_cli_path("agy"), vec!["acp".into()])
+            } else if backend == "opencode" {
+                (crate::terminal::resolve_cli_path("opencode"), vec!["acp".into()])
             } else {
                 (
                     resolve_manta_bin(),
@@ -1394,6 +1700,103 @@ for line in sys.stdin:
         assert_eq!(tools[0].output.as_deref(), Some("<html\n<head\n<body\n"));
         assert_eq!(tools[1].status, "failed");
         assert_eq!(tools[1].output.as_deref(), Some("No such file\n"));
+    }
+
+    fn parse_all(cli: DirectCli, lines: &[&str]) -> Vec<CliEvent> {
+        lines.iter().flat_map(|l| cli.parse(&Json::parse(l).unwrap())).collect()
+    }
+
+    /// Lines captured from `claude -p --output-format stream-json --verbose` (2.1.x), shortened.
+    #[test]
+    fn claude_stream_json_becomes_text_tool_cards_and_a_session_id() {
+        let events = parse_all(
+            DirectCli::Claude,
+            &[
+                r#"{"type":"system","subtype":"init","cwd":"/w","session_id":"8681085e","tools":["Bash"]}"#,
+                r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01","name":"Bash","input":{"command":"ls"}}]}}"#,
+                r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}"#,
+                r#"{"type":"user","message":{"content":[{"tool_use_id":"toolu_01","type":"tool_result","content":"a.txt","is_error":false}]}}"#,
+                r#"{"type":"assistant","message":{"content":[{"type":"text","text":"OK"}]}}"#,
+                r#"{"type":"result","subtype":"success","is_error":false,"result":"OK","session_id":"8681085e"}"#,
+            ],
+        );
+        assert_eq!(events[0], CliEvent::Session("8681085e".into()));
+        let CliEvent::Tool(started) = &events[1] else { panic!("tool start: {events:?}") };
+        assert_eq!((started.name.as_str(), started.status.as_str()), ("Bash", "running"));
+        assert!(started.args.as_deref().unwrap().contains("ls"));
+        let CliEvent::Tool(finished) = &events[2] else { panic!("tool result: {events:?}") };
+        assert_eq!((finished.id.as_str(), finished.status.as_str()), ("toolu_01", "completed"));
+        assert_eq!(finished.output.as_deref(), Some("a.txt"));
+        assert_eq!(events[3], CliEvent::Text("OK\n\n".into()));
+        assert_eq!(events[4], CliEvent::Session("8681085e".into()));
+        assert_eq!(events.len(), 5, "the final `result` repeats the text and must not duplicate it");
+
+        // The tool result merges into the card opened by tool_use and keeps its name.
+        let mut cards = Vec::new();
+        merge_tool_call(&mut cards, started.clone());
+        let merged = merge_tool_call(&mut cards, finished.clone());
+        assert_eq!((merged.name.as_str(), merged.status.as_str(), cards.len()), ("Bash", "completed", 1));
+
+        let failed = parse_all(
+            DirectCli::Claude,
+            &[r#"{"type":"result","subtype":"error_during_execution","is_error":true,"result":"Not logged in","session_id":"s"}"#],
+        );
+        assert_eq!(failed[1], CliEvent::Failed("Not logged in".into()));
+    }
+
+    /// Lines captured from `codex exec --json` (0.177), plus a command item.
+    #[test]
+    fn codex_exec_json_becomes_text_tool_cards_and_a_session_id() {
+        let events = parse_all(
+            DirectCli::Codex,
+            &[
+                r#"{"type":"thread.started","thread_id":"01a2bce1"}"#,
+                r#"{"type":"turn.started"}"#,
+                r#"{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I'll run `ls` now.","phase":"commentary"}}"#,
+                r#"{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"ls","aggregated_output":"","status":"in_progress"}}"#,
+                r#"{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"ls","aggregated_output":"a.txt\n","exit_code":0,"status":"completed"}}"#,
+                r#"{"type":"item.completed","item":{"id":"item_2","type":"reasoning","text":"thinking"}}"#,
+                r#"{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"OK","phase":"final_answer"}}"#,
+                r#"{"type":"turn.completed","usage":{"input_tokens":1}}"#,
+            ],
+        );
+        assert_eq!(events[0], CliEvent::Session("01a2bce1".into()));
+        assert_eq!(events[1], CliEvent::Text("I'll run `ls` now.\n\n".into()));
+        let CliEvent::Tool(started) = &events[2] else { panic!("{events:?}") };
+        assert_eq!((started.name.as_str(), started.status.as_str()), ("command_execution", "running"));
+        let CliEvent::Tool(done) = &events[3] else { panic!("{events:?}") };
+        assert_eq!((done.status.as_str(), done.args.as_deref(), done.output.as_deref()), ("completed", Some("ls"), Some("a.txt\n")));
+        assert_eq!(events[4], CliEvent::Text("OK\n\n".into()));
+        assert_eq!(events.len(), 5, "reasoning and bookkeeping events are not shown");
+
+        let failed = parse_all(
+            DirectCli::Codex,
+            &[
+                r#"{"type":"item.completed","item":{"id":"i","type":"command_execution","command":"false","exit_code":1,"status":"completed"}}"#,
+                r#"{"type":"turn.failed","error":{"message":"usage limit reached"}}"#,
+            ],
+        );
+        let CliEvent::Tool(tc) = &failed[0] else { panic!() };
+        assert_eq!(tc.status, "failed");
+        assert_eq!(failed[1], CliEvent::Failed("usage limit reached".into()));
+    }
+
+    #[test]
+    fn direct_cli_arguments_follow_mode_and_resume_without_carrying_the_prompt() {
+        assert_eq!(DirectCli::for_backend("claude"), Some(DirectCli::Claude));
+        assert_eq!(DirectCli::for_backend("codex"), Some(DirectCli::Codex));
+        assert_eq!(DirectCli::for_backend("manta-codex"), None);
+
+        let plan = DirectCli::Claude.args("plan", None).join(" ");
+        assert_eq!(plan, "-p --output-format stream-json --verbose --permission-mode plan");
+        let build = DirectCli::Claude.args("build", Some("sid-1")).join(" ");
+        assert!(build.ends_with("--permission-mode acceptEdits --resume sid-1"), "{build}");
+
+        assert_eq!(DirectCli::Codex.args("plan", None).join(" "), "exec --json --skip-git-repo-check -s read-only -");
+        assert_eq!(
+            DirectCli::Codex.args("build", Some("t-9")).join(" "),
+            "exec --json --skip-git-repo-check -s workspace-write resume t-9 -"
+        );
     }
 
     #[test]

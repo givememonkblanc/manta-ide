@@ -175,6 +175,8 @@ pub fn check_model_connection() -> Json {
     engines.insert("codexInstalled".into(), Json::from(find_in_path("codex", &path_var).is_some()));
     engines.insert("codexSignedIn".into(), Json::from(codex_signed_in));
     engines.insert("agyInstalled".into(), Json::from(find_in_path("agy", &path_var).is_some()));
+    engines.insert("claudeInstalled".into(), Json::from(find_in_path("claude", &path_var).is_some()));
+    engines.insert("opencodeInstalled".into(), Json::from(find_in_path("opencode", &path_var).is_some()));
 
     let mut out = Json::obj();
     out.insert("engines".into(), Json::Obj(engines));

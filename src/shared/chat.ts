@@ -1,4 +1,15 @@
-export type ChatBackendId = "manta-agy" | "manta-codex" | "manta-native";
+/**
+ * `manta-*` run through the Manta CLI. The others are the agents' own CLIs, driven directly by
+ * the native shell (see `IdeCapabilities.directAgents`).
+ */
+export type ChatBackendId =
+  | "manta-agy"
+  | "manta-codex"
+  | "manta-native"
+  | "claude"
+  | "codex"
+  | "agy"
+  | "opencode";
 export type ChatMode = "build" | "plan";
 
 export interface ChatToolCall {

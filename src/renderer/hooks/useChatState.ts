@@ -116,6 +116,14 @@ export function useChatState(activeWorktreePath: string | null) {
     ) => {
       if (!activeWorktreePath) return;
       let tid = activeThreadId;
+      const current = threads.find((t) => t.id === tid);
+      // A conversation's engine is fixed when it is created. If the user picked another engine
+      // before the first message, the empty conversation must not silently keep the old one —
+      // the reply would come from a different agent than the one shown in the picker.
+      if (current && current.messages.length === 0 && current.backend !== backend) {
+        void window.ide.chatDelete(current.id);
+        tid = null;
+      }
       if (!tid) {
         const created = await createThread(backend, mode);
         if (!created) return;
@@ -123,7 +131,7 @@ export function useChatState(activeWorktreePath: string | null) {
       }
       void window.ide.chatSend(tid, text, images);
     },
-    [activeWorktreePath, activeThreadId, createThread],
+    [activeWorktreePath, activeThreadId, createThread, threads],
   );
 
   const cancelTurn = useCallback(async (threadId: string) => {
