@@ -125,7 +125,13 @@ export interface IdeApi {
   chatPickImage(): Promise<ChatImageAttachment | null>;
   onChatEvent(cb: (ev: ChatStreamEvent) => void): () => void;
   /** Native shell only: can Manta native chat reach a model (API key, saved sign-in, local server)? */
-  checkModelConnection?(): Promise<{ connected: boolean; sources: string[]; configDir: string }>;
+  checkModelConnection?(): Promise<{
+    connected: boolean;
+    /** Where the connection comes from, e.g. `env:OPENAI_API_KEY`, `saved:chatgpt (OAuth)`, `local:ollama`. */
+    sources: string[];
+    configDir: string;
+    engines?: { codexInstalled: boolean; codexSignedIn: boolean; agyInstalled: boolean };
+  }>;
   checkUpdate?(): Promise<{
     current: string;
     latest?: string;

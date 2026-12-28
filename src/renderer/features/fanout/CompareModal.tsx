@@ -12,6 +12,7 @@ import type { WorktreeStatus } from "../../../shared/worktreeStatus";
 import { useStrings } from "../../i18n";
 import { MergeModal } from "../modals/MergeModal";
 import { FANOUT_AGENTS } from "./agents";
+import { usePolling } from "../../lib/poll";
 
 interface CompareModalProps {
   group: FanoutGroup;
@@ -286,9 +287,8 @@ function CompareColumn({
   // Agents keep working while the dialog is open, so poll.
   useEffect(() => {
     void refresh();
-    const timer = setInterval(() => void refresh(), 4000);
-    return () => clearInterval(timer);
   }, [refresh]);
+  usePolling(refresh, 4000);
 
   useEffect(() => {
     if (!selected || !summary) {

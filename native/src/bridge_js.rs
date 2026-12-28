@@ -41,6 +41,31 @@ pub fn render_bridge_js(token: &str) -> String {
     return data.result;
   }}
 
+  // Terminal input goes out one request at a time per terminal, with everything typed in the
+  // meantime merged into the next request. One request per keystroke could arrive out of order
+  // (each is handled on its own connection) and competes with other requests for the WebView's
+  // small per-host connection limit, which shows up as scrambled or late input.
+  const termWrites = new Map();
+  function writeTerminalQueued(id, data) {{
+    let q = termWrites.get(id);
+    if (!q) {{ q = {{ buf: "", busy: false }}; termWrites.set(id, q); }}
+    q.buf += data;
+    if (q.busy) return;
+    q.busy = true;
+    (async () => {{
+      try {{
+        while (q.buf) {{
+          const chunk = q.buf;
+          q.buf = "";
+          try {{ await call("writeTerminal", [id, chunk]); }} catch {{}}
+        }}
+      }} finally {{
+        q.busy = false;
+        if (!q.buf) termWrites.delete(id);
+      }}
+    }})();
+  }}
+
   function sub(name, cb) {{
     listeners[name].add(cb);
     return () => listeners[name].delete(cb);
@@ -93,7 +118,7 @@ pub fn render_bridge_js(token: &str) -> String {
     checkModelConnection: () => call("checkModelConnection", []),
     spawnTerminal: (w, p, c, r) => call("spawnTerminal", [w, p, c || 110, r || 32]),
     getTerminalBuffer: (id) => call("getTerminalBuffer", [id]),
-    writeTerminal: (id, data) => {{ void call("writeTerminal", [id, data]); }},
+    writeTerminal: (id, data) => writeTerminalQueued(id, data),
     resizeTerminal: (id, c, r) => {{ void call("resizeTerminal", [id, c, r]); }},
     renameTerminal: (id, t) => call("renameTerminal", [id, t]),
     restartTerminal: (id) => call("restartTerminal", [id]),

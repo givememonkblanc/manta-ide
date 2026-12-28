@@ -6,7 +6,19 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Added
 
+- **Engine status next to the chat engine picker.** Shows what the selected engine will use (`Connected · chatgpt (OAuth)`, `Codex CLI · signed in`, …). When Manta native has no model but Codex is already signed in on the machine, the setup card offers a one-click switch to `manta·codex`.
+- **"Measure Terminal Input Latency" command (Ctrl+K).** Times typed character → painted echo inside the app (median, max, missed) plus a local request round trip, so real input lag can be told apart from screen-capture or remote-desktop delay.
 - **Claude Code and OpenCode terminal presets.** `claude` and `opencode` join `codex` and `agy` in the terminal launcher, toolbar, command palette and fan-out, with the same sidebar status tracking, and are listed in the environment check with install hints. On Windows their npm `.cmd` wrappers are resolved like the other CLIs.
+
+### Changed
+
+- **Preset descriptions say what differs.** `manta (…)` presets are the Manta interface run by different accounts; `agy`, `codex`, `claude`, `opencode` are those CLIs in their own interface; `shell` has no agent.
+
+### Fixed
+
+- **Enter did not send in the chat box right after Korean input.** While a Hangul syllable is still being composed the browser reports Enter as an IME key, which the composer ignored. One Enter now commits the syllable and sends; Enter that confirms a Japanese or Chinese conversion still only confirms.
+- **Command output flooded the `manta·codex` chat.** Tool activity printed by the CLI is now shown as collapsed tool cards, so the answer is not buried under screens of output.
+- **Typed terminal input could arrive late or out of order.** Input is sent one request at a time per terminal with pending keystrokes merged, and the background Git/file refreshes no longer start a new run while the previous one is still going (or while the window is hidden), so they cannot crowd out input on the WebView's limited connections.
 
 ## [0.2.0-preview.7] - 2026-12-28
 

@@ -23,6 +23,7 @@ import { usePaneResize } from "./hooks/usePaneResize";
 import { useWorkspaceState } from "./hooks/useWorkspaceState";
 import { useWorktreeStatus } from "./hooks/useWorktreeStatus";
 import { currentStrings, setLang, useLang, useStrings, type UiLang } from "./i18n";
+import { measureTerminalLatency } from "./lib/latencyProbe";
 
 export function App() {
   const lang = useLang();
@@ -173,6 +174,22 @@ export function App() {
       { id: "mode-terminal", group: strings.groupView, label: strings.cmdModeTerminal, run: () => setStageMode("terminal") },
       { id: "environment-check", group: strings.groupHelp, label: strings.cmdEnvCheck, run: () => setEnvOpen(true) },
       {
+        id: "measure-latency",
+        group: strings.groupHelp,
+        label: strings.cmdMeasureLatency,
+        run: () => {
+          const sessionId = ws.activeSessionId;
+          if (stageMode !== "terminal" || !sessionId) {
+            ws.setBannerNotice(strings.latencyNeedsTerminal);
+            return;
+          }
+          ws.setBannerNotice(strings.latencyRunning);
+          void measureTerminalLatency(sessionId).then((report) =>
+            ws.setBannerNotice(report ? strings.latencyResult(report) : strings.latencyNeedsTerminal),
+          );
+        },
+      },
+      {
         id: "quick-open-files",
         group: strings.groupSearch,
         label: strings.cmdQuickOpen,
@@ -234,7 +251,7 @@ export function App() {
       }
     }
     return list;
-  }, [ws, splitDirection, strings]);
+  }, [ws, splitDirection, strings, stageMode]);
 
   return (
     <div className="ide-shell">

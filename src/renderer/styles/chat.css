@@ -423,3 +423,28 @@
   gap: 8px;
   margin-top: 10px;
 }
+
+.chat-engine-status {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--ink-subtle);
+}
+
+.chat-engine-status.ok::before,
+.chat-engine-status.warn::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--success);
+  vertical-align: middle;
+}
+
+.chat-engine-status.warn::before {
+  background: var(--amber);
+}

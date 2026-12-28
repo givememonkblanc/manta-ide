@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, FileCode2, Folder, Pencil, Save } from "luci
 
 import type { FileTreeEntry } from "../../../../shared/types";
 import { currentStrings, useStrings } from "../../../i18n";
+import { usePolling } from "../../../lib/poll";
 
 interface FilesTabProps {
   worktreePath: string;
@@ -61,10 +62,7 @@ export function FilesTab({ worktreePath, refreshTick, jumpTarget, onFileSaved }:
     if (refreshTick > 0) void refresh();
   }, [refreshTick, refresh]);
 
-  useEffect(() => {
-    const timer = setInterval(() => void refresh(), 5000);
-    return () => clearInterval(timer);
-  }, [refresh]);
+  usePolling(refresh, 5000);
 
   const toggleDir = async (relPath: string) => {
     if (expandedDirs[relPath]) {

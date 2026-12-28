@@ -14,6 +14,7 @@ import type { BranchChangeEntry, BranchSummary, GitChangeEntry } from "../../../
 import { currentStrings, useStrings } from "../../../i18n";
 import { MergeModal } from "../../modals/MergeModal";
 import { DiffViewer } from "./DiffViewer";
+import { usePolling } from "../../../lib/poll";
 
 interface ChangesTabProps {
   worktreePath: string;
@@ -115,11 +116,7 @@ export function ChangesTab({
     if (refreshTick > 0) void refresh();
   }, [refreshTick, refresh]);
 
-  useEffect(() => {
-    if (!isGit) return;
-    const timer = setInterval(() => void refresh(), 4000);
-    return () => clearInterval(timer);
-  }, [isGit, refresh]);
+  usePolling(refresh, 4000, isGit);
 
   const openDiff = async (relPath: string) => {
     setSelectedChange(relPath);

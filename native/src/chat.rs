@@ -687,7 +687,7 @@ impl ChatManager {
             };
 
             let res = if backend == "manta-codex" {
-                run_codex_oneshot(&mode, &worktree, &prompt, &tid, &active_oneshot, emit_delta)
+                run_codex_oneshot(&mode, &worktree, &prompt, &tid, &active_oneshot, emit_delta, emit_tool)
             } else {
                 run_persistent_acp_turn(
                     &backend,
@@ -794,6 +794,108 @@ fn thread_trace_uuid(tid: &str) -> String {
     )
 }
 
+/// What one line of `manta -p` output means for the chat view.
+#[derive(Debug, PartialEq)]
+enum OneshotLine {
+    /// Part of the assistant's answer.
+    Text(String),
+    /// A tool call started, got more output, or finished: show/update its collapsed card.
+    Tool,
+    /// Tool output folded into the current card; nothing to show yet.
+    Quiet,
+}
+
+/// Splits the plain-text output of `manta --backend codex -p …` into answer text and tool calls.
+///
+/// The CLI prints tool activity inline (`⚙ name args`, `  │ output…`, `  ✓ name (N lines)`).
+/// Streaming that verbatim into the chat buried a five-line answer under screens of command
+/// output; here it becomes collapsed tool cards, as the ACP backends already produce.
+#[derive(Default)]
+struct OneshotParser {
+    seq: usize,
+    current: Option<ChatToolCall>,
+    /// The finished tool's summary lines (4-space indented) may still follow.
+    after_finish: bool,
+}
+
+const ONESHOT_TOOL_OUTPUT_MAX: usize = 8000;
+
+fn strip_ansi(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.next();
+            for d in chars.by_ref() {
+                if d.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+impl OneshotParser {
+    fn append_output(&mut self, line: &str) {
+        if let Some(tool) = self.current.as_mut() {
+            let out = tool.output.get_or_insert_with(String::new);
+            if out.len() < ONESHOT_TOOL_OUTPUT_MAX {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+    }
+
+    fn feed(&mut self, raw: &str) -> OneshotLine {
+        let line = strip_ansi(raw);
+        if let Some(rest) = line.strip_prefix("⚙ ") {
+            self.seq += 1;
+            self.after_finish = false;
+            let (name, args) = rest.split_once(' ').unwrap_or((rest, ""));
+            self.current = Some(ChatToolCall {
+                id: format!("oneshot-{}", self.seq),
+                name: name.to_string(),
+                status: "in_progress".into(),
+                args: Some(args.trim().to_string()).filter(|a| !a.is_empty()),
+                output: None,
+            });
+            return OneshotLine::Tool;
+        }
+        if self.current.is_some() {
+            if let Some(out) = line.strip_prefix("  │ ").or_else(|| line.strip_prefix("  │")) {
+                self.append_output(out);
+                return OneshotLine::Quiet;
+            }
+            let finished = if line.starts_with("  ✓ ") {
+                Some("completed")
+            } else if line.starts_with("  ✗ ") || line.starts_with("  ⊘ ") {
+                Some("failed")
+            } else {
+                None
+            };
+            if let Some(status) = finished {
+                if let Some(tool) = self.current.as_mut() {
+                    tool.status = status.into();
+                }
+                self.after_finish = true;
+                return OneshotLine::Tool;
+            }
+            if self.after_finish && line.starts_with("    ") {
+                self.append_output(line.trim_start());
+                return OneshotLine::Tool;
+            }
+            // Anything else ends the tool block.
+            self.current = None;
+            self.after_finish = false;
+        }
+        let text = line.strip_prefix("▸ ").unwrap_or(&line);
+        OneshotLine::Text(format!("{text}\n"))
+    }
+}
+
 fn run_codex_oneshot(
     mode: &str,
     cwd: &str,
@@ -801,6 +903,7 @@ fn run_codex_oneshot(
     tid: &str,
     active_oneshot: &Arc<Mutex<BTreeMap<String, Arc<Mutex<Child>>>>>,
     mut on_delta: impl FnMut(&str),
+    mut on_tool_call: impl FnMut(ChatToolCall),
 ) -> Result<(), String> {
     let cmd = resolve_manta_bin();
     let args: Vec<String> = vec![
@@ -844,8 +947,17 @@ fn run_codex_oneshot(
         .insert(tid.to_string(), Arc::clone(&child_arc));
 
     let reader = BufReader::new(stdout);
+    let mut parser = OneshotParser::default();
     for line in reader.lines().map_while(Result::ok) {
-        on_delta(&format!("{line}\n"));
+        match parser.feed(&line) {
+            OneshotLine::Text(text) => on_delta(&text),
+            OneshotLine::Tool => {
+                if let Some(tool) = parser.current.clone() {
+                    on_tool_call(tool);
+                }
+            }
+            OneshotLine::Quiet => {}
+        }
     }
     let status = child_arc.lock().unwrap().wait().map_err(|e| e.to_string())?;
     if !status.success() {
@@ -1233,6 +1345,55 @@ for line in sys.stdin:
 
         mgr.close_all();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn oneshot_output_becomes_answer_text_and_collapsed_tool_cards() {
+        let transcript = [
+            "",
+            "▸ I'll list the tags first.",
+            "⚙ shell rg -o '<[a-z]+' index.html",
+            "  │ <html",
+            "  │ <head",
+            "  │ <body",
+            "  ✓ shell (3 lines, 120ms)",
+            "",
+            "▸ The page has three top-level tags.",
+            "    indented text in the answer stays text",
+            "⚙ read_file app.py",
+            "  ✗ read_file (1 lines, 3ms)",
+            "    No such file",
+            "\u{1b}[2mDone.\u{1b}[0m",
+        ];
+        let mut parser = OneshotParser::default();
+        let mut text = String::new();
+        let mut tools: Vec<ChatToolCall> = Vec::new();
+        for line in transcript {
+            match parser.feed(line) {
+                OneshotLine::Text(t) => text.push_str(&t),
+                OneshotLine::Tool => {
+                    let tool = parser.current.clone().unwrap();
+                    match tools.iter_mut().find(|t| t.id == tool.id) {
+                        Some(existing) => *existing = tool,
+                        None => tools.push(tool),
+                    }
+                }
+                OneshotLine::Quiet => {}
+            }
+        }
+        assert!(text.contains("I'll list the tags first."));
+        assert!(text.contains("The page has three top-level tags."));
+        assert!(text.contains("indented text in the answer stays text"));
+        assert!(text.contains("Done.") && !text.contains('\u{1b}'));
+        assert!(!text.contains("<html") && !text.contains("⚙") && !text.contains("No such file"));
+
+        assert_eq!(tools.len(), 2);
+        assert_eq!(tools[0].name, "shell");
+        assert_eq!(tools[0].status, "completed");
+        assert_eq!(tools[0].args.as_deref(), Some("rg -o '<[a-z]+' index.html"));
+        assert_eq!(tools[0].output.as_deref(), Some("<html\n<head\n<body\n"));
+        assert_eq!(tools[1].status, "failed");
+        assert_eq!(tools[1].output.as_deref(), Some("No such file\n"));
     }
 
     #[test]

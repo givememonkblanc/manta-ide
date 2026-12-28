@@ -10,6 +10,7 @@ import type {
 import { MarkdownBlock } from "./MarkdownBlock";
 import { ToolCallCard } from "./ToolCallCard";
 import { getStrings, type UiLang } from "../../i18n";
+import { enterAction } from "../../lib/enterKey";
 
 interface ChatPaneProps {
   worktreePath: string | null;
@@ -59,8 +60,15 @@ export function ChatPane({
   const [mode, setMode] = useState<ChatMode>("build");
   const [attachments, setAttachments] = useState<ChatImageAttachment[]>([]);
   const endRef = useRef<HTMLDivElement | null>(null);
+  // IME state for the composer: the text being composed, and whether Enter was pressed mid-composition.
+  const compositionTextRef = useRef("");
+  const sendAfterCompositionRef = useRef(false);
+  const lastSubmitRef = useRef({ text: "", at: 0 });
   // null = unknown (older shell, or check failed): never nag unless we know there is no model.
   const [modelConnected, setModelConnected] = useState<boolean | null>(null);
+  const [modelInfo, setModelInfo] = useState<Awaited<
+    ReturnType<NonNullable<typeof window.ide.checkModelConnection>>
+  > | null>(null);
   const [checkingModel, setCheckingModel] = useState(false);
 
   const recheckModel = () => {
@@ -68,8 +76,14 @@ export function ChatPane({
     setCheckingModel(true);
     void window.ide
       .checkModelConnection()
-      .then((res) => setModelConnected(res.connected))
-      .catch(() => setModelConnected(null))
+      .then((res) => {
+        setModelConnected(res.connected);
+        setModelInfo(res);
+      })
+      .catch(() => {
+        setModelConnected(null);
+        setModelInfo(null);
+      })
       .finally(() => setCheckingModel(false));
   };
 
@@ -92,6 +106,33 @@ export function ChatPane({
     if (!threadBusy) recheckModel();
   }, [worktreePath, threadBusy]);
   const showModelSetup = Boolean(worktreePath) && backend === "manta-native" && modelConnected === false;
+  const codexReady = Boolean(modelInfo?.engines?.codexInstalled && modelInfo.engines.codexSignedIn);
+  const threadStarted = Boolean(activeThread && activeThread.messages.length > 0);
+  // Which account or model the selected engine will use, shown next to the engine picker.
+  const engineStatus: { text: string; ok: boolean } | null = !modelInfo
+    ? null
+    : backend === "manta-native"
+      ? modelInfo.connected
+        ? {
+            ok: true,
+            text: s.engineNativeConnected(
+              modelInfo.sources.map((src) => src.replace(/^(env|saved|local):/, "")).join(", "),
+            ),
+          }
+        : { ok: false, text: s.engineNativeMissing }
+      : backend === "manta-codex"
+        ? !modelInfo.engines
+          ? null
+          : !modelInfo.engines.codexInstalled
+            ? { ok: false, text: s.engineCodexMissing }
+            : modelInfo.engines.codexSignedIn
+              ? { ok: true, text: s.engineCodexReady }
+              : { ok: false, text: s.engineCodexSignIn }
+        : !modelInfo.engines
+          ? null
+          : modelInfo.engines.agyInstalled
+            ? { ok: true, text: s.engineAgyReady }
+            : { ok: false, text: s.engineAgyMissing };
 
   const msgCount = activeThread?.messages.length ?? 0;
   const lastContentLen = activeThread?.messages.at(-1)?.content.length ?? 0;
@@ -102,6 +143,11 @@ export function ChatPane({
   const handleSubmit = (textOverride?: string) => {
     const text = (textOverride ?? draft).trim();
     if (!text && attachments.length === 0) return;
+    // Some IMEs deliver Enter twice (once while composing, once after). Never send the same text
+    // twice within a moment.
+    const now = Date.now();
+    if (lastSubmitRef.current.text === text && now - lastSubmitRef.current.at < 400) return;
+    lastSubmitRef.current = { text, at: now };
     if (activeThread?.busy) return;
     setDraft("");
     const imgs = attachments;
@@ -300,9 +346,27 @@ export function ChatPane({
             <strong>{s.modelSetupTitle}</strong>
             <p>{s.modelSetupBody}</p>
             <p>{s.modelSetupStep}</p>
+            {codexReady && <p>{s.modelSetupUseCodex}</p>}
             <div className="chat-model-setup-actions">
+              {codexReady && (
+                <button
+                  type="button"
+                  className="preset-btn primary"
+                  onClick={() => {
+                    // The engine of a started conversation is fixed, so switch by opening a new one.
+                    if (threadStarted) onCreateThread("manta-codex", mode);
+                    else setBackend("manta-codex");
+                  }}
+                >
+                  {s.modelSetupSwitchCodex}
+                </button>
+              )}
               {onOpenTerminal && (
-                <button type="button" className="preset-btn primary" onClick={() => onOpenTerminal("manta-native")}>
+                <button
+                  type="button"
+                  className={codexReady ? "preset-btn" : "preset-btn primary"}
+                  onClick={() => onOpenTerminal("manta-native")}
+                >
                   {s.modelSetupOpenTerminal}
                 </button>
               )}
@@ -337,10 +401,35 @@ export function ChatPane({
             value={draft}
             placeholder={s.chatPlaceholder(backend, mode.toUpperCase())}
             onChange={(e) => setDraft(e.target.value)}
+            onCompositionStart={() => {
+              compositionTextRef.current = "";
+              sendAfterCompositionRef.current = false;
+            }}
+            onCompositionUpdate={(e) => {
+              compositionTextRef.current = e.data;
+            }}
+            onCompositionEnd={(e) => {
+              compositionTextRef.current = "";
+              if (!sendAfterCompositionRef.current) return;
+              sendAfterCompositionRef.current = false;
+              // The committed syllable is in the DOM value now; React state may lag one event behind.
+              const el = e.currentTarget;
+              setTimeout(() => handleSubmit(el.value), 0);
+            }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              const action = enterAction({
+                key: e.key,
+                code: e.code,
+                keyCode: e.keyCode,
+                shiftKey: e.shiftKey,
+                isComposing: e.nativeEvent.isComposing,
+                compositionText: compositionTextRef.current,
+              });
+              if (action === "send") {
                 e.preventDefault();
-                handleSubmit();
+                handleSubmit(e.currentTarget.value);
+              } else if (action === "send-after-composition") {
+                sendAfterCompositionRef.current = true;
               }
             }}
           />
@@ -360,6 +449,14 @@ export function ChatPane({
                   </option>
                 ))}
               </select>
+              {engineStatus && (
+                <span
+                  className={`chat-engine-status ${engineStatus.ok ? "ok" : "warn"}`}
+                  title={s.engineStatusTitle}
+                >
+                  {engineStatus.text}
+                </span>
+              )}
 
               <button
                 type="button"

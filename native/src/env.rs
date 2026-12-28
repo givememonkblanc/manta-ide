@@ -164,7 +164,20 @@ pub fn check_model_connection() -> Json {
         sources.push(Json::from("local:remora"));
     }
 
+    // Other engines the chat can use, so the UI can point at one that already works instead of
+    // leaving a first-time user stuck on the default.
+    let path_var = std::env::var("PATH").unwrap_or_default();
+    let home = env("HOME").or_else(|| env("USERPROFILE")).filter(|v| !v.trim().is_empty());
+    let codex_signed_in = home
+        .as_ref()
+        .is_some_and(|h| Path::new(h).join(".codex").join("auth.json").is_file());
+    let mut engines = Json::obj();
+    engines.insert("codexInstalled".into(), Json::from(find_in_path("codex", &path_var).is_some()));
+    engines.insert("codexSignedIn".into(), Json::from(codex_signed_in));
+    engines.insert("agyInstalled".into(), Json::from(find_in_path("agy", &path_var).is_some()));
+
     let mut out = Json::obj();
+    out.insert("engines".into(), Json::Obj(engines));
     out.insert("connected".into(), Json::from(!sources.is_empty()));
     out.insert("sources".into(), Json::from(sources));
     out.insert("configDir".into(), Json::from(config_dir.to_string_lossy().to_string()));
@@ -237,7 +250,7 @@ mod tests {
     #[test]
     fn model_connection_report_has_stable_shape() {
         let Json::Obj(m) = check_model_connection() else { panic!("object") };
-        for key in ["connected", "sources", "configDir"] {
+        for key in ["connected", "sources", "configDir", "engines"] {
             assert!(m.contains_key(key), "missing {key}");
         }
     }
