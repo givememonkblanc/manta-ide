@@ -4,6 +4,15 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+
+- **Permission mode is part of the session.** Each chat is created as `PLAN · read only`, `BUILD · may edit` or `YOLO · no approval`. The mode is chosen before the first message, shown on the session, and cannot be changed afterwards. YOLO maps to each tool's own switch (Claude Code `--dangerously-skip-permissions`, Codex `--dangerously-bypass-approvals-and-sandbox`), asks for confirmation when selected, is marked in red, and is never inherited by a new chat. Native shell only.
+- **Conversations continue after a restart.** The agent's own conversation id is saved with the history. Claude Code and Codex resume it on the next message; Antigravity, OpenCode and Manta are reopened through ACP `session/load` when the agent supports it. If a conversation cannot be reopened, or reopens but cannot answer, a new one is started and the reply says so.
+
+### Changed
+
+- **Idle agent processes are shut down.** An ACP agent process (Antigravity, OpenCode, Manta) that has not been used for 10 minutes is stopped and reopened on the next message, instead of every open conversation keeping a process alive. Agents that cannot reopen a conversation are left running so they do not lose their memory.
+
 ## [0.2.0-preview.8] - 2026-12-28
 
 ### Added

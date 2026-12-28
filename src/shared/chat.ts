@@ -10,7 +10,15 @@ export type ChatBackendId =
   | "codex"
   | "agy"
   | "opencode";
-export type ChatMode = "build" | "plan";
+/**
+ * What the agent may do without asking. Chosen when the conversation is created and fixed after
+ * its first message.
+ * - `plan`: read only
+ * - `build`: may edit files; other risky actions are declined or auto-approved per engine
+ * - `yolo`: runs everything without asking (Claude Code `--dangerously-skip-permissions`,
+ *   Codex `--dangerously-bypass-approvals-and-sandbox`). Native shell only.
+ */
+export type ChatMode = "build" | "plan" | "yolo";
 
 export interface ChatToolCall {
   id: string;
@@ -49,6 +57,8 @@ export interface ChatThread {
   messages: ChatMessage[];
   /** Loaded from disk after a restart: the history is shown, but the agent does not remember it. */
   restored?: boolean;
+  /** The agent's own conversation id; when present the conversation is reopened after a restart. */
+  agentSession?: string;
 }
 
 export interface ChatStreamEvent {

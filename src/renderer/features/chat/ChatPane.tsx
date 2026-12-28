@@ -235,6 +235,7 @@ export function ChatPane({
                   {t.title}
                 </span>
                 <span className="split-tag">{backendLabel(t.backend)}</span>
+                {t.mode === "yolo" && <span className="split-tag chat-tab-yolo">YOLO</span>}
                 <button
                   className="tab-close"
                   title={s.closeThread}
@@ -251,7 +252,8 @@ export function ChatPane({
         </div>
         <button
           className="icon-btn split-toggle"
-          onClick={() => onCreateThread(backend, mode)}
+          // A new chat never inherits "run without approval" from the previous one.
+          onClick={() => onCreateThread(backend, mode === "yolo" ? "build" : mode)}
           title={s.newChat}
         >
           <Plus size={13} />
@@ -373,7 +375,7 @@ export function ChatPane({
                   className="preset-btn primary"
                   onClick={() => {
                     // The engine of a started conversation is fixed, so switch by opening a new one.
-                    if (threadStarted) onCreateThread("manta-codex", mode);
+                    if (threadStarted) onCreateThread("manta-codex", mode === "yolo" ? "build" : mode);
                     else setBackend("manta-codex");
                   }}
                 >
@@ -489,20 +491,29 @@ export function ChatPane({
                 </span>
               )}
 
-              <button
-                type="button"
-                className={`port-chip ${mode === "plan" ? "active" : ""}`}
-                style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 8px" }}
-                onClick={() => {
-                  const next: ChatMode = mode === "build" ? "plan" : "build";
-                  setMode(next);
-                  if (activeThread) onSetMode(activeThread.id, next);
-                }}
-                title={s.modeToggleTitle}
-              >
+              {/* Permission mode belongs to the session: chosen before the first message, fixed after. */}
+              <span className={`chat-mode chat-mode-${mode}`} title={threadStarted ? s.modeLockedTitle : s.modeSelectTitle}>
                 {mode === "plan" ? <Shield size={11} /> : <Wrench size={11} />}
-                <span>{mode.toUpperCase()}</span>
-              </button>
+                {threadStarted ? (
+                  <span>{s.modeLabel[mode]}</span>
+                ) : (
+                  <select
+                    className="chat-mode-select"
+                    value={mode}
+                    aria-label={s.modeSelectTitle}
+                    onChange={(e) => {
+                      const next = e.target.value as ChatMode;
+                      if (next === "yolo" && !window.confirm(s.yoloConfirm)) return;
+                      setMode(next);
+                      if (activeThread) onSetMode(activeThread.id, next);
+                    }}
+                  >
+                    <option value="plan">{s.modeLabel.plan}</option>
+                    <option value="build">{s.modeLabel.build}</option>
+                    {window.ide.capabilities.directAgents && <option value="yolo">{s.modeLabel.yolo}</option>}
+                  </select>
+                )}
+              </span>
 
               {window.ide.capabilities.imagePicker && (
                 <button

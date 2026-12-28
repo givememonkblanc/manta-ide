@@ -60,6 +60,14 @@ const en = {
     engineGroupDirect: "Agents, directly",
     engineInstalled: (name: string) => `${name} · installed`,
     engineMissing: (name: string) => `${name} not installed`,
+    modeLabel: { plan: "PLAN · read only", build: "BUILD · may edit", yolo: "YOLO · no approval" } as Record<
+      "plan" | "build" | "yolo",
+      string
+    >,
+    modeSelectTitle: "What this session may do without asking. Set before the first message; it cannot be changed afterwards.",
+    modeLockedTitle: "Permission mode of this session. It was fixed when the conversation started — open a new chat to use another.",
+    yoloConfirm:
+      "YOLO lets the agent run any command and change any file without asking, for this whole session. It cannot be switched off later; you would have to start a new chat.\n\nUse it only in a project you can afford to break. Continue?",
     engineStatusTitle: "Which account or model this chat engine uses",
     modelSetupTitle: "No model is connected yet",
     modelSetupBody:
@@ -451,6 +459,11 @@ const ko: typeof en = {
     engineGroupDirect: "에이전트 직접 연결",
     engineInstalled: (name: string) => `${name} · 설치됨`,
     engineMissing: (name: string) => `${name} 미설치`,
+    modeLabel: { plan: "PLAN · 읽기 전용", build: "BUILD · 수정 허용", yolo: "YOLO · 승인 없이 실행" },
+    modeSelectTitle: "이 세션이 묻지 않고 할 수 있는 일입니다. 첫 메시지 전에 정하며, 그 뒤에는 바꿀 수 없습니다.",
+    modeLockedTitle: "이 세션의 권한 모드입니다. 대화를 시작할 때 고정됐습니다. 다른 모드를 쓰려면 새 채팅을 여세요.",
+    yoloConfirm:
+      "YOLO는 이 세션 내내 에이전트가 묻지 않고 어떤 명령이든 실행하고 어떤 파일이든 바꾸게 합니다. 나중에 끌 수 없고, 끄려면 새 채팅을 열어야 합니다.\n\n망가져도 되는 프로젝트에서만 쓰세요. 계속할까요?",
     engineStatusTitle: "이 채팅 엔진이 사용하는 계정 또는 모델",
     modelSetupTitle: "아직 연결된 모델이 없습니다",
     modelSetupBody:

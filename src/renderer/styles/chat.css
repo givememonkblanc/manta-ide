@@ -448,3 +448,46 @@
 .chat-engine-status.warn::before {
   background: var(--amber);
 }
+
+.chat-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.chat-mode-select {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.chat-mode-select option {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.chat-mode-plan {
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+
+/* Running without approval must be impossible to overlook. */
+.chat-mode-yolo {
+  border-color: var(--danger);
+  background: rgba(229, 83, 75, 0.14);
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
+.chat-tab-yolo {
+  background: rgba(229, 83, 75, 0.18);
+  color: var(--danger-text);
+}

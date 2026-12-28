@@ -52,6 +52,10 @@ struct ChatThread {
     messages: Vec<ChatMessage>,
     /// Loaded from disk after a restart. The agent process is new, so it does not remember it.
     restored: bool,
+    /// The agent's own conversation id (Claude/Codex session, ACP sessionId). Saved with the
+    /// history so the conversation can be picked up again after a restart or after its idle
+    /// process was shut down.
+    agent_session: Option<String>,
 }
 
 /// Long-lived ACP stdio process owned by a single chat thread.
@@ -62,10 +66,19 @@ struct AcpSession {
     stderr_tail: Arc<Mutex<String>>,
     session_id: String,
     next_id: i64,
+    /// The agent can reopen an earlier conversation (`session/load`).
+    can_load: bool,
+    /// True when this process reopened an earlier conversation instead of starting a new one.
+    resumed: bool,
+    last_used: std::time::Instant,
 }
 
+/// An idle agent process is shut down after this long; the conversation is reopened on the next
+/// message. Only for agents that can reopen one — the others would lose their memory.
+const ACP_IDLE_SHUTDOWN: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
 impl AcpSession {
-    fn spawn(cmd: &str, args: &[String], cwd: &str, trace_id: &str) -> Result<Self, String> {
+    fn spawn(cmd: &str, args: &[String], cwd: &str, trace_id: &str, resume: Option<&str>) -> Result<Self, String> {
         let mut command = Command::new(cmd);
         command
             .args(args)
@@ -124,8 +137,11 @@ impl AcpSession {
             stderr_tail,
             session_id: String::new(),
             next_id: 1,
+            can_load: false,
+            resumed: false,
+            last_used: std::time::Instant::now(),
         };
-        if let Err(err) = sess.handshake(cwd) {
+        if let Err(err) = sess.handshake(cwd, resume) {
             sess.terminate();
             return Err(err);
         }
@@ -178,7 +194,7 @@ impl AcpSession {
         }
     }
 
-    fn handshake(&mut self, cwd: &str) -> Result<(), String> {
+    fn handshake(&mut self, cwd: &str, resume: Option<&str>) -> Result<(), String> {
         let init_id = self.next_id;
         self.next_id += 1;
         let mut init_p = Json::obj();
@@ -198,7 +214,38 @@ impl AcpSession {
                 if let Some(err) = msg.get("error").and_then(|e| e.get("message")).and_then(Json::as_str) {
                     return Err(err.to_string());
                 }
+                self.can_load = msg
+                    .get("result")
+                    .and_then(|r| r.get("agentCapabilities"))
+                    .and_then(|c| c.get("loadSession"))
+                    .and_then(Json::as_bool)
+                    .unwrap_or(false);
                 break;
+            }
+        }
+
+        // Reopen the earlier conversation when the agent supports it. The agent replays the old
+        // messages as `session/update` notifications; they are already on screen, so skip them.
+        if let Some(sid) = resume.filter(|_| self.can_load) {
+            let load_id = self.next_id;
+            self.next_id += 1;
+            let mut p = Json::obj();
+            p.insert("sessionId".into(), Json::from(sid));
+            p.insert("cwd".into(), Json::from(cwd));
+            p.insert("mcpServers".into(), Json::Arr(Vec::new()));
+            self.send_rpc(load_id, "session/load", Json::Obj(p))?;
+            loop {
+                let Some(msg) = self.read_message() else {
+                    return Err(self.stderr_hint("ACP agent exited during session/load"));
+                };
+                if msg.get("id").and_then(Json::as_i64) == Some(load_id) {
+                    if msg.get("error").is_none() {
+                        self.session_id = sid.to_string();
+                        self.resumed = true;
+                        return Ok(());
+                    }
+                    break; // The old conversation is gone; start a new one below.
+                }
             }
         }
 
@@ -282,7 +329,7 @@ impl AcpSession {
                         .and_then(Json::as_str)
                         .unwrap_or("");
                     let is_read = tool_kind == "read" || tool_kind == "search";
-                    let allow = mode == "build" || is_read;
+                    let allow = mode != "plan" || is_read;
                     let options = msg
                         .get("params")
                         .and_then(|p| p.get("options"))
@@ -444,9 +491,6 @@ pub struct ChatManager {
     threads: Arc<Mutex<BTreeMap<String, ChatThread>>>,
     acp_sessions: Arc<Mutex<BTreeMap<String, Arc<Mutex<AcpSession>>>>>,
     active_oneshot: Arc<Mutex<BTreeMap<String, Arc<Mutex<Child>>>>>,
-    /// Session ids of directly-run CLIs (Claude Code, Codex), so the next turn resumes the same
-    /// conversation. Kept in memory only, like live ACP sessions.
-    cli_sessions: Arc<Mutex<BTreeMap<String, String>>>,
     seq: Arc<Mutex<u64>>,
     emit: EventSink,
     store: Option<PathBuf>,
@@ -464,11 +508,20 @@ impl ChatManager {
             .filter_map(|id| u64::from_str_radix(id.rsplit('_').next()?, 16).ok())
             .max()
             .map_or(1, |m| m + 1);
+        let acp_sessions: Arc<Mutex<BTreeMap<String, Arc<Mutex<AcpSession>>>>> =
+            Arc::new(Mutex::new(BTreeMap::new()));
+        // Every open conversation used to keep an agent process alive for as long as the app ran.
+        // Stop the ones nobody has talked to for a while; they are reopened on the next message.
+        let watched = Arc::downgrade(&acp_sessions);
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_secs(60));
+            let Some(sessions) = watched.upgrade() else { break };
+            reap_idle_acp_sessions(&sessions, ACP_IDLE_SHUTDOWN);
+        });
         Self {
             threads: Arc::new(Mutex::new(threads)),
-            acp_sessions: Arc::new(Mutex::new(BTreeMap::new())),
+            acp_sessions,
             active_oneshot: Arc::new(Mutex::new(BTreeMap::new())),
-            cli_sessions: Arc::new(Mutex::new(BTreeMap::new())),
             seq: Arc::new(Mutex::new(next)),
             emit,
             store,
@@ -524,6 +577,7 @@ impl ChatManager {
             created_at: Self::now_ms(),
             messages: Vec::new(),
             restored: false,
+            agent_session: None,
         };
         let snap = thread_to_json(&thread);
         self.threads.lock().unwrap().insert(id.clone(), thread);
@@ -535,7 +589,11 @@ impl ChatManager {
     pub fn set_mode(&self, thread_id: &str, mode: &str) -> Json {
         let mut guard = self.threads.lock().unwrap();
         if let Some(t) = guard.get_mut(thread_id) {
-            t.mode = mode.to_string();
+            // The permission mode belongs to the session: it is chosen before the first message
+            // and cannot be changed afterwards.
+            if t.messages.is_empty() && matches!(mode, "plan" | "build" | "yolo") {
+                t.mode = mode.to_string();
+            }
             let snap = thread_to_json(t);
             drop(guard);
             self.persist();
@@ -598,7 +656,6 @@ impl ChatManager {
         if let Some(sess_arc) = self.acp_sessions.lock().unwrap().remove(thread_id) {
             dispose_acp_session(sess_arc, false);
         }
-        self.cli_sessions.lock().unwrap().remove(thread_id);
     }
 
     pub fn send(&self, thread_id: &str, text: &str) -> Result<Json, String> {
@@ -608,7 +665,7 @@ impl ChatManager {
         }
         let user_id = self.next_id("msg");
         let ai_id = self.next_id("msg");
-        let (worktree, backend, mode, snap) = {
+        let (worktree, backend, mode, snap, resume) = {
             let mut guard = self.threads.lock().unwrap();
             let t = guard.get_mut(thread_id).ok_or("Unknown chat thread")?;
             if t.busy {
@@ -636,7 +693,7 @@ impl ChatManager {
                 error: None,
             });
             t.busy = true;
-            (t.worktree_path.clone(), t.backend.clone(), t.mode.clone(), thread_to_json(t))
+            (t.worktree_path.clone(), t.backend.clone(), t.mode.clone(), thread_to_json(t), t.agent_session.clone())
         };
         self.persist(); // the prompt is saved right away, so a crash mid-turn does not lose it
         self.emit_thread("thread-updated", thread_id, snap.clone());
@@ -644,7 +701,6 @@ impl ChatManager {
         let threads = Arc::clone(&self.threads);
         let acp_sessions = Arc::clone(&self.acp_sessions);
         let active_oneshot = Arc::clone(&self.active_oneshot);
-        let cli_sessions = Arc::clone(&self.cli_sessions);
         let store = self.store.clone();
         let emit = Arc::clone(&self.emit);
         let acp_override = self.acp_override.clone();
@@ -694,6 +750,13 @@ impl ChatManager {
                 emit("chat-event", Json::Obj(ev));
             };
 
+            // Remember the agent's own conversation id so it can be reopened later.
+            let set_session = |sid: &str| {
+                if let Some(t) = threads.lock().unwrap().get_mut(&tid) {
+                    t.agent_session = Some(sid.to_string());
+                }
+            };
+
             let res = if backend == "manta-codex" {
                 run_codex_oneshot(&mode, &worktree, &prompt, &tid, &active_oneshot, emit_delta, emit_tool)
             } else if let Some(cli) = DirectCli::for_backend(&backend) {
@@ -704,7 +767,8 @@ impl ChatManager {
                     &prompt,
                     &tid,
                     &active_oneshot,
-                    &cli_sessions,
+                    resume,
+                    set_session,
                     emit_delta,
                     emit_tool,
                 )
@@ -717,6 +781,8 @@ impl ChatManager {
                     &tid,
                     &acp_sessions,
                     acp_override.as_ref(),
+                    resume,
+                    set_session,
                     emit_delta,
                     emit_tool,
                 )
@@ -764,6 +830,29 @@ impl ChatManager {
         ev.insert("thread".into(), thread);
         (self.emit)("chat-event", Json::Obj(ev));
     }
+}
+
+/// Shuts down agent processes that have been idle for `idle`, keeping only those whose
+/// conversation cannot be reopened. Returns how many were stopped.
+fn reap_idle_acp_sessions(
+    sessions: &Mutex<BTreeMap<String, Arc<Mutex<AcpSession>>>>,
+    idle: std::time::Duration,
+) -> usize {
+    let mut map = sessions.lock().unwrap();
+    let stale: Vec<String> = map
+        .iter()
+        .filter(|(_, sess)| {
+            // A session that is busy with a turn is locked; leave it alone.
+            sess.try_lock().is_ok_and(|s| s.can_load && s.last_used.elapsed() >= idle)
+        })
+        .map(|(tid, _)| tid.clone())
+        .collect();
+    for tid in &stale {
+        if let Some(sess) = map.remove(tid) {
+            dispose_acp_session(sess, false);
+        }
+    }
+    stale.len()
 }
 
 fn dispose_acp_session(sess_arc: Arc<Mutex<AcpSession>>, polite_cancel: bool) {
@@ -1058,17 +1147,26 @@ impl DirectCli {
         let mut args: Vec<String> = Vec::new();
         match self {
             Self::Claude => {
-                args.extend(["-p", "--output-format", "stream-json", "--verbose", "--permission-mode"].map(String::from));
-                // BUILD may edit files without asking; anything else that needs approval is
-                // declined by the CLI because nobody is there to answer.
-                args.push(if plan { "plan" } else { "acceptEdits" }.into());
+                args.extend(["-p", "--output-format", "stream-json", "--verbose"].map(String::from));
+                if mode == "yolo" {
+                    // The session was created to run without asking.
+                    args.push("--dangerously-skip-permissions".into());
+                } else {
+                    // BUILD may edit files without asking; anything else that needs approval is
+                    // declined by the CLI because nobody is there to answer.
+                    args.extend(["--permission-mode", if plan { "plan" } else { "acceptEdits" }].map(String::from));
+                }
                 if let Some(id) = session {
                     args.extend(["--resume".to_string(), id.to_string()]);
                 }
             }
             Self::Codex => {
-                args.extend(["exec", "--json", "--skip-git-repo-check", "-s"].map(String::from));
-                args.push(if plan { "read-only" } else { "workspace-write" }.into());
+                args.extend(["exec", "--json", "--skip-git-repo-check"].map(String::from));
+                if mode == "yolo" {
+                    args.push("--dangerously-bypass-approvals-and-sandbox".into());
+                } else {
+                    args.extend(["-s", if plan { "read-only" } else { "workspace-write" }].map(String::from));
+                }
                 if let Some(id) = session {
                     args.extend(["resume".to_string(), id.to_string()]);
                 }
@@ -1196,8 +1294,12 @@ impl DirectCli {
     }
 }
 
+/// Shown when a saved conversation could not be reopened and a fresh one was started instead.
+const RESUME_FAILED_NOTE: &str =
+    "*The earlier conversation could not be reopened, so the agent starts without its memory of it.*\n\n";
+
 /// Runs one chat turn by starting the agent's own CLI, feeding it the prompt on stdin and
-/// reading its JSON event stream.
+/// reading its JSON event stream. `resume` is the CLI's conversation id from an earlier turn.
 #[allow(clippy::too_many_arguments)]
 fn run_direct_cli_turn(
     cli: DirectCli,
@@ -1206,15 +1308,45 @@ fn run_direct_cli_turn(
     prompt: &str,
     tid: &str,
     active_oneshot: &Arc<Mutex<BTreeMap<String, Arc<Mutex<Child>>>>>,
-    cli_sessions: &Arc<Mutex<BTreeMap<String, String>>>,
+    resume: Option<String>,
+    mut on_session: impl FnMut(&str),
     mut on_delta: impl FnMut(&str),
     mut on_tool_call: impl FnMut(ChatToolCall),
 ) -> Result<(), String> {
-    let session = cli_sessions.lock().unwrap().get(tid).cloned();
+    let mut produced = false;
+    let first = direct_cli_attempt(
+        cli, mode, cwd, prompt, tid, active_oneshot, resume.as_deref(),
+        &mut on_session, &mut on_delta, &mut on_tool_call, &mut produced,
+    );
+    // A stale id (session deleted, CLI reinstalled) fails before any output. Start over once.
+    if first.is_err() && resume.is_some() && !produced {
+        on_delta(RESUME_FAILED_NOTE);
+        return direct_cli_attempt(
+            cli, mode, cwd, prompt, tid, active_oneshot, None,
+            &mut on_session, &mut on_delta, &mut on_tool_call, &mut produced,
+        );
+    }
+    first
+}
+
+#[allow(clippy::too_many_arguments)]
+fn direct_cli_attempt(
+    cli: DirectCli,
+    mode: &str,
+    cwd: &str,
+    prompt: &str,
+    tid: &str,
+    active_oneshot: &Arc<Mutex<BTreeMap<String, Arc<Mutex<Child>>>>>,
+    session: Option<&str>,
+    on_session: &mut dyn FnMut(&str),
+    on_delta: &mut dyn FnMut(&str),
+    on_tool_call: &mut dyn FnMut(ChatToolCall),
+    produced: &mut bool,
+) -> Result<(), String> {
     let program = crate::terminal::resolve_cli_path(cli.program());
     let mut command = Command::new(&program);
     command
-        .args(cli.args(mode, session.as_deref()))
+        .args(cli.args(mode, session))
         .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -1252,11 +1384,15 @@ fn run_direct_cli_turn(
         let Ok(ev) = Json::parse(line.trim()) else { continue };
         for out in cli.parse(&ev) {
             match out {
-                CliEvent::Text(t) => on_delta(&t),
-                CliEvent::Tool(tc) => on_tool_call(tc),
-                CliEvent::Session(id) => {
-                    cli_sessions.lock().unwrap().insert(tid.to_string(), id);
+                CliEvent::Text(t) => {
+                    *produced = true;
+                    on_delta(&t);
                 }
+                CliEvent::Tool(tc) => {
+                    *produced = true;
+                    on_tool_call(tc);
+                }
+                CliEvent::Session(id) => on_session(&id),
                 CliEvent::Failed(msg) => failure = Some(msg),
             }
         }
@@ -1278,6 +1414,19 @@ fn run_direct_cli_turn(
     Ok(())
 }
 
+/// The command that starts an engine's ACP server.
+fn acp_command(backend: &str, acp_override: Option<&(String, Vec<String>)>) -> (String, Vec<String>) {
+    if let Some((c, a)) = acp_override {
+        (c.clone(), a.clone())
+    } else if backend == "manta-agy" || backend == "agy" {
+        (crate::terminal::resolve_cli_path("agy"), vec!["acp".into()])
+    } else if backend == "opencode" {
+        (crate::terminal::resolve_cli_path("opencode"), vec!["acp".into()])
+    } else {
+        (resolve_manta_bin(), vec!["--backend".into(), "native".into(), "acp".into()])
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_persistent_acp_turn(
     backend: &str,
@@ -1287,7 +1436,9 @@ fn run_persistent_acp_turn(
     tid: &str,
     acp_sessions: &Arc<Mutex<BTreeMap<String, Arc<Mutex<AcpSession>>>>>,
     acp_override: Option<&(String, Vec<String>)>,
-    on_delta: impl FnMut(&str),
+    resume: Option<String>,
+    mut on_session: impl FnMut(&str),
+    mut on_delta: impl FnMut(&str),
     on_tool_call: impl FnMut(ChatToolCall),
 ) -> Result<(), String> {
     // Reuse an existing live session for this thread so multi-turn memory is preserved.
@@ -1295,20 +1446,14 @@ fn run_persistent_acp_turn(
     let sess_arc = match existing {
         Some(arc) if arc.lock().unwrap().is_alive() => arc,
         _ => {
-            let (cmd, args): (String, Vec<String>) = if let Some((c, a)) = acp_override {
-                (c.clone(), a.clone())
-            } else if backend == "manta-agy" || backend == "agy" {
-                (crate::terminal::resolve_cli_path("agy"), vec!["acp".into()])
-            } else if backend == "opencode" {
-                (crate::terminal::resolve_cli_path("opencode"), vec!["acp".into()])
-            } else {
-                (
-                    resolve_manta_bin(),
-                    vec!["--backend".into(), "native".into(), "acp".into()],
-                )
-            };
+            let (cmd, args) = acp_command(backend, acp_override);
             let trace_id = thread_trace_uuid(tid);
-            let fresh = Arc::new(Mutex::new(AcpSession::spawn(&cmd, &args, cwd, &trace_id)?));
+            let sess = AcpSession::spawn(&cmd, &args, cwd, &trace_id, resume.as_deref())?;
+            if resume.is_some() && !sess.resumed {
+                on_delta(RESUME_FAILED_NOTE);
+            }
+            on_session(&sess.session_id);
+            let fresh = Arc::new(Mutex::new(sess));
             acp_sessions
                 .lock()
                 .unwrap()
@@ -1317,13 +1462,49 @@ fn run_persistent_acp_turn(
         }
     };
 
-    let res = {
+    // Track whether anything reached the user, to know if a failed turn can be retried silently.
+    let produced = std::cell::Cell::new(false);
+    let mut on_tool_call = on_tool_call;
+    let mut delta = |t: &str| {
+        produced.set(true);
+        on_delta(t);
+    };
+    let mut tool = |tc: ChatToolCall| {
+        produced.set(true);
+        on_tool_call(tc);
+    };
+
+    let (res, was_reopened) = {
         let mut sess = sess_arc.lock().unwrap();
-        sess.prompt(mode, prompt, on_delta, on_tool_call)
+        let was_reopened = sess.resumed;
+        let res = sess.prompt(mode, prompt, &mut delta, &mut tool);
+        sess.last_used = std::time::Instant::now();
+        if res.is_ok() {
+            sess.resumed = false; // it has proven it works; later failures are ordinary errors
+        }
+        (res, was_reopened)
     };
     if res.is_err() || !sess_arc.lock().unwrap().is_alive() {
         // Evict broken/dead sessions so the next turn starts cleanly.
-        acp_sessions.lock().unwrap().remove(tid);
+        if let Some(dead) = acp_sessions.lock().unwrap().remove(tid) {
+            dispose_acp_session(dead, false);
+        }
+    }
+    // An agent can accept `session/load` and still be unable to continue that conversation.
+    // If the very first message after reopening fails before producing anything, start a new
+    // conversation and ask again instead of leaving the chat stuck.
+    if res.is_err() && was_reopened && !produced.get() {
+        let (cmd, args) = acp_command(backend, acp_override);
+        let trace_id = thread_trace_uuid(tid);
+        let mut sess = AcpSession::spawn(&cmd, &args, cwd, &trace_id, None)?;
+        delta(RESUME_FAILED_NOTE);
+        on_session(&sess.session_id);
+        let retry = sess.prompt(mode, prompt, &mut delta, &mut tool);
+        sess.last_used = std::time::Instant::now();
+        if retry.is_ok() && sess.is_alive() {
+            acp_sessions.lock().unwrap().insert(tid.to_string(), Arc::new(Mutex::new(sess)));
+        }
+        return retry;
     }
     res
 }
@@ -1353,6 +1534,9 @@ fn thread_to_json(t: &ChatThread) -> Json {
     m.insert("createdAt".into(), Json::from(t.created_at));
     if t.restored {
         m.insert("restored".into(), Json::from(true));
+    }
+    if let Some(ref sid) = t.agent_session {
+        m.insert("agentSession".into(), Json::from(sid.as_str()));
     }
     let msgs: Vec<Json> = t
         .messages
@@ -1459,6 +1643,7 @@ fn load_threads(path: &Path) -> BTreeMap<String, ChatThread> {
             })
             .collect();
         let or = |v: String, d: &str| if v.is_empty() { d.to_string() } else { v };
+        let agent_session = Some(str_of("agentSession")).filter(|v| !v.is_empty());
         out.insert(
             id.clone(),
             ChatThread {
@@ -1470,7 +1655,9 @@ fn load_threads(path: &Path) -> BTreeMap<String, ChatThread> {
                 busy: false,
                 created_at: item.get("createdAt").and_then(Json::as_i64).unwrap_or(0) as u64,
                 messages,
-                restored: true,
+                // With a saved agent session the conversation is reopened, so the agent still remembers.
+                restored: agent_session.is_none(),
+                agent_session,
             },
         );
     }
@@ -1797,6 +1984,172 @@ for line in sys.stdin:
             DirectCli::Codex.args("build", Some("t-9")).join(" "),
             "exec --json --skip-git-repo-check -s workspace-write resume t-9 -"
         );
+    }
+
+    /// A fake ACP agent that can reopen conversations. It reports whether the session it is
+    /// answering in was created fresh or loaded, and replays one old message on load.
+    const RESUMABLE_AGENT: &str = r#"import json, os, sys
+known = {}
+for line in sys.stdin:
+    line = line.strip()
+    if not line: continue
+    msg = json.loads(line)
+    mid, meth, params = msg.get("id"), msg.get("method"), msg.get("params", {})
+    def reply(result): print(json.dumps({"jsonrpc":"2.0","id":mid,"result":result}), flush=True)
+    def fail(text): print(json.dumps({"jsonrpc":"2.0","id":mid,"error":{"code":-32000,"message":text}}), flush=True)
+    if meth == "initialize":
+        reply({"protocolVersion":1,"agentCapabilities":{"loadSession":True}})
+    elif meth == "session/new":
+        sid = f"new-{os.getpid()}"; known[sid] = "new"; reply({"sessionId":sid})
+    elif meth == "session/load":
+        sid = params["sessionId"]
+        if sid.startswith("gone"):
+            fail("no such session")
+        else:
+            known[sid] = "loaded"
+            print(json.dumps({"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"REPLAYED-OLD-MESSAGE"}}}}), flush=True)
+            reply({})
+    elif meth == "session/prompt" and params["sessionId"].startswith("broken"):
+        fail("Internal error: service failure")
+    elif meth == "session/prompt":
+        sid = params["sessionId"]
+        print(json.dumps({"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"PRIVATE-THOUGHT"}}}}), flush=True)
+        print(json.dumps({"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":f"how={known.get(sid)} sid={sid} pid={os.getpid()}"}}}}), flush=True)
+        reply({"stopReason":"end_turn"})
+"#;
+
+    fn resumable_manager(tag: &str) -> (ChatManager, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("manta-acp-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("agent.py");
+        std::fs::write(&script, RESUMABLE_AGENT).unwrap();
+        let mut mgr = ChatManager::new(sink(), Some(dir.join("chat.json")));
+        mgr.acp_override = Some(("python3".into(), vec![script.to_string_lossy().to_string()]));
+        (mgr, dir)
+    }
+
+    fn wait_reply(m: &ChatManager, tid: &str, index: usize) -> String {
+        for _ in 0..400 {
+            let list = m.list(None);
+            let thread = list.as_arr().unwrap().iter().find(|t| t.get("id").and_then(Json::as_str) == Some(tid)).cloned();
+            if let Some(t) = thread {
+                if !t.get("busy").and_then(Json::as_bool).unwrap_or(true) {
+                    let msgs = t.get("messages").and_then(Json::as_arr).unwrap();
+                    return msgs[index].get("content").and_then(Json::as_str).unwrap().to_string();
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        panic!("chat turn timed out");
+    }
+
+    #[test]
+    fn conversation_is_reopened_after_a_restart_and_after_idle_shutdown() {
+        let (mgr, dir) = resumable_manager("resume");
+        let created = mgr.create(&dir.to_string_lossy(), "opencode", "build");
+        let tid = created.get("id").and_then(Json::as_str).unwrap().to_string();
+
+        mgr.send(&tid, "first").unwrap();
+        let reply1 = wait_reply(&mgr, &tid, 1);
+        assert!(reply1.starts_with("how=new sid=new-"), "{reply1}");
+        assert!(!reply1.contains("PRIVATE-THOUGHT"), "the agent's reasoning is not part of the answer");
+        let sid = reply1.split("sid=").nth(1).unwrap().split(' ').next().unwrap().to_string();
+
+        // Idle shutdown: the process goes away, the conversation does not.
+        assert_eq!(reap_idle_acp_sessions(&mgr.acp_sessions, std::time::Duration::from_secs(3600)), 0, "not idle yet");
+        assert_eq!(reap_idle_acp_sessions(&mgr.acp_sessions, std::time::Duration::ZERO), 1);
+        assert!(mgr.acp_sessions.lock().unwrap().is_empty());
+        mgr.send(&tid, "second").unwrap();
+        let reply2 = wait_reply(&mgr, &tid, 3);
+        assert!(reply2.starts_with(&format!("how=loaded sid={sid} ")), "{reply2}");
+        assert!(!reply2.contains("REPLAYED-OLD-MESSAGE"), "replayed history must not be shown again");
+        assert_ne!(reply1.split("pid=").nth(1), reply2.split("pid=").nth(1), "a new process answered");
+
+        // Restart: a new manager reads the saved id and reopens the same conversation.
+        mgr.close_all();
+        let mut after = ChatManager::new(sink(), Some(dir.join("chat.json")));
+        after.acp_override = mgr.acp_override.clone();
+        let saved = after.list(None);
+        let thread = &saved.as_arr().unwrap()[0];
+        assert_eq!(thread.get("agentSession").and_then(Json::as_str), Some(sid.as_str()));
+        assert_eq!(thread.get("restored"), None, "the agent still remembers, so no memory-loss note");
+        after.send(&tid, "third").unwrap();
+        let reply3 = wait_reply(&after, &tid, 5);
+        assert!(reply3.starts_with(&format!("how=loaded sid={sid} ")), "{reply3}");
+        after.close_all();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_conversation_that_cannot_be_reopened_starts_fresh_and_says_so() {
+        let (mgr, dir) = resumable_manager("gone");
+        let created = mgr.create(&dir.to_string_lossy(), "opencode", "build");
+        let tid = created.get("id").and_then(Json::as_str).unwrap().to_string();
+        mgr.threads.lock().unwrap().get_mut(&tid).unwrap().agent_session = Some("gone-123".into());
+
+        mgr.send(&tid, "hello").unwrap();
+        let reply = wait_reply(&mgr, &tid, 1);
+        assert!(reply.starts_with(RESUME_FAILED_NOTE), "{reply}");
+        assert!(reply.contains("how=new sid=new-"), "{reply}");
+        let now = mgr.threads.lock().unwrap().get(&tid).unwrap().agent_session.clone().unwrap();
+        assert!(now.starts_with("new-"), "the new conversation id replaces the dead one: {now}");
+        mgr.close_all();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Seen with a real agent: `session/load` succeeds, then every prompt in that session fails.
+    #[test]
+    fn a_reopened_conversation_that_cannot_answer_is_replaced_by_a_new_one() {
+        let (mgr, dir) = resumable_manager("broken");
+        let created = mgr.create(&dir.to_string_lossy(), "opencode", "build");
+        let tid = created.get("id").and_then(Json::as_str).unwrap().to_string();
+        mgr.threads.lock().unwrap().get_mut(&tid).unwrap().agent_session = Some("broken-9".into());
+
+        mgr.send(&tid, "hello").unwrap();
+        let reply = wait_reply(&mgr, &tid, 1);
+        assert!(reply.starts_with(RESUME_FAILED_NOTE), "{reply}");
+        assert!(reply.contains("how=new sid=new-"), "{reply}");
+        let list = mgr.list(None);
+        assert_eq!(list.as_arr().unwrap()[0].get("messages").and_then(Json::as_arr).unwrap()[1].get("error"), None);
+
+        // The replacement conversation is kept for the following turns.
+        mgr.send(&tid, "again").unwrap();
+        let reply2 = wait_reply(&mgr, &tid, 3);
+        assert!(reply2.starts_with("how=new sid=new-") && !reply2.contains("could not be reopened"), "{reply2}");
+        assert_eq!(reply.split("pid=").nth(1), reply2.split("pid=").nth(1), "same process, no second restart");
+        mgr.close_all();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn permission_mode_is_fixed_once_the_conversation_has_started() {
+        let (mgr, dir) = resumable_manager("mode");
+        let created = mgr.create(&dir.to_string_lossy(), "opencode", "plan");
+        let tid = created.get("id").and_then(Json::as_str).unwrap().to_string();
+        let mode_of = |v: Json| v.get("mode").and_then(Json::as_str).unwrap().to_string();
+
+        assert_eq!(mode_of(mgr.set_mode(&tid, "yolo")), "yolo", "free to choose before the first message");
+        assert_eq!(mode_of(mgr.set_mode(&tid, "nonsense")), "yolo", "unknown modes are ignored");
+        mgr.send(&tid, "go").unwrap();
+        wait_reply(&mgr, &tid, 1);
+        assert_eq!(mode_of(mgr.set_mode(&tid, "plan")), "yolo", "locked after the first message");
+        mgr.close_all();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn run_without_approval_maps_to_each_cli_s_own_flag() {
+        let claude = DirectCli::Claude.args("yolo", Some("s1")).join(" ");
+        assert!(claude.contains("--dangerously-skip-permissions") && !claude.contains("--permission-mode"), "{claude}");
+        assert!(claude.ends_with("--resume s1"), "{claude}");
+        let codex = DirectCli::Codex.args("yolo", None).join(" ");
+        assert_eq!(codex, "exec --json --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox -");
+        // The other modes never carry those flags.
+        for mode in ["plan", "build"] {
+            assert!(!DirectCli::Claude.args(mode, None).join(" ").contains("dangerously"));
+            assert!(!DirectCli::Codex.args(mode, None).join(" ").contains("dangerously"));
+        }
     }
 
     #[test]
