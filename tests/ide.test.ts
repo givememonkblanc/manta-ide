@@ -43,6 +43,11 @@ import {
 import { PtyManager } from "../src/main/pty/manager";
 import { WorkspaceStore } from "../src/main/store";
 
+// These three drive the frozen Electron shell's PTY with `/bin/sh` and POSIX shell syntax. On
+// Windows that shell does not exist; the native shell's ConPTY is covered by `cargo test` and
+// the packaged smoke test in the `native-windows` CI job instead.
+const posixPtyTest = test.skipIf(process.platform === "win32");
+
 function makeTempRepo(): string {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "rustcode-ide-test-"));
   const repo = path.join(base, "demo-repo");
@@ -256,7 +261,8 @@ describe("git worktree & inspector backend", () => {
   test("creates, lists, and removes child git worktrees safely", async () => {
     const repo = makeTempRepo();
     try {
-      expect(await resolveRepoRoot(repo)).toBe(fs.realpathSync(repo));
+      // `.native` expands Windows 8.3 short names (RUNNER~1) the same way the code under test does.
+      expect(await resolveRepoRoot(repo)).toBe(fs.realpathSync.native(repo));
 
       const wtPath = await createWorktree({
         repoPath: repo,
@@ -368,7 +374,7 @@ describe("git worktree & inspector backend", () => {
 });
 
 describe("real PTY manager", () => {
-  test("spawns real PTY, writes stdin, resizes, captures output, and exits cleanly", async () => {
+  posixPtyTest("spawns real PTY, writes stdin, resizes, captures output, and exits cleanly", async () => {
     let output = "";
     let lastSeq = 0;
     let exitCode: number | null = -1;
@@ -412,7 +418,7 @@ describe("real PTY manager", () => {
 });
 
 describe("localhost Agent Control API", () => {
-  test("enforces Bearer auth and drives spawn/send/read/wait/handoff/preview/close over HTTP", async () => {
+  posixPtyTest("enforces Bearer auth and drives spawn/send/read/wait/handoff/preview/close over HTTP", async () => {
     const repo = makeTempRepo();
     let stateChanges = 0;
     let openedPreviewUrl = "";
@@ -595,7 +601,10 @@ describe("WorkspaceStore", () => {
         layout: { sidebarWidth: 300, inspectorTab: "preview" },
       });
 
-      expect(fs.statSync(stateFile).mode & 0o777).toBe(0o600);
+      // Windows has no POSIX permission bits; the file is protected by the user profile's ACL.
+      if (process.platform !== "win32") {
+        expect(fs.statSync(stateFile).mode & 0o777).toBe(0o600);
+      }
       const loaded = store.load();
       expect(loaded.repoPaths).toEqual([dir]);
       expect(loaded.layout?.inspectorTab).toBe("preview");
@@ -657,7 +666,7 @@ describe("Workspace Search, Task Discovery & PTY Rename/Restart", () => {
     }
   });
 
-  test("renames and restarts PTY sessions cleanly", () => {
+  posixPtyTest("renames and restarts PTY sessions cleanly", () => {
     const mgr = new PtyManager(
       () => {},
       () => {},
