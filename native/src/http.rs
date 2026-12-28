@@ -361,7 +361,9 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
         "chatList" => Ok(st.chat.list(opt_s(0))),
         "chatCreate" => Ok(st.chat.create(s(0), s(1), s(2))),
         "chatSetMode" => Ok(st.chat.set_mode(s(0), s(1))),
-        "chatSend" => st.chat.send(s(0), s(1)),
+        // args: threadId, text, images (unused by the native shell), hidden context
+        "chatSend" => st.chat.send_with_context(s(0), s(1), opt_s(3)),
+        "gitLog" => Ok(git::git_log(s(0), opt_s(1), args.get(2).and_then(Json::as_i64).unwrap_or(50))),
         "chatCancel" => {
             st.chat.cancel(s(0));
             Ok(Json::Null)

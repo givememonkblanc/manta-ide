@@ -113,6 +113,7 @@ export function useChatState(activeWorktreePath: string | null) {
       images: ChatImageAttachment[],
       backend: ChatBackendId,
       mode: ChatMode,
+      context?: string,
     ) => {
       if (!activeWorktreePath) return;
       let tid = activeThreadId;
@@ -129,7 +130,7 @@ export function useChatState(activeWorktreePath: string | null) {
         if (!created) return;
         tid = created.id;
       }
-      void window.ide.chatSend(tid, text, images);
+      void window.ide.chatSend(tid, text, images, context);
     },
     [activeWorktreePath, activeThreadId, createThread, threads],
   );

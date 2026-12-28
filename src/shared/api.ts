@@ -121,7 +121,14 @@ export interface IdeApi {
   chatList(worktreePath?: string): Promise<ChatThread[]>;
   chatCreate(worktreePath: string, backend?: ChatBackendId, mode?: ChatMode): Promise<ChatThread>;
   chatSetMode(threadId: string, mode: ChatMode): Promise<ChatThread | null>;
-  chatSend(threadId: string, text: string, images?: ChatImageAttachment[]): Promise<ChatThread>;
+  /** `context` goes to the agent ahead of the text but is not shown as part of the message (native shell). */
+  chatSend(threadId: string, text: string, images?: ChatImageAttachment[], context?: string): Promise<ChatThread>;
+  /** Commits on the current branch, newest first; `since` is an ISO timestamp. Native shell only. */
+  gitLog?(
+    worktreePath: string,
+    since?: string,
+    limit?: number,
+  ): Promise<Array<{ hash: string; subject: string; author: string; date: string }>>;
   chatCancel(threadId: string): Promise<void>;
   chatDelete(threadId: string): Promise<void>;
   chatPickImage(): Promise<ChatImageAttachment | null>;

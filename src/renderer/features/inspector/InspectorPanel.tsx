@@ -6,6 +6,8 @@ import { getStrings, type UiLang } from "../../i18n";
 import { ChangesTab } from "./changes/ChangesTab";
 import { FilesTab } from "./files/FilesTab";
 import { PreviewTab } from "./preview/PreviewTab";
+import { ThoughtsTab } from "./thoughts/ThoughtsTab";
+import type { ThoughtRecord } from "../../../shared/thoughts";
 
 interface InspectorPanelProps {
   width: number;
@@ -15,6 +17,7 @@ interface InspectorPanelProps {
   previewUrl: string;
   fileJumpTarget?: { relPath: string; line?: number; nonce: number } | null;
   lang?: UiLang;
+  thoughts?: ThoughtRecord[];
   onTabChange: (tab: InspectorTabId) => void;
   onPreviewUrlChange: (url: string) => void;
   onSendCommentToAgent: (comment: string) => void;
@@ -30,6 +33,7 @@ export function InspectorPanel({
   previewUrl,
   fileJumpTarget,
   lang = "en",
+  thoughts = [],
   onTabChange,
   onPreviewUrlChange,
   onSendCommentToAgent,
@@ -61,6 +65,14 @@ export function InspectorPanel({
           >
             {getStrings(lang).previewTab}
           </button>
+          <button
+            className={`seg-btn ${activeTab === "thoughts" ? "active" : ""}`}
+            onClick={() => onTabChange("thoughts")}
+          >
+            {thoughts.length > 0
+              ? `${getStrings(lang).thoughtsTab} (${thoughts.length})`
+              : getStrings(lang).thoughtsTab}
+          </button>
         </div>
         <button
           className="icon-btn"
@@ -73,6 +85,8 @@ export function InspectorPanel({
 
       {activeTab === "preview" ? (
         <PreviewTab url={previewUrl} onUrlChange={onPreviewUrlChange} />
+      ) : activeTab === "thoughts" ? (
+        <ThoughtsTab records={thoughts} />
       ) : !worktreePath ? (
         <div className="empty-stage" style={{ fontSize: 12 }}>
           {getStrings(lang).noActiveWorktree}

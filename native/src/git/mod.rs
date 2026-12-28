@@ -237,6 +237,35 @@ pub fn remove_worktree(
     Ok(())
 }
 
+/// Commits on the current branch, newest first: `{hash, subject, author, date}`. `since` is an
+/// ISO timestamp; with it only commits made after that moment are returned.
+pub fn git_log(wt: &str, since: Option<&str>, limit: i64) -> Json {
+    let limit = limit.clamp(1, 500).to_string();
+    // Unit separator between fields: subjects can contain anything printable.
+    let mut args = vec!["log", "--no-color", "-n", limit.as_str(), "--format=%h%x1f%s%x1f%an%x1f%cI"];
+    let since_arg;
+    if let Some(ts) = since.map(str::trim).filter(|t| !t.is_empty() && !t.starts_with('-')) {
+        since_arg = format!("--since={ts}");
+        args.push(since_arg.as_str());
+    }
+    let Ok(out) = run_git(Path::new(wt), &args) else {
+        return Json::Arr(Vec::new());
+    };
+    let commits = out
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.split('\u{1f}');
+            let mut m = Json::obj();
+            m.insert("hash".into(), Json::from(parts.next()?));
+            m.insert("subject".into(), Json::from(parts.next()?));
+            m.insert("author".into(), Json::from(parts.next()?));
+            m.insert("date".into(), Json::from(parts.next()?));
+            Some(Json::Obj(m))
+        })
+        .collect();
+    Json::Arr(commits)
+}
+
 pub fn list_branches(repo_path: &str) -> Vec<String> {
     let Ok((root, true)) = resolve_workspace_path(repo_path) else {
         return Vec::new();
@@ -268,6 +297,43 @@ pub fn detect_setup_script(repo_path: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn git_log_lists_commits_newest_first_and_filters_by_time() {
+        let repo = std::env::temp_dir().join(format!("manta-native-log-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&repo);
+        fs::create_dir_all(&repo).unwrap();
+        run_git(&repo, &["init", "-q", "-b", "main"]).unwrap();
+        let commit = |name: &str, subject: &str, date: &str| {
+            fs::write(repo.join(name), subject).unwrap();
+            run_git(&repo, &["add", "."]).unwrap();
+            let mut cmd = Command::new("git");
+            cmd.current_dir(&repo)
+                .env("GIT_AUTHOR_DATE", date)
+                .env("GIT_COMMITTER_DATE", date)
+                .args(["-c", "user.name=Agent X", "-c", "user.email=x@example.org", "commit", "-qm", subject]);
+            assert!(cmd.status().unwrap().success());
+        };
+        commit("a.txt", "first: 한글 제목", "2026-12-01T10:00:00+00:00");
+        commit("b.txt", "second | with separators", "2026-12-20T10:00:00+00:00");
+        let repo_s = repo.to_string_lossy().to_string();
+
+        let all = git_log(&repo_s, None, 50);
+        let all = all.as_arr().unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].get("subject").and_then(Json::as_str), Some("second | with separators"));
+        assert_eq!(all[1].get("subject").and_then(Json::as_str), Some("first: 한글 제목"));
+        assert_eq!(all[0].get("author").and_then(Json::as_str), Some("Agent X"));
+        assert!(all[0].get("hash").and_then(Json::as_str).is_some_and(|h| h.len() >= 7));
+
+        let recent = git_log(&repo_s, Some("2026-12-10T00:00:00+00:00"), 50);
+        assert_eq!(recent.as_arr().unwrap().len(), 1);
+        assert_eq!(git_log(&repo_s, None, 1).as_arr().unwrap().len(), 1);
+        // Not a repository, or an option smuggled in as a timestamp: empty, never an error.
+        assert_eq!(git_log(&std::env::temp_dir().to_string_lossy(), None, 5).as_arr().map(|a| a.len()), Some(0));
+        assert_eq!(git_log(&repo_s, Some("--output=/tmp/x"), 50).as_arr().unwrap().len(), 2);
+        let _ = fs::remove_dir_all(&repo);
+    }
 
     #[test]
     fn creates_lists_and_removes_git_worktree() {

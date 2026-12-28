@@ -38,6 +38,9 @@ struct ChatMessage {
     streaming: bool,
     tool_calls: Vec<ChatToolCall>,
     error: Option<String>,
+    /// The agent received extra context with this message (project thought records) that is
+    /// not part of the text shown in the chat.
+    with_context: bool,
 }
 
 #[derive(Clone)]
@@ -659,6 +662,13 @@ impl ChatManager {
     }
 
     pub fn send(&self, thread_id: &str, text: &str) -> Result<Json, String> {
+        self.send_with_context(thread_id, text, None)
+    }
+
+    /// Like `send`, with extra context that goes to the agent ahead of the message but is not
+    /// shown as part of it (project thought records handed to a new session).
+    pub fn send_with_context(&self, thread_id: &str, text: &str, context: Option<&str>) -> Result<Json, String> {
+        let context = context.map(str::trim).filter(|c| !c.is_empty());
         let clean = text.trim();
         if clean.is_empty() {
             return Err("Message cannot be empty".to_string());
@@ -682,6 +692,7 @@ impl ChatManager {
                 streaming: false,
                 tool_calls: Vec::new(),
                 error: None,
+                with_context: context.is_some(),
             });
             t.messages.push(ChatMessage {
                 id: ai_id.clone(),
@@ -691,6 +702,7 @@ impl ChatManager {
                 streaming: true,
                 tool_calls: Vec::new(),
                 error: None,
+                with_context: false,
             });
             t.busy = true;
             (t.worktree_path.clone(), t.backend.clone(), t.mode.clone(), thread_to_json(t), t.agent_session.clone())
@@ -709,6 +721,10 @@ impl ChatManager {
             format!("[PLAN MODE — read-only analysis, do not edit files]\n{clean}")
         } else {
             clean.to_string()
+        };
+        let prompt = match context {
+            Some(ctx) => format!("{ctx}\n\n{prompt}"),
+            None => prompt,
         };
 
         std::thread::spawn(move || {
@@ -1557,6 +1573,9 @@ fn thread_to_json(t: &ChatThread) -> Json {
             if let Some(ref e) = msg.error {
                 mm.insert("error".into(), Json::from(e.as_str()));
             }
+            if msg.with_context {
+                mm.insert("withContext".into(), Json::from(true));
+            }
             Json::Obj(mm)
         })
         .collect();
@@ -1639,6 +1658,7 @@ fn load_threads(path: &Path) -> BTreeMap<String, ChatThread> {
                     streaming: false,
                     tool_calls,
                     error,
+                    with_context: m.get("withContext").and_then(Json::as_bool).unwrap_or(false),
                 }
             })
             .collect();
@@ -1689,8 +1709,8 @@ mod tests {
             let mut g = first.threads.lock().unwrap();
             let t = g.get_mut(&old_id).unwrap();
             t.title = "Fix the bug".into();
-            t.messages.push(ChatMessage { id: "msg_000007".into(), role: "user".into(), content: "hi".into(), created_at: 1, streaming: false, tool_calls: Vec::new(), error: None });
-            t.messages.push(ChatMessage { id: "msg_000008".into(), role: "assistant".into(), content: "half".into(), created_at: 2, streaming: true, tool_calls: Vec::new(), error: None });
+            t.messages.push(ChatMessage { id: "msg_000007".into(), role: "user".into(), content: "hi".into(), created_at: 1, streaming: false, tool_calls: Vec::new(), error: None, with_context: false });
+            t.messages.push(ChatMessage { id: "msg_000008".into(), role: "assistant".into(), content: "half".into(), created_at: 2, streaming: true, tool_calls: Vec::new(), error: None, with_context: false });
         }
         first.persist();
         drop(first);
@@ -2118,6 +2138,53 @@ for line in sys.stdin:
         let reply2 = wait_reply(&mgr, &tid, 3);
         assert!(reply2.starts_with("how=new sid=new-") && !reply2.contains("could not be reopened"), "{reply2}");
         assert_eq!(reply.split("pid=").nth(1), reply2.split("pid=").nth(1), "same process, no second restart");
+        mgr.close_all();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Thought records handed to a new session reach the agent but are not shown as the message.
+    #[test]
+    fn hidden_context_goes_to_the_agent_but_not_into_the_visible_message() {
+        let dir = std::env::temp_dir().join(format!("manta-acp-context-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("echo_agent.py");
+        std::fs::write(
+            &script,
+            r#"import json, sys
+for line in sys.stdin:
+    line = line.strip()
+    if not line: continue
+    msg = json.loads(line); mid = msg.get("id"); meth = msg.get("method")
+    if meth == "initialize": print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"protocolVersion":1}}), flush=True)
+    elif meth == "session/new": print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"sessionId":"s1"}}), flush=True)
+    elif meth == "session/prompt":
+        text = msg["params"]["prompt"][0]["text"]
+        print(json.dumps({"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"GOT:" + text}}}}), flush=True)
+        print(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"stopReason":"end_turn"}}), flush=True)
+"#,
+        )
+        .unwrap();
+        let mut mgr = ChatManager::new(sink(), Some(dir.join("chat.json")));
+        mgr.acp_override = Some(("python3".into(), vec![script.to_string_lossy().to_string()]));
+        let created = mgr.create(&dir.to_string_lossy(), "claude-acp-test", "build");
+        let tid = created.get("id").and_then(Json::as_str).unwrap().to_string();
+
+        mgr.send_with_context(&tid, "do the next step", Some("[records]\nDecisions:\n- use SQLite")).unwrap();
+        let reply = wait_reply(&mgr, &tid, 1);
+        assert_eq!(reply, "GOT:[records]\nDecisions:\n- use SQLite\n\ndo the next step");
+
+        let list = mgr.list(None);
+        let msgs = list.as_arr().unwrap()[0].get("messages").and_then(Json::as_arr).unwrap();
+        assert_eq!(msgs[0].get("content").and_then(Json::as_str), Some("do the next step"));
+        assert_eq!(msgs[0].get("withContext").and_then(Json::as_bool), Some(true));
+
+        // A plain message carries no marker, and blank context counts as none.
+        mgr.send_with_context(&tid, "and then", Some("   ")).unwrap();
+        assert_eq!(wait_reply(&mgr, &tid, 3), "GOT:and then");
+        let list = mgr.list(None);
+        let msgs = list.as_arr().unwrap()[0].get("messages").and_then(Json::as_arr).unwrap();
+        assert_eq!(msgs[2].get("withContext"), None);
         mgr.close_all();
         let _ = std::fs::remove_dir_all(&dir);
     }

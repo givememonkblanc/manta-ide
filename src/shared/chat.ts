@@ -44,6 +44,8 @@ export interface ChatMessage {
   toolCalls?: ChatToolCall[];
   images?: ChatImageAttachment[];
   error?: string;
+  /** The agent also received project thought records with this message (not shown in the text). */
+  withContext?: boolean;
 }
 
 export interface ChatThread {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, ImagePlus, Plus, Shield, Square, Wrench, X } from "lucide-react";
+import { ArrowUp, ImagePlus, NotebookPen, Plus, Shield, Square, Wrench, X } from "lucide-react";
 
 import type {
   ChatBackendId,
@@ -11,6 +11,14 @@ import { MarkdownBlock } from "./MarkdownBlock";
 import { ToolCallCard } from "./ToolCallCard";
 import { getStrings, type UiLang } from "../../i18n";
 import { enterAction } from "../../lib/enterKey";
+import {
+  buildContextBlock,
+  buildRecordPrompt,
+  parseAgentDraft,
+  type ThoughtDraft,
+  type ThoughtRecord,
+} from "../../../shared/thoughts";
+import type { ThoughtMeta } from "../../hooks/useThoughts";
 
 interface ChatPaneProps {
   worktreePath: string | null;
@@ -25,7 +33,13 @@ interface ChatPaneProps {
     images: ChatImageAttachment[],
     backend: ChatBackendId,
     mode: ChatMode,
+    context?: string,
   ) => void;
+  /** Project thought records (oldest first) and how to add one. */
+  thoughts?: ThoughtRecord[];
+  branch?: string;
+  onSaveThought?: (draft: ThoughtDraft, meta: ThoughtMeta) => Promise<ThoughtRecord | null>;
+  onNotice?: (text: string | null) => void;
   onCancelTurn: (threadId: string) => void;
   onAddRepo?: () => void;
   openingFolder?: boolean;
@@ -60,6 +74,10 @@ export function ChatPane({
   onCreateThread,
   onDeleteThread,
   onSetMode,
+  thoughts = [],
+  branch = "",
+  onSaveThought,
+  onNotice,
   onSendMessage,
   onCancelTurn,
   onAddRepo,
@@ -77,6 +95,9 @@ export function ChatPane({
   const compositionTextRef = useRef("");
   const sendAfterCompositionRef = useRef(false);
   const lastSubmitRef = useRef({ text: "", at: 0 });
+  // Thought records: carry them into a new session, and collect the one a session writes.
+  const [carryThoughts, setCarryThoughts] = useState(true);
+  const [recordingThread, setRecordingThread] = useState<string | null>(null);
   // null = unknown (older shell, or check failed): never nag unless we know there is no model.
   const [modelConnected, setModelConnected] = useState<boolean | null>(null);
   const [modelInfo, setModelInfo] = useState<Awaited<
@@ -171,8 +192,71 @@ export function ChatPane({
     setDraft("");
     const imgs = attachments;
     setAttachments([]);
-    onSendMessage(text, imgs, backend, mode);
+    // A new session starts from the project's records instead of an old transcript.
+    const startsSession = !activeThread || activeThread.messages.length === 0;
+    const context = startsSession && carryThoughts && thoughts.length > 0 ? buildContextBlock(thoughts) : undefined;
+    onSendMessage(text, imgs, backend, mode, context);
   };
+
+  const canRecord =
+    Boolean(onSaveThought) &&
+    Boolean(activeThread) &&
+    !activeThread!.busy &&
+    recordingThread === null &&
+    activeThread!.messages.some((m) => m.role === "assistant" && !m.error && m.content.trim());
+
+  const requestThoughtRecord = () => {
+    if (!activeThread || !canRecord) return;
+    setRecordingThread(activeThread.id);
+    onNotice?.(s.thoughtSaving);
+    // The instructions travel as hidden context; the chat shows only a one-line request.
+    onSendMessage(s.thoughtRequestVisible, [], activeThread.backend, activeThread.mode, buildRecordPrompt(thoughts));
+    // If the request never starts (engine missing, send rejected), do not stay stuck in "writing".
+    const requested = activeThread.id;
+    window.setTimeout(() => {
+      if (recordSeenBusyRef.current) return;
+      setRecordingThread((cur) => {
+        if (cur === requested) onNotice?.(s.thoughtSaveFailed);
+        return cur === requested ? null : cur;
+      });
+    }, 10_000);
+  };
+
+  // When the session has answered the record request, turn its reply into a file.
+  const recordingBusy = threads.find((t) => t.id === recordingThread)?.busy;
+  const recordingLen = threads.find((t) => t.id === recordingThread)?.messages.length ?? 0;
+  const recordSeenBusyRef = useRef(false);
+  useEffect(() => {
+    if (!recordingThread) {
+      recordSeenBusyRef.current = false;
+      return;
+    }
+    const thread = threads.find((t) => t.id === recordingThread);
+    if (!thread) {
+      setRecordingThread(null);
+      return;
+    }
+    if (thread.busy) {
+      recordSeenBusyRef.current = true;
+      return;
+    }
+    if (!recordSeenBusyRef.current) return; // the request has not started yet
+    const reply = thread.messages.at(-1);
+    setRecordingThread(null);
+    const draft = reply && reply.role === "assistant" && !reply.error ? parseAgentDraft(reply.content) : null;
+    if (!draft || !onSaveThought) {
+      onNotice?.(s.thoughtSaveFailed);
+      return;
+    }
+    void onSaveThought(draft, {
+      engine: thread.backend,
+      mode: thread.mode,
+      branch,
+      since: new Date(thread.createdAt).toISOString(),
+    })
+      .then((saved) => onNotice?.(saved ? s.thoughtSaved(saved.title) : s.thoughtSaveFailed))
+      .catch(() => onNotice?.(s.thoughtSaveFailed));
+  }, [recordingThread, recordingBusy, recordingLen]);
 
   const handleAttachImage = async () => {
     try {
@@ -250,6 +334,17 @@ export function ChatPane({
             );
           })}
         </div>
+        {onSaveThought && activeThread && (
+          <button
+            className="icon-btn split-toggle"
+            disabled={!canRecord}
+            onClick={requestThoughtRecord}
+            title={s.saveThoughtTitle}
+          >
+            <NotebookPen size={13} />
+            <span>{recordingThread ? s.thoughtSaving : s.saveThought}</span>
+          </button>
+        )}
         <button
           className="icon-btn split-toggle"
           // A new chat never inherits "run without approval" from the previous one.
@@ -299,6 +394,7 @@ export function ChatPane({
                       </div>
                     )}
                     {m.content && <div className="chat-user-text">{m.content}</div>}
+                    {m.withContext && <div className="chat-context-chip">{s.withThoughts}</div>}
                   </div>
                 ) : (
                   <div className="chat-ai-card">
@@ -489,6 +585,17 @@ export function ChatPane({
                 >
                   {engineStatus.text}
                 </span>
+              )}
+
+              {!threadStarted && thoughts.length > 0 && (
+                <label className="chat-carry" title={s.carryThoughtsTitle}>
+                  <input
+                    type="checkbox"
+                    checked={carryThoughts}
+                    onChange={(e) => setCarryThoughts(e.target.checked)}
+                  />
+                  <span>{s.carryThoughts(Math.min(thoughts.length, 6))}</span>
+                </label>
               )}
 
               {/* Permission mode belongs to the session: chosen before the first message, fixed after. */}

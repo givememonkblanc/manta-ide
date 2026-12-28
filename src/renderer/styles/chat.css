@@ -491,3 +491,23 @@
   background: rgba(229, 83, 75, 0.18);
   color: var(--danger-text);
 }
+
+.chat-carry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chat-context-chip {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 1px 7px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: var(--ink-subtle);
+}

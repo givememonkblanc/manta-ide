@@ -18,6 +18,7 @@ import { Sidebar } from "./features/sidebar/Sidebar";
 import { AgentToolbar, type StageMode } from "./features/terminal/AgentToolbar";
 import { TerminalPane } from "./features/terminal/TerminalPane";
 import { useChatState } from "./hooks/useChatState";
+import { useThoughts } from "./hooks/useThoughts";
 import { useIdeShortcuts } from "./hooks/useIdeShortcuts";
 import { usePaneResize } from "./hooks/usePaneResize";
 import { useWorkspaceState } from "./hooks/useWorkspaceState";
@@ -107,6 +108,7 @@ export function App() {
   }, []);
 
   const chat = useChatState(ws.activeWorktreePath);
+  const thoughts = useThoughts(ws.activeWorktreePath);
   const wtStatus = useWorktreeStatus({
     repos: ws.repos,
     sessions: ws.sessions,
@@ -333,7 +335,11 @@ export function App() {
             onCreateThread={(b, m) => void chat.createThread(b, m)}
             onDeleteThread={(id) => void chat.deleteThread(id)}
             onSetMode={(id, m) => void chat.setMode(id, m)}
-            onSendMessage={(text, imgs, b, m) => void chat.sendMessage(text, imgs, b, m)}
+            onSendMessage={(text, imgs, b, m, ctx) => void chat.sendMessage(text, imgs, b, m, ctx)}
+            thoughts={thoughts.records}
+            branch={ws.activeWorktree?.branch ?? ""}
+            onSaveThought={thoughts.save}
+            onNotice={ws.setBannerNotice}
             onCancelTurn={(id) => void chat.cancelTurn(id)}
             onAddRepo={handleAddRepo}
             openingFolder={ws.openingFolder}
@@ -374,7 +380,11 @@ export function App() {
             previewUrl={previewUrl}
             fileJumpTarget={fileJumpTarget}
             lang={lang}
-            onTabChange={setInspectorTab}
+            thoughts={thoughts.records}
+            onTabChange={(tab) => {
+              if (tab === "thoughts") void thoughts.refresh();
+              setInspectorTab(tab);
+            }}
             onPreviewUrlChange={setPreviewUrl}
             onSendCommentToAgent={(text) => {
               if (stageMode === "chat") void chat.sendMessage(text, [], "manta-native", "build");

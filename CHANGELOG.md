@@ -6,6 +6,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Added
 
+- **Thought records (prototype).** A session can write down what was wanted, what was decided, what was reversed and what is still open ("Save thought record" in the chat). Records are Markdown files in `.manta/thoughts/` in the repository, so they follow branches, reach other computers through Git and can be edited by hand; commits made during the session are attached. The new **Records** tab shows them as a timeline with reversals marked. A new chat, in any engine, can start from the recent records instead of an old transcript — they are sent ahead of the first message and the message is marked "thought records included".
+
 - **Permission mode is part of the session.** Each chat is created as `PLAN · read only`, `BUILD · may edit` or `YOLO · no approval`. The mode is chosen before the first message, shown on the session, and cannot be changed afterwards. YOLO maps to each tool's own switch (Claude Code `--dangerously-skip-permissions`, Codex `--dangerously-bypass-approvals-and-sandbox`), asks for confirmation when selected, is marked in red, and is never inherited by a new chat. Native shell only.
 - **Conversations continue after a restart.** The agent's own conversation id is saved with the history. Claude Code and Codex resume it on the next message; Antigravity, OpenCode and Manta are reopened through ACP `session/load` when the agent supports it. If a conversation cannot be reopened, or reopens but cannot answer, a new one is started and the reply says so.
 
