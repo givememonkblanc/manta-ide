@@ -720,6 +720,31 @@ mod tests {
         assert_eq!(code, Some(0));
     }
 
+    /// Agent CLIs decide whether to print colour by asking if stdout is a terminal. Under our
+    /// pseudo console that answer must be yes, and coloured output must reach us as escape codes.
+    #[cfg(windows)]
+    #[test]
+    fn conpty_children_see_a_colour_terminal() {
+        let (out, code) = run_conpty(
+            &[
+                "powershell.exe",
+                "-NoProfile",
+                "-Command",
+                "Write-Host -ForegroundColor Red REDMARK; node -e \"console.log('TTY=' + process.stdout.isTTY + ' DEPTH=' + (process.stdout.getColorDepth ? process.stdout.getColorDepth() : 'n/a') + ' ERRTTY=' + process.stderr.isTTY + ' INTTY=' + process.stdin.isTTY)\"",
+            ],
+            None,
+        );
+        assert_eq!(code, Some(0), "output was: {out:?}");
+        let red = out.find("REDMARK").map(|i| &out[..i]).unwrap_or("");
+        assert!(
+            red.contains("\u{1b}[31m") || red.contains("\u{1b}[91m") || red.contains("\u{1b}[38;"),
+            "PowerShell's red text arrived without a colour code: {out:?}"
+        );
+        assert!(out.contains("TTY=true"), "node does not see a terminal on stdout: {out:?}");
+        assert!(out.contains("ERRTTY=true") && out.contains("INTTY=true"), "stderr/stdin are not terminals: {out:?}");
+        assert!(!out.contains("DEPTH=1 "), "node reports a monochrome terminal: {out:?}");
+    }
+
     #[cfg(windows)]
     #[test]
     fn conpty_forwards_input_and_reports_exit_code() {
