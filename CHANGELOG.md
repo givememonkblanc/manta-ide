@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.2.0-preview.7] - 2026-12-28
+
+### Fixed
+
+- **Pasting several lines into the bundled `manta` TUI on Windows no longer submits after the first line.** Windows consoles have no bracketed paste, so each line break was handled as Enter. The Manta CLI now folds a burst of pasted key events into a single paste that stays in the prompt; Windows bundles pick it up at build time. Ordinary typing followed by Enter, including a Korean IME commit, still submits.
+
 ## [0.2.0-preview.6] - 2026-12-28
 
 ### Fixed
@@ -126,7 +132,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Added
 - First public preview: Git worktree per agent, terminals with split panes, chat, diff review with line comments, local control API and optional mobile access.
 
-[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.6...HEAD
+[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.7...HEAD
+[0.2.0-preview.7]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.6...v0.2.0-preview.7
 [0.2.0-preview.6]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.5...v0.2.0-preview.6
 [0.2.0-preview.5]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.4...v0.2.0-preview.5
 [0.2.0-preview.4]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.3...v0.2.0-preview.4
