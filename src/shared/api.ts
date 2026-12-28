@@ -64,6 +64,14 @@ export interface IdeApi {
   runTask(worktreePath: string, task: WorkspaceTask): Promise<TerminalSessionInfo>;
   readFile(worktreePath: string, relPath: string): Promise<{ content: string; truncated: boolean }>;
   writeFile(worktreePath: string, relPath: string, content: string): Promise<void>;
+  /**
+   * Agent documents (thought records) of the project a worktree belongs to. They are kept in
+   * Manta's private store, outside the worktree, so they are never committed with the code.
+   * Native shell only; rejects when the Manta CLI is missing or too old.
+   */
+  docsList?(worktreePath: string, relDir?: string): Promise<FileTreeEntry[]>;
+  docsRead?(worktreePath: string, relPath: string): Promise<{ content: string; truncated: boolean }>;
+  docsWrite?(worktreePath: string, relPath: string, content: string): Promise<void>;
   mergeWorktree(
     worktreePath: string,
     strategy: MergeStrategy,

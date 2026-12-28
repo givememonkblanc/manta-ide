@@ -70,7 +70,11 @@ const en = {
       "YOLO lets the agent run any command and change any file without asking, for this whole session. It cannot be switched off later; you would have to start a new chat.\n\nUse it only in a project you can afford to break. Continue?",
     thoughtsTab: "Records",
     thoughtsIntro:
-      "What was wanted and decided, session by session. These are files in .manta/thoughts/ — they follow the branch and can be edited by hand.",
+      "What was wanted and decided, session by session. Kept in Manta's private store outside the project — never committed with the code.",
+    thoughtsUnavailable: (why: string) =>
+      why === "unsupported"
+        ? "Thought records are kept in a private store managed by the Manta CLI, which this shell cannot reach."
+        : `Thought records are unavailable: ${why}`,
     thoughtsEmptyTitle: "No thought records yet",
     thoughtsEmptyBody:
       "When a piece of work is done, press “Save thought record” in the chat. The session writes down what you wanted, what was decided and what was reversed, so the next session — in any engine — can start from it instead of from a transcript.",
@@ -85,7 +89,7 @@ const en = {
     saveThoughtTitle: "Ask this session to write down what was wanted, decided and reversed, and save it in the repository",
     thoughtRequestVisible: "Write the thought record for this conversation.",
     thoughtSaving: "Writing the thought record…",
-    thoughtSaved: (title: string) => `Saved thought record “${title}” in .manta/thoughts/.`,
+    thoughtSaved: (title: string) => `Saved thought record “${title}” in the private store (not in the project).`,
     thoughtSaveFailed: "The reply was not a usable record, so nothing was saved. Try again.",
     carryThoughts: (n: number) => `Start from ${n} thought record${n === 1 ? "" : "s"}`,
     carryThoughtsTitle: "Send the project's recent thought records to this new session ahead of your first message",
@@ -488,7 +492,11 @@ const ko: typeof en = {
       "YOLO는 이 세션 내내 에이전트가 묻지 않고 어떤 명령이든 실행하고 어떤 파일이든 바꾸게 합니다. 나중에 끌 수 없고, 끄려면 새 채팅을 열어야 합니다.\n\n망가져도 되는 프로젝트에서만 쓰세요. 계속할까요?",
     thoughtsTab: "기록",
     thoughtsIntro:
-      "세션마다 무엇을 원했고 무엇을 정했는지의 이력입니다. .manta/thoughts/ 안의 파일이라 브랜치를 따라가고, 손으로 고칠 수 있습니다.",
+      "세션마다 무엇을 원했고 무엇을 정했는지의 이력입니다. 프로젝트 밖 Manta 비공개 보관소에 있어 코드와 함께 커밋되지 않습니다.",
+    thoughtsUnavailable: (why: string) =>
+      why === "unsupported"
+        ? "생각 기록은 Manta CLI가 관리하는 비공개 보관소에 저장되는데, 이 셸에서는 접근할 수 없습니다."
+        : `생각 기록을 쓸 수 없습니다: ${why}`,
     thoughtsEmptyTitle: "아직 생각 기록이 없습니다",
     thoughtsEmptyBody:
       "작업 한 덩어리가 끝나면 채팅에서 ‘생각 기록 남기기’를 누르세요. 그 세션이 무엇을 원했는지, 무엇을 정했는지, 무엇을 뒤집었는지를 적어 둡니다. 다음 세션은 어느 엔진이든 대화 원문이 아니라 이 기록에서 시작합니다.",
@@ -503,7 +511,7 @@ const ko: typeof en = {
     saveThoughtTitle: "이 세션에게 무엇을 원했고 정했고 뒤집었는지 적게 해서 저장소에 저장합니다",
     thoughtRequestVisible: "이 대화의 생각 기록을 작성해 주세요.",
     thoughtSaving: "생각 기록을 작성하는 중…",
-    thoughtSaved: (title: string) => `생각 기록 “${title}”을(를) .manta/thoughts/에 저장했습니다.`,
+    thoughtSaved: (title: string) => `생각 기록 “${title}”을(를) 비공개 보관소에 저장했습니다 (프로젝트 폴더가 아닙니다).`,
     thoughtSaveFailed: "답변이 기록 형식이 아니어서 저장하지 않았습니다. 다시 시도해 주세요.",
     carryThoughts: (n: number) => `생각 기록 ${n}건에서 시작`,
     carryThoughtsTitle: "이 새 세션의 첫 메시지 앞에 프로젝트의 최근 생각 기록을 함께 보냅니다",

@@ -338,7 +338,7 @@ export function App() {
             onSendMessage={(text, imgs, b, m, ctx) => void chat.sendMessage(text, imgs, b, m, ctx)}
             thoughts={thoughts.records}
             branch={ws.activeWorktree?.branch ?? ""}
-            onSaveThought={thoughts.save}
+            onSaveThought={thoughts.unavailable ? undefined : thoughts.save}
             onNotice={ws.setBannerNotice}
             onCancelTurn={(id) => void chat.cancelTurn(id)}
             onAddRepo={handleAddRepo}
@@ -381,6 +381,7 @@ export function App() {
             fileJumpTarget={fileJumpTarget}
             lang={lang}
             thoughts={thoughts.records}
+            thoughtsUnavailable={thoughts.unavailable}
             onTabChange={(tab) => {
               if (tab === "thoughts") void thoughts.refresh();
               setInspectorTab(tab);

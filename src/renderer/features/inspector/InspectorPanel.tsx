@@ -18,6 +18,7 @@ interface InspectorPanelProps {
   fileJumpTarget?: { relPath: string; line?: number; nonce: number } | null;
   lang?: UiLang;
   thoughts?: ThoughtRecord[];
+  thoughtsUnavailable?: string | null;
   onTabChange: (tab: InspectorTabId) => void;
   onPreviewUrlChange: (url: string) => void;
   onSendCommentToAgent: (comment: string) => void;
@@ -34,6 +35,7 @@ export function InspectorPanel({
   fileJumpTarget,
   lang = "en",
   thoughts = [],
+  thoughtsUnavailable = null,
   onTabChange,
   onPreviewUrlChange,
   onSendCommentToAgent,
@@ -86,7 +88,7 @@ export function InspectorPanel({
       {activeTab === "preview" ? (
         <PreviewTab url={previewUrl} onUrlChange={onPreviewUrlChange} />
       ) : activeTab === "thoughts" ? (
-        <ThoughtsTab records={thoughts} />
+        <ThoughtsTab records={thoughts} unavailable={thoughtsUnavailable} />
       ) : !worktreePath ? (
         <div className="empty-stage" style={{ fontSize: 12 }}>
           {getStrings(lang).noActiveWorktree}

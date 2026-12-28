@@ -87,10 +87,12 @@ describe("thought record files", () => {
     expect(back?.decisions).toEqual(["첫 줄 - 가짜 항목"]);
   });
 
-  test("ids sort by time and map to files under .manta/thoughts", () => {
+  test("ids sort by time and map to files inside the private documents folder", () => {
     const id = newThoughtId(new Date(Date.UTC(2026, 11, 29, 1, 2, 3)), () => 0.5);
     expect(id).toBe("20261229-010203-8000");
-    expect(thoughtFileName(id)).toBe(".manta/thoughts/20261229-010203-8000.md");
+    // Relative to the project's private folder — never a path inside the worktree.
+    expect(thoughtFileName(id)).toBe("thoughts/20261229-010203-8000.md");
+    expect(thoughtFileName(id).startsWith(".manta")).toBe(false);
     expect(sortThoughts([second, first]).map((r) => r.id)).toEqual([first.id, second.id]);
   });
 

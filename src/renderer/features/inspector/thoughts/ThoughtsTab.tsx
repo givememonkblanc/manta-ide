@@ -5,13 +5,23 @@ import { useStrings } from "../../../i18n";
 
 interface ThoughtsTabProps {
   records: ThoughtRecord[];
+  /** Why records cannot be used here; null when they can. */
+  unavailable?: string | null;
 }
 
 /** The project's intent history: what was wanted and decided, session by session, newest first. */
-export function ThoughtsTab({ records }: ThoughtsTabProps) {
+export function ThoughtsTab({ records, unavailable = null }: ThoughtsTabProps) {
   const s = useStrings();
   const reversedLater = useMemo(() => supersededBy(records), [records]);
   const newestFirst = useMemo(() => [...records].reverse(), [records]);
+
+  if (unavailable) {
+    return (
+      <div className="thoughts-empty">
+        <p>{s.thoughtsUnavailable(unavailable)}</p>
+      </div>
+    );
+  }
 
   if (records.length === 0) {
     return (

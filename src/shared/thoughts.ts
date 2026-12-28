@@ -5,12 +5,17 @@
  * that no longer tells a person where the project stands or why. A thought record is written at
  * the end of a session (or a stage of it) and keeps only what outlives the conversation: what
  * was wanted, what was decided, what earlier decision was reversed, and which commits came out
- * of it. Records are plain Markdown files in the repository (`.manta/thoughts/`), so they follow
- * branches, reach other computers through `git pull`, can be read and edited by hand, and can
- * be handed to any agent — the next session starts from the records, not from a transcript.
+ * of it. Records are plain Markdown files that can be read and edited by hand and handed to any
+ * agent — the next session starts from the records, not from a transcript.
+ *
+ * They are NOT stored in the project. They describe what a person intended and decided, which
+ * a code repository (above all a public one) must not carry. They live in Manta's private
+ * documents store (`manta docs path`), keyed by the project, with their own history and an
+ * optional private remote for other computers.
  */
 
-export const THOUGHTS_DIR = ".manta/thoughts";
+/** Folder inside the project's private documents folder. */
+export const THOUGHTS_DIR = "thoughts";
 
 export interface ThoughtReversal {
   /** What is no longer true, in one sentence. */

@@ -19,22 +19,33 @@ export interface ThoughtMeta {
   since?: string;
 }
 
-/** Thought records of one worktree, read from and written to `.manta/thoughts/` in the repository. */
+/**
+ * Thought records of the project a worktree belongs to. They are read from and written to
+ * Manta's private documents store — never the worktree — so they cannot be committed with code.
+ */
 export function useThoughts(worktreePath: string | null) {
   const [records, setRecords] = useState<ThoughtRecord[]>([]);
+  /** Why records cannot be used here (older shell, Manta CLI missing); null when they can. */
+  const [unavailable, setUnavailable] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!worktreePath) {
       setRecords([]);
       return;
     }
+    const { docsList, docsRead } = window.ide;
+    if (!docsList || !docsRead) {
+      setRecords([]);
+      setUnavailable("unsupported");
+      return;
+    }
     try {
-      const entries = await window.ide.listDir(worktreePath, THOUGHTS_DIR);
+      const entries = await docsList(worktreePath, THOUGHTS_DIR);
       const files = entries.filter((e) => !e.isDir && e.name.endsWith(".md"));
       const loaded = await Promise.all(
         files.map(async (f) => {
           try {
-            const { content } = await window.ide.readFile(worktreePath, `${THOUGHTS_DIR}/${f.name}`);
+            const { content } = await docsRead(worktreePath, `${THOUGHTS_DIR}/${f.name}`);
             return parseThought(content);
           } catch {
             return null;
@@ -42,8 +53,10 @@ export function useThoughts(worktreePath: string | null) {
         }),
       );
       setRecords(sortThoughts(loaded.filter((r): r is ThoughtRecord => r !== null)));
-    } catch {
-      setRecords([]); // no records folder yet
+      setUnavailable(null);
+    } catch (err) {
+      setRecords([]);
+      setUnavailable(err instanceof Error ? err.message : String(err));
     }
   }, [worktreePath]);
 
@@ -53,7 +66,7 @@ export function useThoughts(worktreePath: string | null) {
 
   const save = useCallback(
     async (draft: ThoughtDraft, meta: ThoughtMeta): Promise<ThoughtRecord | null> => {
-      if (!worktreePath) return null;
+      if (!worktreePath || !window.ide.docsWrite) return null;
       let commits: string[] = [];
       if (window.ide.gitLog && meta.since) {
         try {
@@ -81,12 +94,12 @@ export function useThoughts(worktreePath: string | null) {
         branch,
         commits,
       };
-      await window.ide.writeFile(worktreePath, thoughtFileName(record.id), serializeThought(record));
+      await window.ide.docsWrite(worktreePath, thoughtFileName(record.id), serializeThought(record));
       await refresh();
       return record;
     },
     [worktreePath, refresh],
   );
 
-  return { records, refresh, save };
+  return { records, refresh, save, unavailable };
 }
