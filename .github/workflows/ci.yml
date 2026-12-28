@@ -63,7 +63,7 @@ jobs:
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
-      - run: bun test
+      - run: bun run test
       - run: bun run build:renderer
       - run: cargo test
         working-directory: native

@@ -48,6 +48,10 @@ import { WorkspaceStore } from "../src/main/store";
 // the packaged smoke test in the `native-windows` CI job instead.
 const posixPtyTest = test.skipIf(process.platform === "win32");
 
+// The merge tests run dozens of real `git` commands. Where process start-up is slow (Windows
+// with antivirus scanning, ~60 ms per call) they exceed Bun's 5 s default with nothing wrong.
+const GIT_HEAVY_TIMEOUT_MS = 60_000;
+
 function makeTempRepo(): string {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "rustcode-ide-test-"));
   const repo = path.join(base, "demo-repo");
@@ -152,7 +156,7 @@ describe("git worktree & inspector backend", () => {
     } finally {
       fs.rmSync(repo, { recursive: true, force: true });
     }
-  });
+  }, GIT_HEAVY_TIMEOUT_MS);
 
   test("merges a worktree branch, aborting cleanly on conflict", async () => {
     const repo = makeTempRepo();
@@ -214,7 +218,7 @@ describe("git worktree & inspector backend", () => {
     } finally {
       fs.rmSync(path.dirname(repo), { recursive: true, force: true });
     }
-  });
+  }, GIT_HEAVY_TIMEOUT_MS);
 
   test("compares a worktree branch against its base after commits", async () => {
     const repo = makeTempRepo();
@@ -304,15 +308,26 @@ describe("git worktree & inspector backend", () => {
     fs.mkdirSync(outsideDir, { recursive: true });
     const outside = path.join(outsideDir, "secret.txt");
     fs.writeFileSync(outside, "top-secret");
-    fs.symlinkSync(outside, path.join(repo, "escape-link.txt"));
-    fs.symlinkSync(outsideDir, path.join(repo, "escape-dir"));
+    // Creating symlinks needs a privilege that ordinary Windows accounts lack (no Developer
+    // Mode, not elevated). Without it, skip only the symlink assertions, not the whole test.
+    let canSymlink = true;
+    try {
+      fs.symlinkSync(outside, path.join(repo, "escape-link.txt"));
+      fs.symlinkSync(outsideDir, path.join(repo, "escape-dir"));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EPERM") throw err;
+      canSymlink = false;
+      console.warn("symlink creation not permitted on this account; skipping symlink-escape assertions");
+    }
 
     try {
       expect(() => resolveSafePath(repo, "../../etc/passwd")).toThrow();
-      expect(() => resolveSafePath(repo, "escape-link.txt")).toThrow();
-      // Creating a non-existent file through a symlinked parent directory MUST be rejected.
-      expect(() => writeWorktreeFile(repo, "escape-dir/new-evil.txt", "boom")).toThrow();
-      expect(fs.existsSync(path.join(outsideDir, "new-evil.txt"))).toBe(false);
+      if (canSymlink) {
+        expect(() => resolveSafePath(repo, "escape-link.txt")).toThrow();
+        // Creating a non-existent file through a symlinked parent directory MUST be rejected.
+        expect(() => writeWorktreeFile(repo, "escape-dir/new-evil.txt", "boom")).toThrow();
+        expect(fs.existsSync(path.join(outsideDir, "new-evil.txt"))).toBe(false);
+      }
 
       // Korean non-ASCII filename must survive git status / diff / stage unescaped.
       writeWorktreeFile(repo, "한글-테스트.txt", "만타 테스트\n");
