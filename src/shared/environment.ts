@@ -1,6 +1,6 @@
 /** First-run report: which tools Manta IDE can find on this machine. */
 export interface EnvironmentTool {
-  id: "git" | "manta" | "codex" | "agy";
+  id: "git" | "manta" | "codex" | "agy" | "claude" | "opencode";
   label: string;
   found: boolean;
   path: string | null;

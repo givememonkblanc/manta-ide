@@ -4,6 +4,10 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+
+- **Claude Code and OpenCode terminal presets.** `claude` and `opencode` join `codex` and `agy` in the terminal launcher, toolbar, command palette and fan-out, with the same sidebar status tracking, and are listed in the environment check with install hints. On Windows their npm `.cmd` wrappers are resolved like the other CLIs.
+
 ## [0.2.0-preview.7] - 2026-12-28
 
 ### Fixed

@@ -334,6 +334,8 @@ fn resolve_preset_cmd(preset: &str) -> (String, Vec<String>) {
         "manta-codex" => ("manta (codex)".into(), vec![manta, "--backend".into(), "codex".into()]),
         "agy" => ("agy".into(), cli_argv(&resolve_cli_path("agy"))),
         "codex" => ("codex".into(), cli_argv(&resolve_cli_path("codex"))),
+        "claude" => ("claude".into(), cli_argv(&resolve_cli_path("claude"))),
+        "opencode" => ("opencode".into(), cli_argv(&resolve_cli_path("opencode"))),
         _ => {
             #[cfg(windows)]
             {

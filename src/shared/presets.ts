@@ -4,6 +4,8 @@ export type AgentPresetId =
   | "manta-native"
   | "agy"
   | "codex"
+  | "claude"
+  | "opencode"
   | "shell";
 
 export interface AgentPreset {
@@ -43,6 +45,18 @@ export const AGENT_PRESETS: AgentPreset[] = [
     label: "codex",
     shortLabel: "codex",
     description: "OpenAI Codex CLI",
+  },
+  {
+    id: "claude",
+    label: "claude",
+    shortLabel: "claude",
+    description: "Anthropic Claude Code CLI",
+  },
+  {
+    id: "opencode",
+    label: "opencode",
+    shortLabel: "opencode",
+    description: "OpenCode CLI",
   },
   {
     id: "shell",

@@ -25,6 +25,10 @@ export function resolvePresetCommand(preset: AgentPresetId): {
       return { title: "agy", cmd: [resolveBinary(["agy"])] };
     case "codex":
       return { title: "codex", cmd: [resolveBinary(["codex"])] };
+    case "claude":
+      return { title: "claude", cmd: [resolveBinary(["claude"])] };
+    case "opencode":
+      return { title: "opencode", cmd: [resolveBinary(["opencode"])] };
     case "shell":
       return {
         title: isWindows ? "PowerShell" : path.basename(shellBin),

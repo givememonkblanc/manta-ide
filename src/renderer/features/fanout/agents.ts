@@ -7,6 +7,8 @@ export const FANOUT_AGENTS: FanoutAgent[] = [
   { id: "chat-manta-codex", label: "Chat · manta (codex)", kind: "chat", target: "manta-codex" },
   { id: "codex", label: "Terminal · codex", kind: "terminal", target: "codex" },
   { id: "agy", label: "Terminal · agy", kind: "terminal", target: "agy" },
+  { id: "claude", label: "Terminal · claude", kind: "terminal", target: "claude" },
+  { id: "opencode", label: "Terminal · opencode", kind: "terminal", target: "opencode" },
   { id: "manta-native", label: "Terminal · manta (native TUI)", kind: "terminal", target: "manta-native" },
 ];
 

@@ -115,7 +115,7 @@ powershell -File .\scripts\install-win.ps1
 - **Fan out**으로 한 프롬프트를 여러 에이전트에게 보내 각자 별도 워크트리에서 작업시키고, **Compare**로 결과를 나란히 비교해 가장 좋은 것을 병합하고 나머지는 폐기합니다.
 - 사이드바에서 병렬 에이전트의 상태(*working*, *needs you*, *failed*, *done*)를 한눈에 보고, 보고 있지 않은 워크트리는 데스크톱 알림을 받습니다.
 - **Ctrl+P**로 파일을 열고 **Ctrl+Shift+F**로 전체 텍스트를 검색합니다. **Ctrl+K**는 명령 팔레트입니다.
-- **Terminal**에서 여러 탭과 분할 화면을 사용합니다. AGY와 Codex는 해당 CLI와 계정이 필요합니다.
+- **Terminal**에서 여러 탭과 분할 화면을 사용합니다. AGY, Codex, Claude Code, OpenCode를 각각 탭으로 띄울 수 있으며 해당 CLI와 계정이 필요합니다.
 - **Preview**는 실행 중인 웹 앱을 표시합니다.
 - [Remora](https://github.com/givememonkblanc/remora)로 모델을 연결하면 IDE가 CLI에 제품 식별자 `ide`를 전달합니다. 로컬 Reef 발신함이 있으면 AGY 직접 연결의 실행 시간과 사용량을 기록할 수 있습니다.
 

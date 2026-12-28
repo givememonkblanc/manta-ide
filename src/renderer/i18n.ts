@@ -111,6 +111,8 @@ const en = {
       "manta-codex": "manta (codex)",
       agy: "agy",
       codex: "codex",
+      claude: "claude",
+      opencode: "opencode",
       shell: "Terminal",
     } as Record<AgentPresetId, string>,
     presetDescription: {
@@ -119,6 +121,8 @@ const en = {
       "manta-codex": "Manta TUI powered by official codex app-server",
       agy: "Google Antigravity CLI",
       codex: "OpenAI Codex CLI",
+      claude: "Anthropic Claude Code CLI",
+      opencode: "OpenCode CLI",
       shell: "Interactive login shell",
     } as Record<AgentPresetId, string>,
 
@@ -478,6 +482,8 @@ const ko: typeof en = {
       "manta-codex": "manta (codex)",
       agy: "agy",
       codex: "codex",
+      claude: "claude",
+      opencode: "opencode",
       shell: "터미널",
     },
     presetDescription: {
@@ -486,6 +492,8 @@ const ko: typeof en = {
       "manta-codex": "공식 codex app-server 기반 Manta TUI",
       agy: "Google Antigravity CLI",
       codex: "OpenAI Codex CLI",
+      claude: "Anthropic Claude Code CLI",
+      opencode: "OpenCode CLI",
       shell: "대화형 로그인 셸",
     },
 

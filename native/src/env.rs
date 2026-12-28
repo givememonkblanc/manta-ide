@@ -10,6 +10,8 @@ const TOOLS: &[(&str, &str, &str)] = &[
     ("manta", "Manta CLI", "https://github.com/givememonkblanc/manta"),
     ("codex", "Codex CLI", "npm i -g @openai/codex"),
     ("agy", "Antigravity (agy)", "https://antigravity.google"),
+    ("claude", "Claude Code", "npm i -g @anthropic-ai/claude-code"),
+    ("opencode", "OpenCode", "npm i -g opencode-ai"),
 ];
 
 /// Searches `path_var` (an OS PATH string) for an executable called `name`.

@@ -11,6 +11,8 @@ describe("checkEnvironment", () => {
       ["manta", false, null],
       ["codex", false, null],
       ["agy", false, null],
+      ["claude", false, null],
+      ["opencode", false, null],
     ]);
     expect(r.tools.every((t) => t.install.length > 0)).toBe(true);
   });
