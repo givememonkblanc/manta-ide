@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   AGENT_PRESETS,
@@ -19,6 +19,7 @@ import { AgentToolbar, type StageMode } from "./features/terminal/AgentToolbar";
 import { TerminalPane } from "./features/terminal/TerminalPane";
 import { useChatState } from "./hooks/useChatState";
 import { useThoughts } from "./hooks/useThoughts";
+import { useProjectStatus } from "./hooks/useProjectStatus";
 import { useIdeShortcuts } from "./hooks/useIdeShortcuts";
 import { usePaneResize } from "./hooks/usePaneResize";
 import { useWorkspaceState } from "./hooks/useWorkspaceState";
@@ -109,6 +110,14 @@ export function App() {
 
   const chat = useChatState(ws.activeWorktreePath);
   const thoughts = useThoughts(ws.activeWorktreePath);
+  const project = useProjectStatus(ws.activeWorktreePath, inspectorOpen && inspectorTab === "thoughts");
+  // Say once when another session turns up on this project, instead of at merge time.
+  const overlapSeenRef = useRef(0);
+  useEffect(() => {
+    const n = project.overlapping.length;
+    if (n > overlapSeenRef.current) ws.setBannerNotice(strings.overlapNotice(n));
+    overlapSeenRef.current = n;
+  }, [project.overlapping.length]);
   const wtStatus = useWorktreeStatus({
     repos: ws.repos,
     sessions: ws.sessions,
@@ -382,8 +391,14 @@ export function App() {
             lang={lang}
             thoughts={thoughts.records}
             thoughtsUnavailable={thoughts.unavailable}
+            projectStatus={project.status}
+            pendingCount={project.pending.length}
+            onDecideProposal={(scope, file, approve) => void project.decide(scope, file, approve)}
             onTabChange={(tab) => {
-              if (tab === "thoughts") void thoughts.refresh();
+              if (tab === "thoughts") {
+                void thoughts.refresh();
+                void project.refresh();
+              }
               setInspectorTab(tab);
             }}
             onPreviewUrlChange={setPreviewUrl}

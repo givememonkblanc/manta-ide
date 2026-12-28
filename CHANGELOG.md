@@ -6,6 +6,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Added
 
+- **Project tab.** One place to see what agents maintain through `manta`: rule changes they proposed and that wait for you (approve or reject with a click; the tab shows a count), what other sessions are working on in this project — including uncommitted work found in another folder of the same repository by a session that never declared it — the agreed rules with their reasons, and the thought-record timeline. A notice appears when another session turns up on the project. Needs a Manta CLI with `manta rules status`.
+
 - **Thought records (prototype).** A session can write down what was wanted, what was decided, what was reversed and what is still open ("Save thought record" in the chat); commits made during the session are attached. The new **Records** tab shows them as a timeline with reversals marked. A new chat, in any engine, can start from the recent records instead of an old transcript. Records are **never written into the project**: they describe intent and decisions, which a code repository must not carry, so they are kept in Manta's private documents store (`manta docs`), keyed by the project. This needs a Manta CLI that has `manta docs`.
 
 - **Permission mode is part of the session.** Each chat is created as `PLAN · read only`, `BUILD · may edit` or `YOLO · no approval`. The mode is chosen before the first message, shown on the session, and cannot be changed afterwards. YOLO maps to each tool's own switch (Claude Code `--dangerously-skip-permissions`, Codex `--dangerously-bypass-approvals-and-sandbox`), asks for confirmation when selected, is marked in red, and is never inherited by a new chat. Native shell only.

@@ -31,6 +31,52 @@ import type {
   WorkspaceTask,
 } from "./workspace";
 
+/** One agreed rule. `kind` says whether a machine can check it. */
+export interface ProjectRule {
+  id: string;
+  text: string;
+  kind: "guideline" | "paths-allowed" | "paths-forbidden" | "command";
+  paths?: string[];
+  run?: string;
+  why?: string;
+}
+
+/** A rule change an agent proposed; it takes effect only when a person approves it. */
+export interface RuleProposal {
+  scope: "project" | "global";
+  file: string;
+  reason: string;
+  summary: string;
+  remove?: string | null;
+  rule?: ProjectRule | null;
+}
+
+/** What another session says it is working on (or uncommitted work found in its folder). */
+export interface SessionClaim {
+  agent: string;
+  intent: string;
+  paths: string[];
+  files: string[];
+  workdir: string;
+  branch: string;
+  idleMinutes: number;
+  stale: boolean;
+  /** False when the session never declared its work and was found by its uncommitted changes. */
+  registered: boolean;
+}
+
+export interface RuleScopeStatus {
+  exists: boolean;
+  rules: ProjectRule[];
+  pending: RuleProposal[];
+}
+
+export interface ProjectStatus {
+  global: RuleScopeStatus;
+  project?: RuleScopeStatus;
+  sessions?: { own: SessionClaim | null; others: SessionClaim[] };
+}
+
 export interface IdeCapabilities {
   /** Native file dialog for attaching images to chat. */
   imagePicker: boolean;
@@ -72,6 +118,11 @@ export interface IdeApi {
   docsList?(worktreePath: string, relDir?: string): Promise<FileTreeEntry[]>;
   docsRead?(worktreePath: string, relPath: string): Promise<{ content: string; truncated: boolean }>;
   docsWrite?(worktreePath: string, relPath: string, content: string): Promise<void>;
+  /** Rules, pending rule proposals and other sessions of the project (from `manta rules status`). */
+  rulesStatus?(worktreePath: string): Promise<ProjectStatus>;
+  /** The person approves or discards a proposed rule change. */
+  rulesApprove?(worktreePath: string, scope: "project" | "global", file: string): Promise<string>;
+  rulesReject?(worktreePath: string, scope: "project" | "global", file: string): Promise<string>;
   mergeWorktree(
     worktreePath: string,
     strategy: MergeStrategy,

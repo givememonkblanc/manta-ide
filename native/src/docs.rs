@@ -67,3 +67,51 @@ pub fn write(worktree: &str, rel: &str, content: &str) -> Result<(), String> {
     let _ = manta(worktree, &["docs", "commit", "--message", &format!("ide: {rel}")]);
     Ok(())
 }
+
+/// Rules, pending rule proposals and other sessions for the project, as one JSON document
+/// produced by `manta rules status --json`.
+pub fn status(worktree: &str) -> Result<Json, String> {
+    let raw = manta(worktree, &["rules", "status", "--json"])?;
+    Json::parse(&raw).map_err(|_| "manta rules status returned something that is not JSON".to_string())
+}
+
+fn proposal_args<'a>(file: &'a str, scope: &str, head: &[&'a str]) -> Result<Vec<&'a str>, String> {
+    // A proposal is named by its file name only; never a path.
+    if file.is_empty() || file.contains(['/', '\\']) || file.contains("..") {
+        return Err("Bad proposal name".to_string());
+    }
+    let mut args: Vec<&str> = head.to_vec();
+    args.push(file);
+    if scope == "global" {
+        args.push("--global");
+    }
+    Ok(args)
+}
+
+/// The person clicked "approve" in the IDE; the CLI records that it came through the IDE.
+pub fn approve(worktree: &str, scope: &str, file: &str) -> Result<Json, String> {
+    let mut args = proposal_args(file, scope, &["rules", "approve"])?;
+    args.extend(["--yes", "--via", "ide"]);
+    manta(worktree, &args).map(Json::from)
+}
+
+pub fn reject(worktree: &str, scope: &str, file: &str) -> Result<Json, String> {
+    manta(worktree, &proposal_args(file, scope, &["rules", "reject"])?).map(Json::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn proposals_are_named_by_file_name_only() {
+        assert_eq!(proposal_args("1798.toml", "project", &["rules", "reject"]).unwrap(), vec!["rules", "reject", "1798.toml"]);
+        assert_eq!(
+            proposal_args("1798.toml", "global", &["rules", "approve"]).unwrap(),
+            vec!["rules", "approve", "1798.toml", "--global"]
+        );
+        for bad in ["", "../x.toml", "a/b.toml", "a\\b.toml", ".."] {
+            assert!(proposal_args(bad, "project", &["rules", "reject"]).is_err(), "{bad}");
+        }
+    }
+}

@@ -8,6 +8,7 @@ import { FilesTab } from "./files/FilesTab";
 import { PreviewTab } from "./preview/PreviewTab";
 import { ThoughtsTab } from "./thoughts/ThoughtsTab";
 import type { ThoughtRecord } from "../../../shared/thoughts";
+import type { ProjectStatus } from "../../../shared/api";
 
 interface InspectorPanelProps {
   width: number;
@@ -19,6 +20,9 @@ interface InspectorPanelProps {
   lang?: UiLang;
   thoughts?: ThoughtRecord[];
   thoughtsUnavailable?: string | null;
+  projectStatus?: ProjectStatus | null;
+  pendingCount?: number;
+  onDecideProposal?: (scope: "project" | "global", file: string, approve: boolean) => void;
   onTabChange: (tab: InspectorTabId) => void;
   onPreviewUrlChange: (url: string) => void;
   onSendCommentToAgent: (comment: string) => void;
@@ -36,6 +40,9 @@ export function InspectorPanel({
   lang = "en",
   thoughts = [],
   thoughtsUnavailable = null,
+  projectStatus = null,
+  pendingCount = 0,
+  onDecideProposal,
   onTabChange,
   onPreviewUrlChange,
   onSendCommentToAgent,
@@ -71,9 +78,8 @@ export function InspectorPanel({
             className={`seg-btn ${activeTab === "thoughts" ? "active" : ""}`}
             onClick={() => onTabChange("thoughts")}
           >
-            {thoughts.length > 0
-              ? `${getStrings(lang).thoughtsTab} (${thoughts.length})`
-              : getStrings(lang).thoughtsTab}
+            {getStrings(lang).statusTab}
+            {pendingCount > 0 && <span className="tab-badge">{pendingCount}</span>}
           </button>
         </div>
         <button
@@ -88,7 +94,12 @@ export function InspectorPanel({
       {activeTab === "preview" ? (
         <PreviewTab url={previewUrl} onUrlChange={onPreviewUrlChange} />
       ) : activeTab === "thoughts" ? (
-        <ThoughtsTab records={thoughts} unavailable={thoughtsUnavailable} />
+        <ThoughtsTab
+          records={thoughts}
+          unavailable={thoughtsUnavailable}
+          status={projectStatus}
+          onDecide={onDecideProposal}
+        />
       ) : !worktreePath ? (
         <div className="empty-stage" style={{ fontSize: 12 }}>
           {getStrings(lang).noActiveWorktree}
