@@ -102,7 +102,7 @@ jobs:
 
   linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -117,15 +117,20 @@ jobs:
         run: |
           cargo test
           cargo build --release
-      - name: Fetch verified Linux Manta CLI and package native bundle
+      - uses: actions/checkout@v4
+        with:
+          repository: givememonkblanc/manta
+          ref: main
+          path: manta-cli
+          persist-credentials: false
+      - name: Build Linux x64 Manta CLI from source and package native bundle
+        # Built from the same source as the Windows bundle, so both carry the same commands.
         run: |
-          mkdir -p manta-bin release
-          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.2.0/SHA256SUMS -o manta-bin/SHA256SUMS
-          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.2.0/manta-x86_64-unknown-linux-gnu.tar.gz -o manta-bin/manta-x86_64-unknown-linux-gnu.tar.gz
-          (cd manta-bin && grep manta-x86_64-unknown-linux-gnu.tar.gz SHA256SUMS | sha256sum -c -)
-          tar -xzf manta-bin/manta-x86_64-unknown-linux-gnu.tar.gz -C manta-bin
-          CLI_BIN="$(find manta-bin -maxdepth 2 -type f -name manta | head -1)"
+          (cd manta-cli && cargo build --release --locked -p manta-cli)
+          CLI_BIN="manta-cli/target/release/manta"
           test -x "$CLI_BIN"
+          "$CLI_BIN" --version
+          mkdir -p release
           python3 scripts/native-bundle.py --platform linux-x64 --bin native/target/release/manta-desktop --cli "$CLI_BIN" release/Manta-IDE-Linux-x64.tar.gz
           ls -lh release/
       - name: Verify Linux native bundle layout, bundled CLI, and WebKitGTK smoke test
@@ -138,6 +143,7 @@ jobs:
           test -f verify-linux/Manta-IDE/renderer/index.html
           test -x verify-linux/Manta-IDE/resources/bin/manta
           verify-linux/Manta-IDE/resources/bin/manta --help >/dev/null
+          verify-linux/Manta-IDE/resources/bin/manta task --help >/dev/null
           OUT="$(xvfb-run -a -s '-screen 0 1360x840x24' ./verify-linux/Manta-IDE/manta-ide --config "${RUNNER_TEMP}/manta-cfg" --smoke-test)"
           echo "$OUT"
           echo "$OUT" | grep -q "MANTA_WEBVIEW=webkitgtk"

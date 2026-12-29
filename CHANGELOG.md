@@ -4,6 +4,14 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Changed
+
+- **The Linux bundle builds the Manta CLI from source, like the Windows bundle.** In v0.2.0-preview.9 the Linux bundle still carried the older released CLI, so `manta task`, `submit`, `drift`, `tidy` and `hook` were only in the Windows bundle. (The macOS bundle still uses the released CLI.)
+
+### Fixed
+
+- **Bundled Manta CLI (0.3.0), from the Windows check of preview.9.** `manta tidy` no longer decides between a name like `…_최종_수정` and a higher version number: such documents are flagged with both candidates and left alone unless `--all`. Hooks written by `manta hook install` call the CLI by its full path, so they run when `manta` is not on the PATH (ZIP installs). `manta task start` reports a dependency folder it could not link and falls back to a junction on Windows. `manta submit --done` says so when the task folder could not be deleted because a shell is standing in it (`manta task gc` removes it). `manta tidy --undo` removes the archive folders it emptied. Paths are shown without the `\\?\` prefix. `manta --version` now reports 0.3.0.
+
 ## [0.2.0-preview.9] - 2026-12-29
 
 ### Added
