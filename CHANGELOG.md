@@ -4,7 +4,16 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.2.0-preview.9] - 2026-12-29
+
 ### Added
+
+- **Bundled Manta CLI: work that survives sessions (Windows bundles pick these up at build time).** Run from a terminal in the project; none of it needs the IDE yet.
+  - `manta task start --title "..."` gives a session its own folder and branch cut from the main line (`.manta-work/<id>`, hidden from Git); `manta task list` shows what is still open and where; `manta task log` is the ledger of what reached the main line, written by the CLI rather than by the agent.
+  - `manta submit` hands finished work back: it refuses a stale base (`--rebase` re-applies), runs the checks, and moves the main line forward; `--done` closes the task and removes its folder; `--hold "<reason>"` records why work must wait.
+  - `manta drift` shows where a project has drifted apart — unmerged branches, work Git does not hold, name-only variants (`_v2`, `-fix`), stray worktrees, repositories nested inside — and works in plain document folders too.
+  - `manta tidy` puts superseded document versions (`_v01` … `_v17`) into the archive folder beside the current one; it shows the plan unless `--apply`, never deletes or overwrites, and `--undo` restores.
+  - `manta hook install` registers two checks with Claude Code, Codex, Antigravity and OpenCode: the rules are given to every session at start, and a turn does not end while the session leaves its own commits off the main line or its own changes uncommitted. This writes to the agents' configuration files in your home folder; `--dry-run` prints what would change.
 
 - **Project tab.** One place to see what agents maintain through `manta`: rule changes they proposed and that wait for you (approve or reject with a click; the tab shows a count), what other sessions are working on in this project — including uncommitted work found in another folder of the same repository by a session that never declared it — the agreed rules with their reasons, and the thought-record timeline. A notice appears when another session turns up on the project. Needs a Manta CLI with `manta rules status`.
 
@@ -166,7 +175,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Added
 - First public preview: Git worktree per agent, terminals with split panes, chat, diff review with line comments, local control API and optional mobile access.
 
-[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.8...HEAD
+[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.9...HEAD
+[0.2.0-preview.9]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.8...v0.2.0-preview.9
 [0.2.0-preview.8]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.7...v0.2.0-preview.8
 [0.2.0-preview.7]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.6...v0.2.0-preview.7
 [0.2.0-preview.6]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.5...v0.2.0-preview.6
