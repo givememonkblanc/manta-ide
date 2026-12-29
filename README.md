@@ -17,11 +17,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.9/Manta-IDE-Setup-x64.exe">Windows</a> ·
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.9/Manta-IDE-Windows-x64.zip">ZIP</a> ·
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.9/Manta-IDE-Linux-x64.tar.gz">Linux</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Setup-x64.exe">Windows</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Windows-x64.zip">ZIP</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Linux-x64.tar.gz">Linux</a> ·
   <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.8/Manta-IDE-macOS-arm64.zip">macOS</a> ·
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.9/SHA256SUMS.txt">Checksums</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/SHA256SUMS.txt">Checksums</a> ·
   <a href="#try-it-without-an-api-key">Try it</a> ·
   <a href="#run-from-source">Build</a> ·
   <a href="README.ko.md">한국어</a>
@@ -51,7 +51,7 @@ irm https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.ps1
 curl -fsSL https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.sh | sh
 ```
 
-Prefer a manual download or Scoop? Grab [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.9/Manta-IDE-Setup-x64.exe) (7.6 MB), [Portable ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.9/Manta-IDE-Windows-x64.zip) (6.7 MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.9/Manta-IDE-Linux-x64.tar.gz) (7.7 MB), [macOS arm64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.8/Manta-IDE-macOS-arm64.zip) (6.5 MB), or `scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`. All bundles ship the native Rust shell + bundled Manta CLI (`manta.exe` / `manta`); previews are unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.2.0-preview.4)
+Prefer a manual download or Scoop? Grab [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Setup-x64.exe) (7.6 MB), [Portable ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Windows-x64.zip) (6.7 MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Linux-x64.tar.gz) (7.7 MB), [macOS arm64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.8/Manta-IDE-macOS-arm64.zip) (6.5 MB), or `scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`. All bundles ship the native Rust shell + bundled Manta CLI (`manta.exe` / `manta`); previews are unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.2.0-preview.4)
 
 With Git installed, clone a disposable copy in an empty location. This exercise needs no model, Node.js or Bun.
 
