@@ -161,6 +161,10 @@ def main() -> None:
                 bin_dir = stage / "resources/bin"
                 bin_dir.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(args.cli, bin_dir / "manta.exe")
+                # `pado` is built beside `manta` from the same package; the IDE's groupware pages ask it.
+                pado = args.cli.with_name("pado.exe")
+                if pado.is_file():
+                    shutil.copy2(pado, bin_dir / "pado.exe")
 
             with ZipFile(out_path, "w", ZIP_DEFLATED, compresslevel=6) as zf:
                 for p in sorted(stage.rglob("*")):
@@ -184,6 +188,10 @@ def main() -> None:
                 dest_cli = bin_dir / "manta"
                 shutil.copy2(args.cli, dest_cli)
                 dest_cli.chmod(0o755)
+                pado = args.cli.with_name("pado")
+                if pado.is_file():
+                    shutil.copy2(pado, bin_dir / "pado")
+                    (bin_dir / "pado").chmod(0o755)
             subprocess.run(["tar", "-czf", str(out_path), "-C", str(work), "Manta-IDE"], check=True)
 
         else:
@@ -208,6 +216,10 @@ def main() -> None:
                 dest_cli = bin_dir / "manta"
                 shutil.copy2(args.cli, dest_cli)
                 dest_cli.chmod(0o755)
+                pado = args.cli.with_name("pado")
+                if pado.is_file():
+                    shutil.copy2(pado, bin_dir / "pado")
+                    (bin_dir / "pado").chmod(0o755)
             if shutil.which("ditto"):
                 subprocess.run(
                     ["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(app_bundle), str(out_path)],

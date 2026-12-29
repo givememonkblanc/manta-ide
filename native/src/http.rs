@@ -382,6 +382,17 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
             st.chat.delete(s(0));
             Ok(Json::Null)
         }
+        "pado" => crate::pado::api(s(0), s(1), opt_s(2)),
+        "padoAttach" => {
+            // The session lives in pado's keeping; this terminal only looks in on it. Closing the
+            // terminal leaves the session running.
+            let cmd = crate::pado::attach_cmd(s(0))?;
+            let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_else(|_| ".".into());
+            let cwd = if std::path::Path::new(s(1)).is_dir() { s(1).to_string() } else { home };
+            let cols = args.get(2).and_then(Json::as_i64).unwrap_or(110) as u16;
+            let rows = args.get(3).and_then(Json::as_i64).unwrap_or(32) as u16;
+            st.pty.spawn(&cwd, "shell", cols, rows, Some(cmd), Some(s(0).to_string()))
+        }
         "checkUpdate" => Ok(check_latest_release()),
         other => Err(format!("Unknown RPC method: {other}")),
     }

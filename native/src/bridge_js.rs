@@ -144,6 +144,8 @@ pub fn render_bridge_js(token: &str) -> String {
     chatPickImage: async () => null,
     onChatEvent: (cb) => sub("chat-event", cb),
     checkUpdate: () => call("checkUpdate", []),
+    pado: (path, query, body) => call("pado", [path, Object.entries(query || {{}}).map(([k, v]) => k + "=" + v).join("\n"), body === undefined ? "" : JSON.stringify(body)]),
+    padoAttach: (name, cwd, c, r) => call("padoAttach", [name, cwd || "", c || 110, r || 32]),
   }};
 }})();"#
     )

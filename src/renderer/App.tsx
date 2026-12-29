@@ -14,6 +14,9 @@ import { InspectorPanel } from "./features/inspector/InspectorPanel";
 import type { PaletteCommand } from "./features/modals/CommandPalette";
 import type { QuickOpenMode } from "./features/modals/QuickOpenModal";
 import { WorkspaceModals } from "./features/modals/WorkspaceModals";
+import { Portal, usePadoBadge, usePadoHello } from "./features/portal/Portal";
+import { Rail, type ShellPage } from "./features/portal/Rail";
+import { portalStrings } from "./features/portal/strings";
 import { Sidebar } from "./features/sidebar/Sidebar";
 import { AgentToolbar, type StageMode } from "./features/terminal/AgentToolbar";
 import { TerminalPane } from "./features/terminal/TerminalPane";
@@ -34,6 +37,24 @@ export function App() {
     typeof window !== "undefined" ? window.innerWidth >= 960 : true,
   );
   const [stageMode, setStageMode] = useState<StageMode>("chat");
+  // Pado is the groupware the agents work in. When this computer has it, the IDE opens on it;
+  // when it can also hold sessions, agent work starts only by an order.
+  const hello = usePadoHello();
+  const hasPado = Boolean(hello);
+  const ordersFirst = Boolean(hello && hello.sessions);
+  const [page, setPage] = useState<ShellPage>("work");
+  const [orderSignal, setOrderSignal] = useState(0);
+  const padoBadge = usePadoBadge(hasPado);
+  useEffect(() => {
+    if (hasPado) setPage("home");
+  }, [hasPado]);
+  useEffect(() => {
+    if (ordersFirst) setStageMode("terminal");
+  }, [ordersFirst]);
+  const newOrder = () => {
+    setPage((p) => (p === "work" ? "orders" : p));
+    setOrderSignal((n) => n + 1);
+  };
   const [inspectorTab, setInspectorTab] = useState<InspectorTabId>("changes");
   const [previewUrl, setPreviewUrl] = useState("http://localhost:3000/");
   const [splitDirection, setSplitDirection] = useState<SplitDirection>("horizontal");
@@ -135,7 +156,7 @@ export function App() {
     onOpenQuickGrep: () => {
       if (ws.activeWorktreePath) setQuickOpenMode("text");
     },
-    onSpawnDefaultAgent: () => void ws.spawnPreset("manta-native"),
+    onSpawnDefaultAgent: () => (ordersFirst ? newOrder() : void ws.spawnPreset("manta-native")),
     onCloseActiveSession: (id) => void ws.closeSession(id),
     onToggleSidebar: () => setSidebarOpen((v) => !v),
     onToggleInspector: () => setInspectorOpen((v) => !v),
@@ -168,7 +189,8 @@ export function App() {
     : null;
 
   const paletteCommands: PaletteCommand[] = useMemo(() => {
-    const list: PaletteCommand[] = AGENT_PRESETS.map((preset) => ({
+    const ps = portalStrings(lang);
+    const list: PaletteCommand[] = AGENT_PRESETS.filter((p) => !ordersFirst || p.id === "shell").map((preset) => ({
       id: `spawn-${preset.id}`,
       group: strings.groupAgent,
       label: strings.cmdLaunch(strings.presetLabel[preset.id]),
@@ -180,8 +202,20 @@ export function App() {
       setInspectorTab(tab);
     };
 
+    if (hasPado) {
+      const go = (id: ShellPage, label: string) =>
+        list.push({ id: `page-${id}`, group: "Pado", label, run: () => setPage(id) });
+      go("home", ps.home);
+      go("orders", ps.orders);
+      go("approvals", ps.approvals);
+      go("seats", ps.seats);
+      go("work", ps.work);
+      if (ordersFirst) list.push({ id: "new-order", group: "Pado", label: ps.newOrder, run: newOrder });
+    }
+    if (!ordersFirst) {
+      list.push({ id: "mode-chat", group: strings.groupView, label: strings.cmdModeChat, run: () => setStageMode("chat") });
+    }
     list.push(
-      { id: "mode-chat", group: strings.groupView, label: strings.cmdModeChat, run: () => setStageMode("chat") },
       { id: "mode-terminal", group: strings.groupView, label: strings.cmdModeTerminal, run: () => setStageMode("terminal") },
       { id: "environment-check", group: strings.groupHelp, label: strings.cmdEnvCheck, run: () => setEnvOpen(true) },
       {
@@ -262,10 +296,15 @@ export function App() {
       }
     }
     return list;
-  }, [ws, splitDirection, strings, stageMode]);
+  }, [ws, splitDirection, strings, stageMode, hasPado, ordersFirst, lang]);
 
   return (
     <div className="ide-shell">
+      {hasPado && <Rail page={page} lang={lang} badge={padoBadge} onPage={setPage} />}
+      {hasPado && page !== "work" && (
+        <Portal page={page} lang={lang} canOrder={ordersFirst} orderSignal={orderSignal} onPage={setPage} />
+      )}
+      <div className="work-area" style={{ display: page === "work" ? "flex" : "none" }}>
       {sidebarOpen && (
         <>
           <Sidebar
@@ -308,6 +347,8 @@ export function App() {
           onOpenQuickSearch={() => setQuickOpenMode("files")}
           onRunTask={(t) => { setStageMode("terminal"); void ws.runTask(t); }}
           onSpawnPreset={(p) => { setStageMode("terminal"); void ws.spawnPreset(p); }}
+          ordersFirst={ordersFirst}
+          onNewOrder={newOrder}
         />
         {ws.bannerNotice && (
           <div style={{ padding: "8px 12px 0" }}>
@@ -371,6 +412,7 @@ export function App() {
             onToggleSplit={() => void ws.toggleSplit()}
             onToggleSplitDirection={() => setSplitDirection((d) => (d === "horizontal" ? "vertical" : "horizontal"))}
             onSpawnPreset={(p) => void ws.spawnPreset(p)}
+            ordersFirst={ordersFirst}
           />
         </div>
       </main>
@@ -411,6 +453,8 @@ export function App() {
           />
         </>
       )}
+
+      </div>
 
       <WorkspaceModals
         activeWorktreePath={ws.activeWorktreePath}

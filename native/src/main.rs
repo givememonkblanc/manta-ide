@@ -11,6 +11,7 @@ mod env;
 mod git;
 mod http;
 mod json;
+mod pado;
 mod security;
 mod terminal;
 mod webview;

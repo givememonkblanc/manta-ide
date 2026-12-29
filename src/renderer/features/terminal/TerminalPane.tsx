@@ -35,6 +35,7 @@ interface TerminalPaneProps {
   onToggleSplit: () => void;
   onToggleSplitDirection: () => void;
   onSpawnPreset: (preset: AgentPresetId) => void;
+  ordersFirst?: boolean;
 }
 
 interface MountedTerminal {
@@ -61,6 +62,7 @@ export function TerminalPane({
   onToggleSplit,
   onToggleSplitDirection,
   onSpawnPreset,
+  ordersFirst = false,
 }: TerminalPaneProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef<Map<string, MountedTerminal>>(new Map());
@@ -334,7 +336,7 @@ export function TerminalPane({
           <div className={splitDirection === "vertical" ? "split-divider-h" : "split-divider"} />
         )}
         {(!activeSessionId || visibleTabs.length === 0) && (
-          <TerminalLauncher worktreePath={worktreePath} onSpawnPreset={onSpawnPreset} />
+          <TerminalLauncher worktreePath={worktreePath} onSpawnPreset={onSpawnPreset} ordersFirst={ordersFirst} />
         )}
       </div>
     </>

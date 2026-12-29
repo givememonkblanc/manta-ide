@@ -213,4 +213,12 @@ export interface IdeApi {
     status?: string;
     updateAvailable: boolean;
   }>;
+
+  /**
+   * One question to pado, the groupware the agents work in (`/api/home`, `/api/orders`, …).
+   * With `body` it is a change (an order, a decision). Native shell only.
+   */
+  pado?<T = unknown>(path: string, query?: Record<string, string>, body?: unknown): Promise<T>;
+  /** Opens a terminal that looks in on a session pado holds. Closing it leaves the session running. */
+  padoAttach?(name: string, cwd?: string, cols?: number, rows?: number): Promise<TerminalSessionInfo>;
 }

@@ -4,6 +4,16 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+
+- **The IDE opens on Pado, the groupware the agents work in.** A menu on the left switches between Home (what waits for you, what reached the main line today, disk left), Orders, Approvals, Who is in, and the folders view the IDE had before. The pages show what the bundled `pado` command keeps in its private store; nothing is written into a project. Needs the Manta CLI 0.3.0 with `pado api` (bundled from the next release; `pado` is now packed beside `manta`).
+- **Orders instead of sessions.** On a computer that can hold sessions (Linux, macOS, WSL — tmux), agent work starts with *New order*: the project, what, why, when it is done, what may be changed, the engine and the permission mode. Pado assigns a session, the order's page shows its live screen — you answer a permission question by typing there — and when the work is on the main line the session is closed. At most seven sessions are open at once; further orders wait. An order without a project, a reason or a done-when is refused in the form.
+- **Approvals.** Requests agents file with `pado approval request` are decided in the IDE, with a comment.
+
+### Changed
+
+- **Where orders can be given, the folders view no longer starts agents.** The toolbar, the empty terminal page, the command palette and the new-agent shortcut open only a shell there and offer *New order* instead; the chat stage is hidden. On a computer without tmux (Windows) nothing changes: agents start as before, and the Pado pages are read-only apart from approvals.
+
 ## [0.2.0-preview.10] - 2026-12-29
 
 ### Changed

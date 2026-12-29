@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ClipboardList,
   GitBranch,
   MessageSquare,
   PanelRightClose,
@@ -17,6 +18,7 @@ import {
   type WorkspaceTask,
 } from "../../../shared/types";
 import { getStrings, type UiLang } from "../../i18n";
+import { portalStrings } from "../portal/strings";
 
 function compactHomePath(fullPath: string): string {
   return fullPath.replace(/^\/home\/[^/]+/, "~").replace(/^\/Users\/[^/]+/, "~");
@@ -36,6 +38,9 @@ interface AgentToolbarProps {
   onOpenQuickSearch: () => void;
   onRunTask: (task: WorkspaceTask) => void;
   onSpawnPreset: (preset: AgentPresetId) => void;
+  /** Agents are started by an order, not from here: only a shell can be opened. */
+  ordersFirst?: boolean;
+  onNewOrder?: () => void;
 }
 
 export function AgentToolbar({
@@ -50,7 +55,10 @@ export function AgentToolbar({
   onOpenQuickSearch,
   onRunTask,
   onSpawnPreset,
+  ordersFirst = false,
+  onNewOrder,
 }: AgentToolbarProps) {
+  const ps = portalStrings(lang);
   const s = getStrings(lang);
   const [tasksOpen, setTasksOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -85,7 +93,7 @@ export function AgentToolbar({
       </div>
 
       <div className="preset-bar">
-        {worktree && (
+        {worktree && !ordersFirst && (
           <div className="seg-group" style={{ marginRight: 4 }}>
             <button
               className={`seg-btn ${stageMode === "chat" ? "active" : ""}`}
@@ -108,7 +116,7 @@ export function AgentToolbar({
 
         {worktree && stageMode === "terminal" && (
           <div className="preset-strip">
-            {AGENT_PRESETS.map((preset) => (
+            {AGENT_PRESETS.filter((p) => !ordersFirst || p.id === "shell").map((preset) => (
               <button
                 key={preset.id}
                 className={`preset-btn ${preset.id === "manta-native" ? "primary" : ""}`}
@@ -119,6 +127,12 @@ export function AgentToolbar({
                 <span>{preset.shortLabel}</span>
               </button>
             ))}
+            {ordersFirst && onNewOrder && (
+              <button className="preset-btn primary" title={ps.agentViaOrder} onClick={onNewOrder}>
+                <ClipboardList size={13} />
+                <span>{ps.newOrder}</span>
+              </button>
+            )}
           </div>
         )}
 
