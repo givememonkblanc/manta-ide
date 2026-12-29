@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.2.0-preview.10] - 2026-12-29
+
 ### Changed
 
 - **The Linux bundle builds the Manta CLI from source, like the Windows bundle.** In v0.2.0-preview.9 the Linux bundle still carried the older released CLI, so `manta task`, `submit`, `drift`, `tidy` and `hook` were only in the Windows bundle. (The macOS bundle still uses the released CLI.)
@@ -183,7 +185,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Added
 - First public preview: Git worktree per agent, terminals with split panes, chat, diff review with line comments, local control API and optional mobile access.
 
-[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.9...HEAD
+[Unreleased]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.10...HEAD
+[0.2.0-preview.10]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.9...v0.2.0-preview.10
 [0.2.0-preview.9]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.8...v0.2.0-preview.9
 [0.2.0-preview.8]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.7...v0.2.0-preview.8
 [0.2.0-preview.7]: https://github.com/givememonkblanc/manta-ide/compare/v0.2.0-preview.6...v0.2.0-preview.7
