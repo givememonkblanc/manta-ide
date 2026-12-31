@@ -6,6 +6,8 @@ import type { useWorkspaceState } from "../../hooks/useWorkspaceState";
 import { Sheet } from "../desk/DeskRail";
 import { spaceId, fresh, importSpace, manifest, steps, type Layout, type Space, type Step } from "./book";
 
+import { GraphPanel } from "./GraphPanel";
+
 type Book = { id: string; spaces: Space[] };
 type Panel = "spaces" | "monitor" | "flow" | "layout" | "compare";
 interface Props {
@@ -23,6 +25,8 @@ export function Studio({ book, setBook, space, change, ws, ko, layout, arrange, 
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [drag, setDrag] = useState<number | null>(null);
+  const [graphMode, setGraphMode] = useState(true);
+  const [running, setRunning] = useState(false);
   const [checking, setChecking] = useState(false);
   const [last, setLast] = useState<{ id: string; path: string; message: string } | null>(null);
   const all = space.id === "all";
@@ -127,7 +131,7 @@ export function Studio({ book, setBook, space, change, ws, ko, layout, arrange, 
       })}
     </nav>
     {!panel && error && <button className="error-banner" onClick={close}>{error} ×</button>}
-    {panel && <Sheet title={titles[panel]} close={close}>
+    {panel && <Sheet title={titles[panel]} close={() => { if (!running) close(); }} locked={running}>
       {error && <p role="alert">{error}</p>}
       {panel === "spaces" && <>
         <div className="studio-list">
@@ -204,7 +208,15 @@ export function Studio({ book, setBook, space, change, ws, ko, layout, arrange, 
           <button disabled={!space.custom} onClick={() => { if (space.custom && safe()) { arrange(space.custom); close(); } }}>{t("Restore layout","저장한 배치 복원")}</button>
         </div>
       </>}
-      {panel === "flow" && <>
+      {panel === "flow" && <div className="desk-options">
+        <button disabled={running} aria-pressed={graphMode} onClick={() => setGraphMode(true)}>{t("Graph","그래프")}</button>
+        <button disabled={running} aria-pressed={!graphMode} onClick={() => setGraphMode(false)}>{t("Step by step","단계별 실행")}</button>
+      </div>}
+      {panel === "flow" && graphMode && (active ?
+        <GraphPanel key={active.path} {...{ko, running, setRunning}} blocked={ordersFirst || checking}
+          graph={space.graph} save={graph => change({graph})} root={active.path} repo={active.repo}/> :
+        <p>{t("Open a project first.","먼저 프로젝트를 여세요.")}</p>)}
+      {panel === "flow" && !graphMode && <>
         <p>{active?.branch} · {t("Reorder nodes and click each step to run it. Review and merge manually.",
           "노드를 옮겨 순서를 정하고 각 단계를 눌러 실행하세요. 검토와 병합은 직접 승인합니다.")}</p>
         {space.flow.map((step,i) => <div className="studio-node" key={i} draggable onDragStart={() => setDrag(i)}

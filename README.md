@@ -118,6 +118,15 @@ Open **All projects** in the top bar. Enter a name and choose **New** for an emp
 - In **Workflow**, drag steps to reorder them. Click a step to run it. Test runs the displayed project command in the active worktree. Review and merge require explicit interaction.
 - Export a `.manta` file to share project names, layout and steps. A template omits project names. Import links unique names from the local catalog. Check the matched projects before running tasks. Importing never runs a step.
 
+### Workflow graphs
+
+Open **Workflow → Graph**. The example tests the current worktree and one sibling when available. Review the target branches and project commands before clicking **Run graph**. Separate tasks that write to the same files by dependencies or use distinct worktrees.
+
+- Add an independent **Parallel** task or a **Next** task linked to the selected node's success. A graph supports 16 nodes with up to four tasks running concurrently.
+- Select a destination and set each incoming link to **Pass**, **Fail** (including timeout), **Either** or **—** (unlink). All predecessors settle before evaluating all or any of the conditions. Skipped nodes match no condition.
+- Connect tasks with **Either** to **All passed?**, then connect separate downstream tasks to its pass and fail outputs. **Finish** marks a reached path. Click a task to inspect timings and output.
+- **Stop scheduling** drains active commands and prevents further launches. Workspaces store the graph and resolve task names locally. Import never runs the graph. Use **Step by step** for manual actions, agent launch and comparison.
+
 ## Tools
 
 | Task | Where to start |

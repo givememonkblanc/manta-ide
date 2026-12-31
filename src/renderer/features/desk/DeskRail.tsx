@@ -33,7 +33,7 @@ interface Props {
   onSchedule: (active: boolean) => void;
 }
 
-export function Sheet({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Sheet({ title, close, children, locked }: { locked?: boolean; title: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
@@ -41,8 +41,8 @@ export function Sheet({ title, close, children }: { title: string; close: () => 
     return () => dialog.close();
   }, []);
   return (
-    <dialog ref={ref} className="desk-sheet" aria-label={title} onCancel={close}>
-      <header><h2>{title}</h2><button className="icon-btn" aria-label={useLang() === "ko" ? "닫기" : "Close"} onClick={close}><X size={18}/></button></header>
+    <dialog ref={ref} className="desk-sheet" aria-label={title} onCancel={e => { e.preventDefault(); close(); }}>
+      <header><h2>{title}</h2><button disabled={locked} className="icon-btn" aria-label={useLang() === "ko" ? "닫기" : "Close"} onClick={close}><X size={18}/></button></header>
       {children}
     </dialog>
   );
