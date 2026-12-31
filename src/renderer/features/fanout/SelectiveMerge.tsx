@@ -3,21 +3,28 @@ import type { FanoutGroup } from "../../../shared/fanout";
 import { applySelection, combine, compareText, readable, type Review } from "../../../shared/selectiveMerge";
 import { useLang } from "../../i18n";
 
+import { verifySelection } from "../../../shared/verifiedSelection";
+import { formatDuration, type CheckResult } from "../../../shared/check";
+
 interface Props {
+  initialSource?: string;
+  command: string;
+  onCommand: (command: string) => void;
+  onVerified: (target: string, result?: CheckResult) => void;
   group: FanoutGroup;
   onChanged: () => void;
   onBack: () => void;
 }
 
-export function SelectiveMerge({ group, onChanged, onBack }: Props) {
+export function SelectiveMerge({ group, initialSource, command, onCommand, onVerified, onChanged, onBack }: Props) {
   const ko = useLang() === "ko";
   const t = (en: string, kr: string) => ko ? kr : en;
   const choices = group.members.map(m => ({ path: m.worktree.path, name: m.agentId }));
   if (!choices.some(c => c.path === group.repoPath)) {
     choices.push({ path: group.repoPath, name: t("Repository root", "기본 작업 폴더") });
   }
-  const [source, setSource] = useState(choices[0].path);
-  const [target, setTarget] = useState(choices[1]?.path ?? "");
+  const [source, setSource] = useState(initialSource ?? choices[0].path);
+  const [target, setTarget] = useState(choices.find(c => c.path !== source)?.path ?? "");
   const [paths, setPaths] = useState<string[]>([]);
   const [path, setPath] = useState("");
   const [review, setReview] = useState<Review | null>(null);
@@ -25,7 +32,12 @@ export function SelectiveMerge({ group, onChanged, onBack }: Props) {
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [report, setReport] = useState("");
+  const [recovery, setRecovery] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
   const clear = () => {
+    setReport("");
+    setRecovery(null);
     setReview(null);
     setSelected(new Set());
     setPreview(false);
@@ -72,19 +84,49 @@ export function SelectiveMerge({ group, onChanged, onBack }: Props) {
     } finally { setBusy(false); }
   };
 
-  const save = async () => {
+  const save = async (verify = false) => {
     if (!review || busy) return;
     setBusy(true);
     try {
-      const ok = await applySelection(review, selected, read, text => window.ide.writeFile(target, path, text));
+      const write = (text: string) => window.ide.writeFile(target, path, text);
+      if (verify) {
+        setChecking(true);
+        const outcome = await verifySelection({
+          review, selected, write,
+          readTarget: () => window.ide.readFile(target, path),
+          readSource: () => window.ide.readFile(source, path),
+          run: () => window.ide.runCheck(target, command.trim()),
+        });
+        clear();
+        const messages = {
+          oversize: t("Result exceeds the 256 KiB verification limit. Nothing written.", "결과가 256KiB를 넘어 저장하지 않았습니다."),
+          stale: t("Files changed. Compare again.", "파일이 바뀌었습니다. 다시 비교하세요."),
+          passed: t("Check passed. Changes kept without staging.", "검사 통과 · 변경을 유지했습니다. 스테이징하지 않았습니다."),
+          restored: t("Check failed. Original file restored.", "검사 실패 · 병합 전 파일을 복원했습니다."),
+          changed: t("File changed during the check. Left untouched.", "검사 중 파일이 변경되어 덮어쓰지 않았습니다."),
+          restoreError: t("Could not confirm file state. Review the original below.", "파일 상태를 확인하지 못했습니다. 아래 원본을 확인하세요."),
+        };
+        setNotice(messages[outcome.kind] + " · " + path);
+        if ("result" in outcome) {
+          const r = outcome.result;
+          const status = r.timedOut ? t("Time limit exceeded", "시간 초과") : "exit " + (r.exitCode ?? "?");
+          setReport([status + " · " + formatDuration(r.durationMs), r.output, outcome.detail].filter(Boolean).join("\n"));
+          if (outcome.kind === "changed" || outcome.kind === "restoreError") setRecovery(review.target);
+          onVerified(target, outcome.kind === "passed" ? r : undefined);
+          onChanged();
+        }
+        return;
+      }
+      const ok = await applySelection(review, selected, read, write);
       clear();
       if (ok) {
+        onVerified(target);
         setNotice(t("Saved without staging. ", "스테이징 없이 저장했습니다. ") + path);
         onChanged();
       } else setNotice(t("Files changed or nothing to apply. Compare again.", "파일이 바뀌었거나 적용할 내용이 없습니다. 다시 비교하세요."));
     } catch (e) {
       setNotice(String(e));
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setChecking(false); }
   };
 
   const targetName = choices.find(c => c.path === target)?.name;
@@ -120,6 +162,11 @@ export function SelectiveMerge({ group, onChanged, onBack }: Props) {
       <small>{t("Only checked edits replace target lines. Unchecked lines stay as they are.", "체크한 부분만 대상 파일에 반영합니다. 선택하지 않은 줄은 그대로 유지합니다.")}</small>
       {notice && <div role="status" className="compare-banner">{notice}</div>}
       <div className="pick-scroll">
+        {report && <pre className="compare-check-output">{report}</pre>}
+        {recovery !== null && <details open>
+          <summary>{t("Original before merge", "병합 전 원본")}</summary>
+          <pre>{recovery}</pre>
+        </details>}
         {!review && !notice && <p>{paths.length ? t("Choose a file present in both worktrees.", "두 작업본에 공통으로 있는 파일을 선택하세요.") : t("No changed files available.", "비교할 변경 파일이 없습니다.")}</p>}
         {review && (preview ? <pre>{combine(review, selected) || t("(empty file)", "(빈 파일)")}</pre> :
           review.edits.map((edit, i) => (
@@ -135,13 +182,26 @@ export function SelectiveMerge({ group, onChanged, onBack }: Props) {
             </label>
           )))}
       </div>
+      {preview && <>
+        <label className="compare-check-bar">
+          {t("Check command", "검사 명령")}
+          <input className="compare-check-input" value={command} disabled={busy}
+            spellCheck={false} onChange={e => onCommand(e.target.value)} />
+        </label>
+        <small>{t("Run a trusted command in the target. Failure restores only this file, unless it changed during the check.",
+          "대상에서 신뢰하는 명령만 실행하세요. 실패하면 이 파일만 복원합니다. 검사 중 추가 수정은 덮어쓰지 않습니다.")}</small>
+      </>}
       {review && <div className="compare-head">
         <span>{preview ? target + "/" + path : t("Left: current target → Right: incoming", "왼쪽은 현재 내용, 오른쪽은 가져올 내용입니다.")}</span>
         {preview && <button className="preset-btn" disabled={busy} onClick={() => setPreview(false)}>{t("Back", "선택 수정")}</button>}
-        <button className="preset-btn primary" disabled={busy || !selected.size}
+        <button className={preview ? "preset-btn" : "preset-btn primary"} disabled={busy || !selected.size}
           onClick={() => preview ? void save() : setPreview(true)}>
-          {preview ? t("Apply to ", "적용 대상 · ") + targetName : t("Preview result", "결과 미리보기")}
+          {preview ? t("Apply only", "적용만") : t("Preview result", "결과 미리보기")}
         </button>
+        {preview && <button className="preset-btn primary" disabled={busy || !command.trim() || !selected.size}
+          onClick={() => void save(true)}>
+          {checking ? t("Checking…", "검사 중…") : t("Apply & check · ", "적용 후 검사 · ") + targetName}
+        </button>}
       </div>}
     </div>
   );

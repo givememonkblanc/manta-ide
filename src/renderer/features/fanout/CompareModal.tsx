@@ -10,7 +10,8 @@ import {
   type CheckState,
 } from "../../../shared/check";
 import type { WorktreeStatus } from "../../../shared/worktreeStatus";
-import { useStrings } from "../../i18n";
+import { rankedPasses } from "../../../shared/verifiedSelection";
+import { useLang, useStrings } from "../../i18n";
 import { MergeModal } from "../modals/MergeModal";
 import { FANOUT_AGENTS } from "./agents";
 import { usePolling } from "../../lib/poll";
@@ -49,6 +50,7 @@ export function CompareModal({
   const [error, setError] = useState<string | null>(null);
 
   const tr = useStrings();
+  const ko = useLang() === "ko";
   const [command, setCommand] = useState("");
   const [checks, setChecks] = useState<Record<string, CheckState>>({});
   const runningAll = useRef(false);
@@ -80,6 +82,7 @@ export function CompareModal({
   }, [group.repoPath]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateCommand = (value: string) => {
+    setChecks({});
     setCommand(value);
     try {
       localStorage.setItem(checkKey(group.repoPath), value);
@@ -107,7 +110,8 @@ export function CompareModal({
 
   // One at a time: parallel test runs fight over CPU, ports and lock files.
   const runAllChecks = async () => {
-    if (runningAll.current) return;
+    if (runningAll.current || anyRunning || !command.trim()) return;
+    setChecks({});
     runningAll.current = true;
     try {
       for (const m of group.members) await runCheckFor(m.worktree.path);
@@ -117,6 +121,10 @@ export function CompareModal({
   };
   const anyRunning = Object.values(checks).some((c) => c.kind === "running");
 
+  const paths = group.members.map(m => m.worktree.path);
+  const passed = rankedPasses(paths, checks);
+  const complete = paths.every(path => ["done", "error"].includes(checks[path]?.kind));
+  const best = complete ? passed[0]?.path : undefined;
   const others = group.members.filter((m) => m.agentId !== mergedAgent);
 
   const discardOthers = async () => {
@@ -137,7 +145,20 @@ export function CompareModal({
   if (picking) return (
     <div className="modal-backdrop compare-backdrop">
       <div className="compare-card">
-        <SelectiveMerge group={group} onChanged={onChanged} onBack={() => setPicking(false)} />
+        <SelectiveMerge
+          group={group}
+          initialSource={best}
+          command={command}
+          onCommand={updateCommand}
+          onChanged={onChanged}
+          onVerified={(path, result) => setChecks(previous => {
+            const next = { ...previous };
+            if (result) next[path] = { kind: "done", result, finishedAt: Date.now() };
+            else delete next[path];
+            return next;
+          })}
+          onBack={() => setPicking(false)}
+        />
       </div>
     </div>
   );
@@ -185,6 +206,7 @@ export function CompareModal({
         <div className="compare-check-bar">
           <label htmlFor="check-cmd">{tr.check}</label>
           <input
+            disabled={anyRunning}
             id="check-cmd"
             className="compare-check-input"
             value={command}
@@ -203,6 +225,22 @@ export function CompareModal({
           </button>
         </div>
 
+        {complete && (
+          <div className="check-ranking" role="status">
+            <strong>{ko ? "검사 통과" : "Passed"} {passed.length}/{paths.length}</strong>
+            {passed.length > 0 && <span>{ko ? "실행 시간순" : "By run time"}</span>}
+            {passed.map(({ path, duration }, index) => (
+              <span key={path} className="check-place">
+                #{index + 1} {agentLabel(group.members.find(m => m.worktree.path === path)!.agentId)}
+                {" · "}{formatDuration(duration)}
+              </span>
+            ))}
+            {best && <button className="preset-btn" onClick={() => setPicking(true)}>
+              {ko ? "1위에서 변경 선택" : "Pick from #1"}
+            </button>}
+          </div>
+        )}
+
         <div
           className="compare-grid"
           style={{ gridTemplateColumns: `repeat(${Math.max(group.members.length, 1)}, minmax(0, 1fr))` }}
@@ -215,7 +253,7 @@ export function CompareModal({
               merged={m.agentId === mergedAgent}
               canMerge={mergedAgent === null}
               check={checks[m.worktree.path] ?? { kind: "idle" }}
-              canRunCheck={command.trim().length > 0}
+              canRunCheck={!anyRunning && command.trim().length > 0}
               onRunCheck={() => void runCheckFor(m.worktree.path)}
               onOpen={() => {
                 onOpenWorktree(m.worktree.path);
