@@ -109,6 +109,15 @@ powershell -File .\scripts\install-win.ps1
 
 **BUILD** can approve tool requests automatically. **PLAN** limits approvals, but it is not a sandbox. Use a disposable checkout for unfamiliar projects. See [security and private data](SECURITY.md).
 
+## Start safely in an existing project
+
+Switch between **Basic** and **Advanced** in the top bar. Basic simplifies project navigation. Advanced keeps the original Git tools, monitor and graph editor. Manta remembers the choice locally.
+
+1. Commit pending edits in the primary Git checkout. Choose **Safe development → Create safe copy** to branch from its current commit. Chat targets the current folder. Send your draft after switching to the copy.
+2. In the tracked copy, chat asks the AI to stay in the worktree and preserve unrelated behavior and design. A Git worktree is not a security sandbox. Ignored files and installed dependencies are not copied automatically.
+3. **Compare screens** shows two running local servers or overlays two screenshots with a slider. **Automate** offers regression, quality, release readiness and parallel checks. Preview commands before running them. Only explicitly saving a template replaces the workspace graph.
+4. Review the file list and save changes in **Verify & apply**. Run a discovered check and approve the local merge. **Restore original** undoes the most recent safe application tracked locally for that project. Switching the original branch, committing again or leaving uncommitted changes blocks restoration. The copy stays available. Remote changes are unaffected.
+
 ## Workspaces
 
 Open **All projects** in the top bar. Enter a name and choose **New** for an empty space or **Duplicate** to start with the current projects. Reopen the menu to select folders in the catalog. Removing a folder from a named space leaves its files and other spaces intact.

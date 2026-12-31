@@ -1,5 +1,5 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { Activity, Boxes, ChevronDown, GitBranch, GitCompareArrows, LayoutPanelLeft, Plus, Workflow, X } from "lucide-react";
+import { ShieldCheck, Columns2, Activity, Boxes, ChevronDown, GitBranch, GitCompareArrows, LayoutPanelLeft, Plus, Workflow, X } from "lucide-react";
 import { checkPassed, formatDuration } from "../../../shared/check";
 import type { FanoutGroup } from "../../../shared/fanout";
 import type { useWorkspaceState } from "../../hooks/useWorkspaceState";
@@ -8,9 +8,15 @@ import { spaceId, fresh, importSpace, manifest, steps, type Layout, type Space, 
 
 import { GraphPanel } from "./GraphPanel";
 
+import { SafePanel, getTrial, trialKey } from "./SafePanel";
+import { VisualCompare } from "./VisualCompare";
+import { templates } from "./guided";
+import type { Graph } from "./graph";
+
 type Book = { id: string; spaces: Space[] };
-type Panel = "spaces" | "monitor" | "flow" | "layout" | "compare";
+type Panel = "safe" | "visual" | "templates" | "spaces" | "monitor" | "flow" | "layout" | "compare";
 interface Props {
+  basic:boolean; toggleMode:()=>void; chatting:boolean;
   book: Book; setBook: Dispatch<SetStateAction<Book>>; space: Space; change: (patch: Partial<Space>) => void;
   ws: ReturnType<typeof useWorkspaceState>; ko: boolean; ordersFirst: boolean; scheduled: boolean;
   layout: Layout; arrange: (layout: Layout) => void; groups: FanoutGroup[];
@@ -18,23 +24,29 @@ interface Props {
   compare: (g: FanoutGroup) => void; resetTarget: (url?: string) => void;
 }
 
-export function Studio({ book, setBook, space, change, ws, ko, layout, arrange, groups, statuses,
+export function Studio({ basic, toggleMode, chatting, book, setBook, space, change, ws, ko, layout, arrange, groups, statuses,
   ordersFirst, create, add, compare, resetTarget, scheduled }: Props) {
   const t = (en: string, kr: string) => ko ? kr : en;
   const [panel, setPanel] = useState<Panel | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [drag, setDrag] = useState<number | null>(null);
+  const [draft,setDraft]=useState<Graph>();
+  const [,refreshTrial]=useState(0);
   const [graphMode, setGraphMode] = useState(true);
   const [running, setRunning] = useState(false);
   const [checking, setChecking] = useState(false);
   const [last, setLast] = useState<{ id: string; path: string; message: string } | null>(null);
   const all = space.id === "all";
   const label = (s: Space) => s.id === "all" ? t("All projects","전체 프로젝트") : s.name;
-  const close = () => { setPanel(null); setError(""); setName(""); };
+  const close = () => { setDraft(undefined); setPanel(null); setError(""); setName(""); };
   const trees = ws.repos.flatMap(repo => repo.worktrees.map(w => ({ ...w, repo })));
   const active = trees.find(w => w.path === ws.activeWorktreePath);
-  const titles = { spaces: t("Workspaces","워크스페이스"), monitor: t("Monitor","관제"),
+  const trial=active && getTrial(active.repo);
+  const inCopy=trial && active?.path===trial.path && active.branch===trial.branch;
+  const presets=templates(ws.tasks,active?.repo.worktrees.filter(w=>w.path!==active.path && w.branch).map(w=>w.branch) ?? []);
+  const titles = { safe:t("Safe development","안전 개발"), visual:t("Compare screens","화면 비교"),
+    templates:t("Automation templates","자동화 템플릿"), spaces: t("Workspaces","워크스페이스"), monitor: t("Monitor","관제"),
     flow: t("Workflow","워크플로"), layout: t("View","보기"), compare: t("Compare","비교") };
   const safe = () => {
     if (document.querySelector(".code-editor") || document.querySelector<HTMLTextAreaElement>(".chat-textarea")?.value ||
@@ -124,15 +136,55 @@ export function Studio({ book, setBook, space, change, ws, ko, layout, arrange, 
         })}
         <button onClick={add} title={t("Add folder","폴더 추가")}><Plus size={16}/></button>
       </div>
-      {(["monitor","compare","flow","layout"] as const).map((id,i) => {
+      <button aria-pressed={!!inCopy} disabled={!active} title={titles.safe} onClick={()=>{
+          if (document.querySelector(".code-editor")) { setError(t("Finish editing first.","먼저 파일 편집을 마쳐 주세요.")); return; }
+          setError(""); void ws.refreshRepos(); setPanel("safe");
+        }}>
+        <ShieldCheck size={16}/>{trial?.undo?t("Restore","복원"):inCopy?t("Verify & apply","검사·적용"):titles.safe}</button>
+      <button title={titles.visual} aria-label={titles.visual} onClick={()=>setPanel("visual")}><Columns2 size={15}/><span>{titles.visual}</span></button>
+      <button title={titles.templates} onClick={()=>setPanel("templates")}><Workflow size={15}/>{t("Automate","자동화")}</button>
+      {!basic && (["monitor","compare","flow","layout"] as const).map((id,i) => {
         const Icon = [Activity,GitCompareArrows,Workflow,LayoutPanelLeft][i];
         return <button key={id} aria-label={titles[id]} title={titles[id]} disabled={id === "compare" && !groups.length}
           onClick={() => setPanel(id)}><Icon size={15}/><span>{titles[id]}</span></button>;
       })}
+      <select aria-label={t("Interface","화면 모드")} value={basic?"basic":"advanced"} onChange={toggleMode}>
+        <option value="basic">{t("Basic","기본 모드")}</option>
+        <option value="advanced">{t("Advanced","고급 모드")}</option>
+      </select>
     </nav>
+    {basic && active && <div className="guide-strip">
+      <strong>{active.repo.name} · {active.isMain?t("Original","원본"):inCopy?t("Safe copy","안전 작업본"):active.branch}</strong>
+      <span>{inCopy?t("Chat asks AI to edit only this copy. Verify before applying.","AI에게 이 작업본만 수정하도록 요청합니다. 변경 후 검사·적용을 누르세요."):
+        active.isMain?t("Requests edit this project directly. Start with a copy to protect it.","현재 원본에서 작업 중입니다. 변경을 분리하려면 안전 개발을 시작하세요."):t("Independent copy","독립 작업본")}</span>
+      <button onClick={()=>setPanel("monitor")}>{t("Project overview","프로젝트 현황")}</button>
+    </div>}
     {!panel && error && <button className="error-banner" onClick={close}>{error} ×</button>}
     {panel && <Sheet title={titles[panel]} close={() => { if (!running) close(); }} locked={running}>
       {error && <p role="alert">{error}</p>}
+      {panel==="safe" && active && (active.repo.isGit ?
+        <SafePanel {...{ko,trial}} repo={active.repo} blocked={ordersFirst || chatting || scheduled} busy={running}
+          lock={setRunning} refresh={ws.refreshRepos} visual={()=>setPanel("visual")}
+          record={s=>{localStorage.setItem(trialKey(active.repo.path),JSON.stringify(s));refreshTrial(v=>v+1);}}
+          open={path=>{
+            ws.setActiveWorktreePath(path);
+            arrange({...layout,mode:"chat",left:true});
+            close();
+          }}/> : <p>{t("Open a Git project with a saved version.","커밋이 있는 Git 프로젝트를 여세요.")}</p>)}
+      {panel==="visual" && <VisualCompare ko={ko}/>}
+      {panel==="templates" && <>
+        <p>{t("Preview a plan before running it. Missing project tasks are disabled.","선택한 뒤 실행 계획을 확인하세요. 필요한 작업이 없으면 비활성화됩니다.")}</p>
+        {([
+          ["regression",t("Regression test · test","기존 기능 검사 · test")],
+          ["quality",t("Quality · lint → test","코드 품질 · 정적 검사 → 테스트")],
+          ["release",t("Prepare release · test → build","배포 준비 · 테스트 → 빌드")],
+          ["parallel",t("Compare versions · parallel tests","여러 작업본 동시 검사")],
+        ] as const).map(([id,title])=><button key={id} className="desk-item" disabled={!presets[id]} onClick={()=>{
+          setDraft(presets[id]!);setGraphMode(true);setPanel("flow");
+        }}>{title}</button>)}
+        <button className="desk-item" onClick={()=>{setGraphMode(true);setPanel("flow");}}>{t("Open saved workflow","저장한 워크플로 열기")}</button>
+        <button className="desk-item" disabled={!active?.repo.isGit} onClick={()=>{close();create();}}>{t("Start multiple agents","여러 AI에게 동시에 맡기기")}</button>
+      </>}
       {panel === "spaces" && <>
         <div className="studio-list">
           {book.spaces.map(s => <button key={s.id} className="desk-item" disabled={s.id === space.id}
@@ -212,9 +264,14 @@ export function Studio({ book, setBook, space, change, ws, ko, layout, arrange, 
         <button disabled={running} aria-pressed={graphMode} onClick={() => setGraphMode(true)}>{t("Graph","그래프")}</button>
         <button disabled={running} aria-pressed={!graphMode} onClick={() => setGraphMode(false)}>{t("Step by step","단계별 실행")}</button>
       </div>}
+      {panel==="flow" && draft && graphMode && <button className="desk-item" disabled={running} onClick={()=>{
+        if (!space.graph || confirm(t("Replace your saved graph?","저장한 그래프를 교체할까요?"))) {
+          change({graph:draft}); setDraft(undefined);
+        }
+      }}>{t("Save template as workspace graph","이 구성을 워크스페이스 그래프로 저장")}</button>}
       {panel === "flow" && graphMode && (active ?
         <GraphPanel key={active.path} {...{ko, running, setRunning}} blocked={ordersFirst || checking}
-          graph={space.graph} save={graph => change({graph})} root={active.path} repo={active.repo}/> :
+          graph={draft ?? space.graph} save={graph => draft ? setDraft(graph) : change({graph})} root={active.path} repo={active.repo}/> :
         <p>{t("Open a project first.","먼저 프로젝트를 여세요.")}</p>)}
       {panel === "flow" && !graphMode && <>
         <p>{active?.branch} · {t("Reorder nodes and click each step to run it. Review and merge manually.",

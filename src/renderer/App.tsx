@@ -34,11 +34,13 @@ import { Activity, GitBranch, GitCompareArrows, TerminalSquare, FolderOpen } fro
 import { DeskRail } from "./features/desk/DeskRail";
 import { initialTheme, loadPreference, savePreference, parsePack, type Pack } from "./features/desk/preferences";
 
+import { getTrial } from "./features/studio/SafePanel";
 import { Studio } from "./features/studio/Studio";
 import { readBook, key, type Layout, type Space } from "./features/studio/book";
 import "./styles/studio.css";
 
 export function App() {
+  const [basic, setBasic] = useState(() => loadPreference("mode") !== "advanced");
   const [book, setBook] = useState(readBook);
   const space = book.spaces.find(s => s.id === book.id)!;
   const [dockLeft, setDockLeft] = useState(space.layout?.dockLeft ?? false);
@@ -380,8 +382,10 @@ export function App() {
       {hasPado && page !== "work" && (
         <Portal page={page} lang={lang} canOrder={ordersFirst} orderSignal={orderSignal} onPage={setPage} />
       )}
-      <div className="studio-shell" style={{ display: page === "work" ? "flex" : "none" }}>
-      <Studio {...{ book, setBook, space, change, layout, arrange, ws, ko, ordersFirst, scheduled }}
+      <div className={"studio-shell" + (basic ? " basic" : "")} style={{ display: page === "work" ? "flex" : "none" }}>
+      <Studio basic={basic} toggleMode={() => {
+          savePreference("mode",basic ? "advanced" : "basic"); setBasic(!basic);
+        }} chatting={chat.threads.some(th=>th.busy)} {...{ book, setBook, space, change, layout, arrange, ws, ko, ordersFirst, scheduled }}
         statuses={wtStatus.statuses} groups={fanoutGroups} create={parallel} add={handleAddRepo}
         compare={setCompareKey} resetTarget={url => { setFileJumpTarget(null); setPreviewUrl(url ?? "http://localhost:3000/"); }} />
       <div className={"work-area" + (dockLeft ? " dock-left" : "")} style={{ display: "flex" }}>
@@ -402,7 +406,22 @@ export function App() {
       />
       {sidebarOpen && (
         <>
-          <Sidebar
+          {basic ? <aside className="sidebar simple-projects" style={{width:pane.sidebarWidth}}>
+            <div className="sidebar-header"><strong>{ko?"내 프로젝트":"My projects"}</strong>
+              <button className="preset-btn" onClick={handleAddRepo} disabled={ws.openingFolder}>＋ {ko?"추가":"Add"}</button>
+            </div>
+            <div className="sidebar-body">
+              {ws.repos.map(r=><section key={r.path}>
+                <h3 title={r.path}>{r.name}</h3>
+                {r.worktrees.map(w=><button key={w.path} aria-pressed={ws.activeWorktreePath===w.path}
+                  title={w.path} onClick={()=>selectTree(w.path)}>
+                  <GitBranch size={14}/><span>{w.isMain?(ko?"원본":"Original"):w.branch.startsWith("safe/")?(ko?"안전 작업본":"Safe copy"):w.branch}
+                  <small>{w.isMain || w.branch.startsWith("safe/") ? w.branch+" · " : ""}{w.head}</small></span>
+                  {w.dirtyCount>0 && <b>{w.dirtyCount}</b>}
+                </button>)}
+              </section>)}
+            </div>
+          </aside> : <Sidebar
             width={pane.sidebarWidth}
             repos={ws.repos}
             activeWorktree={ws.activeWorktreePath}
@@ -427,7 +446,7 @@ export function App() {
             onOpenNewWorktree={setModalRepo}
             onRequestRemoveWorktree={(repoPath, worktree) => setDeleteTarget({ repoPath, worktree })}
             onRefresh={() => void ws.loadInitial()}
-          />
+          />}
           <div
             className={`pane-resizer ${pane.dragging === "left" ? "dragging" : ""}`}
             onMouseDown={() => pane.startDrag("left")}
@@ -489,7 +508,13 @@ export function App() {
             onCreateThread={(b, m) => void chat.createThread(b, m)}
             onDeleteThread={(id) => void chat.deleteThread(id)}
             onSetMode={(id, m) => void chat.setMode(id, m)}
-            onSendMessage={(text, imgs, b, m, ctx) => void chat.sendMessage(text, imgs, b, m, ctx)}
+            onSendMessage={(text, imgs, b, m, ctx) => {
+              const trial = currentRepo && getTrial(currentRepo);
+              const isolated = trial && trial.path === ws.activeWorktreePath && trial.branch === ws.activeWorktree?.branch;
+              const safety = ko ? "현재 작업본 안에서만 수정하세요. 요청 범위 밖의 기존 기능과 디자인은 유지하고, 원본 병합이나 푸시는 하지 마세요."
+                : "Edit only this worktree. Preserve existing behavior and design outside the requested changes. Do not merge into the original or push.";
+              void chat.sendMessage(text, imgs, b, m, isolated ? [safety,ctx].filter(Boolean).join("\n\n") : ctx);
+            }}
             thoughts={thoughts.records}
             branch={ws.activeWorktree?.branch ?? ""}
             onSaveThought={thoughts.unavailable ? undefined : thoughts.save}
