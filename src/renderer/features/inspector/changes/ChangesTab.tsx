@@ -8,11 +8,13 @@ import {
   Minus,
   Plus,
   RotateCcw,
+  Search,
 } from "lucide-react";
 
 import type { BranchChangeEntry, BranchSummary, GitChangeEntry } from "../../../../shared/types";
 import { currentStrings, useStrings } from "../../../i18n";
 import { MergeModal } from "../../modals/MergeModal";
+import { filterChanges } from "./filterChanges";
 import { DiffViewer } from "./DiffViewer";
 import { usePolling } from "../../../lib/poll";
 
@@ -36,6 +38,7 @@ export function ChangesTab({
   onWorktreeMerged,
 }: ChangesTabProps) {
   const tr = useStrings();
+  const [query, setQuery] = useState("");
   const [changes, setChanges] = useState<GitChangeEntry[]>([]);
   const [view, setView] = useState<"uncommitted" | "branch">("uncommitted");
   const [summary, setSummary] = useState<BranchSummary | null>(null);
@@ -101,6 +104,7 @@ export function ChangesTab({
   useEffect(() => {
     setSelectedChange(null);
     setDiffText("");
+    setQuery("");
     setView("uncommitted");
     viewRef.current = "uncommitted";
     setSummary(null);
@@ -152,6 +156,11 @@ export function ChangesTab({
     void refresh();
   };
 
+  const comparing = view === "branch" && summary !== null;
+  const visibleChanges = comparing ? changes : filterChanges(changes, query);
+  const visibleBranch = comparing ? filterChanges(branchChanges, query) : branchChanges;
+  const total = comparing ? branchChanges.length : changes.length;
+  const matches = comparing ? visibleBranch.length : visibleChanges.length;
   const stagedCount = changes.filter((c) => c.staged).length;
 
   const handleCommit = async (e: React.FormEvent) => {
@@ -381,14 +390,45 @@ export function ChangesTab({
         </div>
       )}
 
+      {(total > 1 || query) && (
+        <div className="change-filter">
+          <label>
+            <Search size={14} aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              aria-label={tr.filterChanges}
+              placeholder={tr.filterChanges}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setConfirmDiscardPath(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === "Escape") {
+                  event.stopPropagation();
+                  setQuery("");
+                } else if (event.key === "Enter" && matches > 0) {
+                  event.preventDefault();
+                  void openDiff((comparing ? visibleBranch : visibleChanges)[0].path);
+                }
+              }}
+            />
+          </label>
+          <span role="status">{matches} / {total}</span>
+        </div>
+      )}
+      {matches < total && <div className="change-filter-note">{tr.filterScope}</div>}
       <div className="inspector-list">
-        {view === "branch" && summary ? (
+        {total > 0 && matches === 0 ? (
+          <div className="change-filter-note">{tr.noMatchesFor(query.trim())}</div>
+        ) : view === "branch" && summary ? (
           branchChanges.length === 0 ? (
             <div style={{ padding: 12, color: "var(--ink-subtle)", fontSize: 12 }}>
               {tr.noCommittedVsBase(summary.base)}
             </div>
           ) : (
-            branchChanges.map((c) => (
+            visibleBranch.map((c) => (
               <div
                 key={c.path}
                 className={`change-row ${selectedChange === c.path ? "active" : ""}`}
@@ -405,7 +445,7 @@ export function ChangesTab({
             {tr.workingTreeClean}
           </div>
         ) : (
-          changes.map((c) => {
+          visibleChanges.map((c) => {
             const confirming = confirmDiscardPath === c.path;
             return (
               <div
