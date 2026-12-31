@@ -32,6 +32,7 @@ interface UseWorkspaceStateOptions {
 }
 
 export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
+  const [ledger,setLedger] = useState<NonNullable<UiLayoutState["agents"]>>({briefs:{},seen:[],history:[]});
   const [catalog, setRepos] = useState<RepoState[]>([]);
   const [ready, setReady] = useState(false);
   const repos = useMemo(() => scope(catalog, opts.space), [catalog, opts.space.id, opts.space.paths]);
@@ -73,6 +74,8 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
 
       if (!restoredLayoutRef.current) {
         restoredLayoutRef.current = true;
+        if (layout.agents?.briefs && Array.isArray(layout.agents.history) && Array.isArray(layout.agents.seen))
+          setLedger(layout.agents);
         if (!opts.space.layout) {
           if (typeof layout.sidebarWidth === "number") opts.setSidebarWidth(layout.sidebarWidth);
           if (typeof layout.inspectorWidth === "number") opts.setInspectorWidth(layout.inspectorWidth);
@@ -201,7 +204,7 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
   }, [loadInitial]);
 
   useEffect(() => {
-    if (!restoredLayoutRef.current) return;
+    if (!restoredLayoutRef.current || !ready) return;
     const t = setTimeout(() => {
       const savedTabs = allSessions
         .filter((s) => s.running)
@@ -214,7 +217,7 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
         inspectorTab: opts.inspectorTab,
         previewUrl: opts.previewUrl,
         splitDirection: opts.splitDirection,
-        savedTabs,
+        savedTabs, agents:ledger,
       });
     }, 500);
     return () => clearTimeout(t);
@@ -225,7 +228,7 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
     opts.inspectorTab,
     opts.previewUrl,
     opts.splitDirection,
-    allSessions,
+    allSessions, ledger, ready,
   ]);
 
   useEffect(() => {
@@ -302,8 +305,12 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
   }, [activeWorktreePath, activeSessionId, splitSessionId, sessions]);
 
   const selectSession = useCallback(
-    (sessionId: string) => {
-      if (!activeWorktreePath) return;
+    (sessionId: string, path = activeWorktreePath) => {
+      if (!path) return;
+      if (path !== activeWorktreePath) {
+        setActiveSessionByWt(prev => ({...prev,[path]:sessionId}));
+        return;
+      }
       if (splitSessionId === sessionId) {
         setSplitSessionByWt((prev) => ({ ...prev, [activeWorktreePath]: activeSessionId }));
       }
@@ -442,21 +449,22 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
       try {
         const restarted = await window.ide.restartTerminal(sessionId);
         setSessions((prev) => [...prev.filter((s) => s.id !== sessionId), restarted]);
-        if (activeWorktreePath) {
-          setActiveSessionByWt((prev) => ({ ...prev, [activeWorktreePath]: restarted.id }));
-          if (splitSessionByWt[activeWorktreePath] === sessionId) {
-            setSplitSessionByWt((prev) => ({ ...prev, [activeWorktreePath]: restarted.id }));
+        const path = restarted.worktreePath;
+        if (path) {
+          setActiveSessionByWt((prev) => ({ ...prev, [path]: restarted.id }));
+          if (splitSessionByWt[path] === sessionId) {
+            setSplitSessionByWt((prev) => ({ ...prev, [path]: restarted.id }));
           }
         }
       } catch (err) {
         setBannerError(err instanceof Error ? err.message : String(err));
       }
     },
-    [activeWorktreePath, splitSessionByWt],
+    [splitSessionByWt],
   );
 
   return {
-    catalog, ready, repos, allSessions,
+    ledger, setLedger, catalog, ready, repos, allSessions,
     tasks,
     sessions,
     activeWorktreePath,

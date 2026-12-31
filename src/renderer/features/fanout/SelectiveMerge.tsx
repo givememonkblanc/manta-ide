@@ -8,6 +8,9 @@ import { formatDuration, type CheckResult } from "../../../shared/check";
 
 interface Props {
   initialSource?: string;
+  initialTarget?: string;
+  initialFile?: string;
+  standalone?: boolean;
   command: string;
   onCommand: (command: string) => void;
   onVerified: (target: string, result?: CheckResult) => void;
@@ -16,7 +19,7 @@ interface Props {
   onBack: () => void;
 }
 
-export function SelectiveMerge({ group, initialSource, command, onCommand, onVerified, onChanged, onBack }: Props) {
+export function SelectiveMerge({ group, initialSource, initialTarget, initialFile, standalone, command, onCommand, onVerified, onChanged, onBack }: Props) {
   const ko = useLang() === "ko";
   const t = (en: string, kr: string) => ko ? kr : en;
   const choices = group.members.map(m => ({ path: m.worktree.path, name: m.agentId }));
@@ -24,7 +27,7 @@ export function SelectiveMerge({ group, initialSource, command, onCommand, onVer
     choices.push({ path: group.repoPath, name: t("Repository root", "기본 작업 폴더") });
   }
   const [source, setSource] = useState(initialSource ?? choices[0].path);
-  const [target, setTarget] = useState(choices.find(c => c.path !== source)?.path ?? "");
+  const [target, setTarget] = useState(initialTarget ?? choices.find(c => c.path !== source)?.path ?? "");
   const [paths, setPaths] = useState<string[]>([]);
   const [path, setPath] = useState("");
   const [review, setReview] = useState<Review | null>(null);
@@ -60,10 +63,10 @@ export function SelectiveMerge({ group, initialSource, command, onCommand, onVer
         !/(^|[\\/])(?:\.git|\.\.)([\\/]|$)/i.test(p) && !p.includes(":"),
       ).sort();
       setPaths(options);
-      setPath(options[0] ?? "");
+      setPath(initialFile && options.includes(initialFile) ? initialFile : options[0] ?? "");
     }).catch(e => live && setNotice(String(e)));
     return () => { live = false; };
-  }, [source, target]);
+  }, [source, target, initialFile]);
 
   const read = () => Promise.all([target, source].map(root => window.ide.readFile(root, path)));
   const inspect = async () => {
@@ -133,7 +136,7 @@ export function SelectiveMerge({ group, initialSource, command, onCommand, onVer
   return (
     <div className="pick-panel">
       <div className="compare-head">
-        <button className="preset-btn" disabled={busy} onClick={onBack}>← {t("Results", "결과 비교")}</button>
+        <button className="preset-btn" disabled={busy} onClick={onBack}>← {standalone ? t("Agent overview","에이전트 관리") : t("Results", "결과 비교")}</button>
         <h3>{t("Pick changes", "선택 병합")} · {group.group}</h3>
         <span>{selected.size} / {review?.edits.length ?? 0}</span>
       </div>

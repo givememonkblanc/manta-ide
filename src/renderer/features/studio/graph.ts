@@ -2,7 +2,9 @@ export const conditions = ["pass", "fail", "always"] as const;
 export type Condition = typeof conditions[number];
 export type Link = { from: number; when: Condition };
 export type Node = {
-  kind: "task" | "join" | "report";
+  engine?: "manta-native"|"manta-codex"|"manta-agy"|"claude"|"codex"|"agy"|"opencode";
+  edit?: boolean;
+  kind: "task" | "agent" | "join" | "report";
   branch: string; // Empty means the active worktree. Never accept a directory from a manifest.
   task: string;
   inputs: Link[];
@@ -42,12 +44,13 @@ export function levels(graph: Graph) {
 
 export function parseGraph(raw: unknown): Graph {
   if (!Array.isArray(raw) || !raw.length || raw.length > limit) throw Error("graph");
-  const graph = raw.map(({kind,branch,task,inputs,any}): Node => {
-    if (!["task","join","report"].includes(kind) || typeof any !== "boolean" ||
+  const graph = raw.map(({kind,branch,task,inputs,any,engine,edit}): Node => {
+    if ((kind==="agent" && (typeof engine!=="string" || !["manta-native","manta-codex","manta-agy","claude","codex","agy","opencode"].includes(engine))) ||
+        !["agent","task","join","report"].includes(kind) || typeof any !== "boolean" ||
         typeof branch !== "string" || branch.length > 256 || typeof task !== "string" ||
-        !task.trim() || task.length > 256 || !Array.isArray(inputs) || inputs.length >= raw.length ||
+        !task.trim() || task.length > (kind==="agent"?4000:256) || !Array.isArray(inputs) || inputs.length >= raw.length ||
         new Set(inputs.map(e => e.from)).size !== inputs.length) throw Error("node");
-    return { kind, branch, task, any, inputs:inputs.map(({from,when}: Link) => {
+    return { kind, branch, task, any, ...(kind==="agent"?{engine,edit:edit===true}:{}), inputs:inputs.map(({from,when}: Link) => {
       if (!Number.isInteger(from) || from < 0 || from >= raw.length || !conditions.includes(when)) throw Error("link");
       return {from,when};
     }) };
@@ -94,7 +97,7 @@ export async function execute(raw: Graph, run: (i:number) => Promise<Outcome>,
         (when === "always" && (states[j] === "pass" || states[j] === "fail")));
       if (matches.length && !(n.any ? matches.some(Boolean) : matches.every(Boolean))) {
         results[i] = {state:"skipped"};
-      } else if (n.kind === "task") {
+      } else if (n.kind === "task" || n.kind === "agent") {
         if (pending.size >= 4) continue;
         pending.set(i,launch(i).finally(() => pending.delete(i)));
       } else {

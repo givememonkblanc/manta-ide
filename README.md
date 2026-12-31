@@ -126,6 +126,17 @@ Switch between **Basic** and **Advanced** in the top bar. Basic simplifies proje
 3. **Compare screens** shows two running local servers or overlays two screenshots with a slider. **Automate** offers regression, quality, release readiness and parallel checks. Preview commands before running them. Only explicitly saving a template replaces the workspace graph.
 4. Review the file list and save changes in **Verify & apply**. Run a discovered check and approve the local merge. **Restore original** undoes the most recent safe application tracked locally for that project. Switching the original branch, committing again or leaving uncommitted changes blocks restoration. The copy stays available. Remote changes are unaffected.
 
+## Manage multiple agents
+
+In a build from this branch, open a project in Basic mode to see **Agents**. The top bar switches between the overview and your IDE. Advanced mode starts in the IDE.
+
+- Choose a worktree for a new chat or terminal. **Run in parallel** creates separate Git worktrees with a shared goal and optional individual assignments. Sessions in the same worktree share files.
+- **Inbox** shows errors, replies, possible questions, permission prompts and file overlaps. Check the original session before responding. Marking an item seen never grants permission. File counts cover the whole worktree. Line hints show local edits or committed changes for clean files.
+- **Review & merge** opens the comparison, selection and verification tools. Review both the destination and the check command before writing. A shared file path alone does not establish a conflict.
+- **Project brief** stays on this PC until you enable inclusion in chat, parallel requests and agent workflows. It is shared across worktrees of that project. Keep credentials out of it.
+- **Workflow** supports agent nodes alongside checks, branches and joins. Each directly connected agent can pass up to 4,000 characters of its reply. Edit mode requires a separate Git worktree. Run tests separately to verify the result. Exported graphs include node prompts.
+- **Timeline** keeps up to 300 recent state events locally. **Usage** reads explicit `Total tokens` and `Total cost` (USD) fields in agent terminal output when available. These are indicative and may be incomplete.
+
 ## Workspaces
 
 Open **All projects** in the top bar. Enter a name and choose **New** for an empty space or **Duplicate** to start with the current projects. Reopen the menu to select folders in the catalog. Removing a folder from a named space leaves its files and other spaces intact.

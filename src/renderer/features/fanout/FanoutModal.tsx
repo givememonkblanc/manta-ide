@@ -2,21 +2,24 @@ import { useEffect, useMemo, useState } from "react";
 
 import { slugify, uniqueGroupName } from "../../../shared/fanout";
 import type { RepoState } from "../../../shared/types";
-import { useStrings } from "../../i18n";
+import { useLang, useStrings } from "../../i18n";
 import { DEFAULT_FANOUT_SELECTION, FANOUT_AGENTS } from "./agents";
 import { runFanout } from "./runFanout";
 
 interface FanoutModalProps {
   repo: RepoState;
   initialPrompt?: string;
+  brief?:string;
   onClose: () => void;
   /** Called once worktrees exist and agents were started (even if some agents failed). */
   onLaunched: (group: string) => void;
 }
 
-export function FanoutModal({ repo, initialPrompt, onClose, onLaunched }: FanoutModalProps) {
+export function FanoutModal({ repo, initialPrompt, brief, onClose, onLaunched }: FanoutModalProps) {
   const tr = useStrings();
+  const ko=useLang()==="ko";
   const [prompt, setPrompt] = useState(initialPrompt ?? "");
+  const [assignments,setAssignments] = useState<Record<string,string>>({});
   const [selected, setSelected] = useState<string[]>(DEFAULT_FANOUT_SELECTION);
   const [baseRef, setBaseRef] = useState("HEAD");
   const [branches, setBranches] = useState<string[]>([]);
@@ -51,7 +54,7 @@ export function FanoutModal({ repo, initialPrompt, onClose, onLaunched }: Fanout
     setProgress({ done: 0, total: agents.length });
     const outcomes = await runFanout(
       window.ide,
-      { repoPath: repo.path, baseRef, group, prompt: prompt.trim(), agents },
+      { repoPath: repo.path, baseRef, group, prompt:prompt.trim(), brief, assignments, agents },
       { onProgress: (done, total) => setProgress({ done, total }) },
     );
     const failed = outcomes.filter((o) => o.error);
@@ -84,6 +87,7 @@ export function FanoutModal({ repo, initialPrompt, onClose, onLaunched }: Fanout
         </p>
         <div className="field">
           <label>{tr.prompt}</label>
+          {brief && <details><summary>＋ {ko?"프로젝트 지침 포함":"Project brief included"}</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:110,overflow:"auto"}}>{brief}</pre></details>}
           <textarea
             autoFocus
             rows={4}
@@ -106,6 +110,17 @@ export function FanoutModal({ repo, initialPrompt, onClose, onLaunched }: Fanout
               </label>
             ))}
           </div>
+        </div>
+        <div className="field">
+          <details>
+            <summary>{ko?"에이전트별 추가 지시":"Individual assignments"} · {agents.filter(a=>assignments[a.id]?.trim()).length}</summary>
+            {agents.map(a=><div key={a.id} className="field">
+              <label htmlFor={"assignment-"+a.id}>{tr.fanoutAgentLabel(a.label)}</label>
+              <textarea id={"assignment-"+a.id} rows={2} maxLength={2000} disabled={running} value={assignments[a.id] ?? ""}
+                placeholder={ko?"예) UI만 수정하고 인증 코드는 유지하세요.":"e.g. Only change the UI. Preserve authentication."}
+                onChange={e=>setAssignments({...assignments,[a.id]:e.target.value})}/>
+            </div>)}
+          </details>
         </div>
         <div className="field">
           <label>{tr.baseRef}</label>

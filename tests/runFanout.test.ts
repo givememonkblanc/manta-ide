@@ -59,6 +59,17 @@ describe("runFanout", () => {
     expect(progress).toEqual([1, 2]);
   });
 
+  test("roles stay with their assigned agent and terminal text cannot break out of a paste",async()=>{
+    const {api,calls}=fakeApi();
+    await runFanout(api,{repoPath:"/r",baseRef:"main",group:"g",prompt:"shared goal",agents:[chat,term],
+      brief:"keep API",assignments:{[chat.id]:"UI",codex:"Tests"}},{schedule:fn=>fn()});
+    expect(calls).toContain("chatSend thread-1 UI\n\nshared goal");
+    expect(calls.at(-1)).toContain("Tests");
+    expect(calls.at(-1)).toContain("keep API");
+    expect(calls.at(-1)).not.toContain("UI");
+    expect(terminalPromptInput("a\x1b[201~\rb")).toBe("\x1b[200~a[201~\nb\x1b[201~\r");
+  });
+
   test("one failing agent does not stop the others", async () => {
     const { api, calls } = fakeApi("chat-manta-native");
     const out = await runFanout(

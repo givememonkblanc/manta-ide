@@ -1,6 +1,13 @@
 /* Fan-out dialog and side-by-side compare view */
 .fanout-modal {
-  width: 520px;
+  width: min(520px,94vw);
+  max-height:92vh;
+  overflow:auto;
+}
+.fanout-modal summary { cursor:pointer; color:var(--primary-text); }
+.fanout-modal details .field { margin-top:10px; }
+.fanout-modal > * {
+  flex:none;
 }
 
 .fanout-modal textarea {

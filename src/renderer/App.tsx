@@ -38,11 +38,21 @@ import { getTrial } from "./features/studio/SafePanel";
 import { Studio } from "./features/studio/Studio";
 import { readBook, key, type Layout, type Space } from "./features/studio/book";
 import "./styles/studio.css";
+import { AgentHub } from "./features/agents/AgentHub";
+import { useAgents } from "./features/agents/useAgents";
+import { sharedContext, type Tree } from "./features/agents/model";
+import { SelectiveMerge } from "./features/fanout/SelectiveMerge";
 
 export function App() {
   const [helpRequest,requestHelp]=useState<{path:string;direct?:()=>void;page:"protect"|"checks"|"overview"|"guide"}>();
   const [basic, setBasic] = useState(() => loadPreference("mode") !== "advanced");
   useEffect(()=>{ if(helpRequest) requestHelp(undefined); },[helpRequest]);
+  const [overview,setOverview] = useState(basic);
+  const [flowSignal,setFlowSignal] = useState(0);
+  const [selection,setSelection] = useState<{tree:Tree;target?:string;file?:string}>();
+  const pickTree = selection?.tree;
+  const [pickCommand,setPickCommand] = useState("");
+  const editor = ()=>setOverview(false);
   const [book, setBook] = useState(readBook);
   const space = book.spaces.find(s => s.id === book.id)!;
   const [dockLeft, setDockLeft] = useState(space.layout?.dockLeft ?? false);
@@ -125,6 +135,7 @@ export function App() {
     splitDirection,
     setSplitDirection,
     onOpenPreview: () => {
+      editor();
       setInspectorOpen(true);
       setInspectorTab("preview");
     },
@@ -163,7 +174,7 @@ export function App() {
     return false;
   };
   const selectTree = (path: string) => {
-    if (path === ws.activeWorktreePath || canLeave()) ws.setActiveWorktreePath(path);
+    if (path === ws.activeWorktreePath || canLeave()) { editor(); ws.setActiveWorktreePath(path); }
   };
   const handleAddRepo = () => { if (canLeave()) void ws.addRepo(strings.openedFolder); };
 
@@ -198,6 +209,9 @@ export function App() {
   }, []);
 
   const chat = useChatState(ws.activeWorktreePath);
+  const hub = overview && !!ws.activeWorktreePath;
+  const agents = useAgents(ws,chat.threads,hub);
+  const toggleHub = ()=>{ if (hub || canLeave()) setOverview(!hub); };
   const thoughts = useThoughts(ws.activeWorktreePath);
   const project = useProjectStatus(ws.activeWorktreePath, inspectorOpen && inspectorTab === "thoughts");
   // Say once when another session turns up on this project, instead of at merge time.
@@ -216,15 +230,17 @@ export function App() {
   });
 
   useIdeShortcuts({
-    activeSessionId: ws.activeSessionId,
+    activeSessionId: hub ? null : ws.activeSessionId,
     onTogglePalette: () => setPaletteOpen((v) => !v),
     onOpenQuickFiles: () => {
+      editor();
       if (ws.activeWorktreePath) setQuickOpenMode("files");
     },
     onOpenQuickGrep: () => {
+      editor();
       if (ws.activeWorktreePath) setQuickOpenMode("text");
     },
-    onSpawnDefaultAgent: () => (ordersFirst ? newOrder() : void ws.spawnPreset("manta-native")),
+    onSpawnDefaultAgent: () => { editor(); setStageMode("terminal"); if (ordersFirst) newOrder(); else void ws.spawnPreset("manta-native"); },
     onCloseActiveSession: (id) => void ws.closeSession(id),
     onToggleSidebar: () => setSidebarOpen((v) => !v),
     onToggleInspector: () => setInspectorOpen((v) => !v),
@@ -363,10 +379,13 @@ export function App() {
         });
       }
     }
-    return list;
-  }, [ws, splitDirection, strings, stageMode, hasPado, ordersFirst, lang]);
+    if (ws.activeWorktreePath) list.unshift({id:"agent-hub",group:strings.groupWorkspace,
+      label:hub ? (lang==="ko"?"IDE 열기":"Open IDE") : (lang==="ko"?"에이전트 관리":"Agent overview"),run:toggleHub});
+    return list.map(cmd=>cmd.id==="agent-hub" ? cmd : {...cmd,run:()=>{editor();cmd.run();}});
+  }, [hub,ws, splitDirection, strings, stageMode, hasPado, ordersFirst, lang]);
 
   const currentRepo = ws.repos.find(r => r.worktrees.some(w => w.path === ws.activeWorktreePath));
+  const brief = sharedContext(ws.ledger,currentRepo?.path);
   const [fanoutDraft, setFanoutDraft] = useState("");
   const setFanoutRepo = (repo: RepoState | null, draft = "") => {
     setFanoutDraft(draft);
@@ -385,28 +404,49 @@ export function App() {
         <Portal page={page} lang={lang} canOrder={ordersFirst} orderSignal={orderSignal} onPage={setPage} />
       )}
       <div className={"studio-shell" + (basic ? " basic" : "")} style={{ display: page === "work" ? "flex" : "none" }}>
-      <Studio request={helpRequest} threads={chat.threads}
+      <Studio hub={hub} toggleHub={toggleHub} editor={editor} flowSignal={flowSignal}
+        attention={agents.inbox.length+agents.risks.length} brief={brief} request={helpRequest} threads={chat.threads}
         env={()=>setEnvOpen(true)}
-        preview={url=>{setPreviewUrl(url);setInspectorOpen(true);setInspectorTab("preview");}}
-        resume={id=>{chat.selectThread(id);setStageMode("chat");}}
+        preview={url=>{editor();setPreviewUrl(url);setInspectorOpen(true);setInspectorTab("preview");}}
+        resume={id=>{editor();chat.selectThread(id);setStageMode("chat");}}
         ask={async (question,context)=>{
+          editor();
           const thread=await chat.createThread("manta-native","plan");
           if (!thread) throw Error(ko?"AI 연결을 확인해 주세요.":"Check the AI connection.");
           setStageMode("chat");
-          void window.ide.chatSend(thread.id,question,[],context).catch(e=>ws.setBannerError(String(e)));
+          void window.ide.chatSend(thread.id,question,[],[brief,context].filter(Boolean).join("\n\n")).catch(e=>ws.setBannerError(String(e)));
         }}
         basic={basic} toggleMode={() => {
-          savePreference("mode",basic ? "advanced" : "basic"); setBasic(!basic);
+          savePreference("mode",basic ? "advanced" : "basic"); setBasic(!basic); if (canLeave()) setOverview(!basic);
         }} chatting={chat.threads.some(th=>th.busy)} {...{ book, setBook, space, change, layout, arrange, ws, ko, ordersFirst, scheduled }}
-        statuses={wtStatus.statuses} groups={fanoutGroups} create={parallel} add={handleAddRepo}
+        statuses={wtStatus.statuses} groups={fanoutGroups} create={()=>parallel()} add={handleAddRepo}
         compare={setCompareKey} resetTarget={url => { setFileJumpTarget(null); setPreviewUrl(url ?? "http://localhost:3000/"); }} />
-      <div className={"work-area" + (dockLeft ? " dock-left" : "")} style={{ display: "flex" }}>
+      {hub && currentRepo && <AgentHub key={space.id} {...{ko,ws,ordersFirst,editor}} data={agents} current={currentRepo}
+        groups={fanoutGroups} parallel={()=>parallel()} compare={setCompareKey} pick={(tree,target,file)=>{setPickCommand("");setSelection({tree,target,file});}}
+        workflow={()=>setFlowSignal(n=>n+1)}
+        newChat={()=>{editor();setStageMode("chat");void chat.createThread().catch(e=>ws.setBannerError(String(e)));}}
+        launch={preset=>{editor();setStageMode("terminal");void ws.spawnPreset(preset);}}
+        open={(path,a,changes)=>{
+          ws.setActiveWorktreePath(path);
+          if (a?.kind==="chat" && !ordersFirst) {chat.selectThread(a.id,path);setStageMode("chat");}
+          if (a?.kind==="terminal") {ws.selectSession(a.id,path);setStageMode("terminal");}
+          if (changes) {setInspectorOpen(true);setInspectorTab("changes");}
+          editor();
+        }}/>}
+      {pickTree && <div className="modal-backdrop compare-backdrop"><div className="compare-card">
+        <SelectiveMerge group={{repoPath:pickTree.repo.path,group:pickTree.repo.name,
+          members:pickTree.repo.worktrees.map(worktree=>({worktree,agentId:worktree.branch || worktree.path}))}}
+          initialSource={pickTree.path} initialTarget={selection?.target} initialFile={selection?.file} standalone command={pickCommand} onCommand={setPickCommand}
+          onVerified={agents.refresh} onChanged={()=>{agents.refresh();void ws.refreshRepos();}}
+          onBack={()=>setSelection(undefined)}/>
+      </div></div>}
+      <div className={"work-area" + (dockLeft ? " dock-left" : "")} style={{ display: hub ? "none" : "flex" }}>
       <DeskRail
         root={ws.activeWorktreePath} groups={fanoutGroups} git={!!currentRepo?.isGit}
         sidebar={sidebarOpen} inspector={inspectorOpen} showBrand={!hasPado}
         toggleSidebar={() => setSidebarOpen(v => !v)} toggleInspector={() => setInspectorOpen(v => !v)}
         openCommands={() => setPaletteOpen(true)} search={() => setQuickOpenMode("text")}
-        create={parallel} compare={g => setCompareKey({ repoPath: g.repoPath, group: g.group })}
+        create={()=>parallel()} compare={g => setCompareKey({ repoPath: g.repoPath, group: g.group })}
         env={() => setEnvOpen(true)} openFolder={handleAddRepo}
         reset={() => {
           setDockLeft(false); pane.setSidebarWidth(252); pane.setInspectorWidth(380);
@@ -527,7 +567,7 @@ export function App() {
               const isolated = trial && trial.path === ws.activeWorktreePath && trial.branch === ws.activeWorktree?.branch;
               const safety = ko ? "현재 작업본 안에서만 수정하세요. 요청 범위 밖의 기존 기능과 디자인은 유지하고, 원본 병합이나 푸시는 하지 마세요."
                 : "Edit only this worktree. Preserve existing behavior and design outside the requested changes. Do not merge into the original or push.";
-              void chat.sendMessage(text, imgs, b, m, isolated ? [safety,ctx].filter(Boolean).join("\n\n") : ctx);
+              void chat.sendMessage(text, imgs, b, m, [isolated && safety,brief,ctx].filter(Boolean).join("\n\n") || undefined);
             }}
             thoughts={thoughts.records}
             branch={ws.activeWorktree?.branch ?? ""}
@@ -588,7 +628,7 @@ export function App() {
             }}
             onPreviewUrlChange={setPreviewUrl}
             onSendCommentToAgent={(text) => {
-              if (stageMode === "chat") void chat.sendMessage(text, [], "manta-native", "build");
+              if (stageMode === "chat") void chat.sendMessage(text, [], "manta-native", "build",brief);
               else void ws.sendCommentToAgent(text);
             }}
             onGitChanged={() => void ws.refreshRepos()}
@@ -623,6 +663,7 @@ export function App() {
         envOpen={envOpen}
         fanoutRepo={fanoutRepo}
         fanoutDraft={fanoutDraft}
+        brief={sharedContext(ws.ledger,fanoutRepo?.path)}
         compareGroup={compareGroup}
         deleteTarget={deleteTarget}
         statuses={wtStatus.statuses}

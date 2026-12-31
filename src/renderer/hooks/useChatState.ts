@@ -80,9 +80,9 @@ export function useChatState(activeWorktreePath: string | null) {
     : null;
 
   const selectThread = useCallback(
-    (threadId: string) => {
-      if (!activeWorktreePath) return;
-      setActiveThreadByWt((prev) => ({ ...prev, [activeWorktreePath]: threadId }));
+    (threadId: string, path = activeWorktreePath) => {
+      if (!path) return;
+      setActiveThreadByWt((prev) => ({ ...prev, [path]: threadId }));
     },
     [activeWorktreePath],
   );

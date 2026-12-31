@@ -1,5 +1,5 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
-import { ShieldCheck, Columns2, Activity, Boxes, ChevronDown, GitBranch, GitCompareArrows, LayoutPanelLeft, Plus, Workflow, X } from "lucide-react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { PanelsTopLeft, ShieldCheck, Columns2, Activity, Boxes, ChevronDown, GitBranch, GitCompareArrows, LayoutPanelLeft, Plus, Workflow, X } from "lucide-react";
 import { checkPassed, formatDuration } from "../../../shared/check";
 import type { FanoutGroup } from "../../../shared/fanout";
 import type { useWorkspaceState } from "../../hooks/useWorkspaceState";
@@ -17,6 +17,7 @@ import type { Graph } from "./graph";
 type Book = { id: string; spaces: Space[] };
 type Panel = "safe" | "visual" | "templates" | "spaces" | "monitor" | "flow" | "layout" | "compare";
 interface Props {
+  hub:boolean; toggleHub:()=>void; editor:()=>void; attention:number; flowSignal:number; brief:string;
   request?:{path:string;direct?:()=>void;page:"protect"|"checks"|"overview"|"guide"};
   threads:import("../../../shared/types").ChatThread[];
   ask:(text:string,context:string)=>Promise<void>; env:()=>void; resume:(id:string)=>void; preview:(url:string)=>void;
@@ -28,7 +29,7 @@ interface Props {
   compare: (g: FanoutGroup) => void; resetTarget: (url?: string) => void;
 }
 
-export function Studio({ request,threads,ask,env,resume,preview,basic, toggleMode, chatting, book, setBook, space, change, ws, ko, layout, arrange, groups, statuses,
+export function Studio({ hub,toggleHub,editor,attention,flowSignal,brief,request,threads,ask,env,resume,preview,basic, toggleMode, chatting, book, setBook, space, change, ws, ko, layout, arrange, groups, statuses,
   ordersFirst, create, add, compare, resetTarget, scheduled }: Props) {
   const t = (en: string, kr: string) => ko ? kr : en;
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -39,6 +40,9 @@ export function Studio({ request,threads,ask,env,resume,preview,basic, toggleMod
   const [,refreshTrial]=useState(0);
   const [graphMode, setGraphMode] = useState(true);
   const [running, setRunning] = useState(false);
+  useEffect(()=>{
+    if (flowSignal) {setGraphMode(true);setDraft(undefined);setPanel("flow");}
+  },[flowSignal]);
   const [checking, setChecking] = useState(false);
   const [last, setLast] = useState<{ id: string; path: string; message: string } | null>(null);
   const all = space.id === "all";
@@ -72,11 +76,13 @@ export function Studio({ request,threads,ask,env,resume,preview,basic, toggleMod
   };
   const select = (path: string) => {
     if (path !== active?.path && !safe()) return false;
-    ws.setActiveWorktreePath(path);
+    editor(); ws.setActiveWorktreePath(path);
     close();
     return true;
   };
   const download = (template: boolean) => {
+    if (space.graph?.some(n=>n.kind==="agent") && !confirm(t("This export includes agent requests. Continue?",
+      "내보낼 파일에 에이전트 요청 문구가 포함됩니다. 계속할까요?"))) return;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([manifest({ ...space, name:label(space) }, ws.catalog, template)],
       { type:"application/json" }));
@@ -106,7 +112,7 @@ export function Studio({ request,threads,ask,env,resume,preview,basic, toggleMod
     close();
     if (step === "agents") create();
     else if (step === "compare") setPanel("compare");
-    else arrange({ ...layout, right:true, tab:step === "review" ? "changes" : step });
+    else {editor(); arrange({ ...layout, right:true, tab:step === "review" ? "changes" : step });}
   };
   const move = (i: number, j: number) => {
     const flow = [...space.flow];
@@ -120,6 +126,8 @@ export function Studio({ request,threads,ask,env,resume,preview,basic, toggleMod
       <button className="studio-brand" disabled={!ws.ready} onClick={() => setPanel("spaces")} title={titles.spaces}>
         <Boxes size={17}/><strong>{label(space)}</strong><ChevronDown size={14}/>
       </button>
+      {active && <button className="ah-toggle" aria-pressed={hub} title={t("Agent overview","에이전트 관리")} onClick={toggleHub}>
+        <PanelsTopLeft size={15}/>{t("Agents","에이전트")}{attention>0 && <b>{attention}</b>}</button>}
       <div className="studio-tabs">
         {space.tabs.map(path => {
           const w = trees.find(item => item.path === path);
@@ -158,7 +166,7 @@ export function Studio({ request,threads,ask,env,resume,preview,basic, toggleMod
         <option value="advanced">{t("Advanced","고급 모드")}</option>
       </select>
     </nav>
-    {active && <Companion key={active.path} repo={active.repo} tree={active} blocked={ordersFirst}
+    {active && !hub && <Companion key={active.path} repo={active.repo} tree={active} blocked={ordersFirst}
       {...{ko,basic,ws,trial,threads,request,preview,resume,ask}} act={id=>{
         if (id==="env") env();
         else if (id==="changes") {
@@ -175,7 +183,7 @@ export function Studio({ request,threads,ask,env,resume,preview,basic, toggleMod
           lock={setRunning} refresh={ws.refreshRepos} visual={()=>setPanel("visual")}
           record={s=>{localStorage.setItem(trialKey(active.repo.path),JSON.stringify(s));refreshTrial(v=>v+1);}}
           open={path=>{
-            ws.setActiveWorktreePath(path);
+            editor(); ws.setActiveWorktreePath(path);
             arrange({...layout,mode:"chat",left:true});
             close();
           }}/> : <p>{t("Open a Git project with a saved version.","커밋이 있는 Git 프로젝트를 여세요.")}</p>)}
@@ -259,13 +267,13 @@ export function Studio({ request,threads,ask,env,resume,preview,basic, toggleMod
           [t("Review","검토")]: { left:false, right:true, tab:"changes", inspector:520 },
           [t("Default","기본")]: { left:true, right:true, mode:"chat", dockLeft:false, sidebar:252, inspector:380 },
         } as Record<string,Partial<Layout>>).map(([title,patch]) => <button key={title} className="desk-item"
-          onClick={() => { if (safe()) { arrange({...layout,...patch}); close(); } }}>{title}</button>)}
+          onClick={() => { if (safe()) { editor(); arrange({...layout,...patch}); close(); } }}>{title}</button>)}
         <button className="desk-item"
-          onClick={() => { arrange({...layout,right:true,dockLeft:!layout.dockLeft}); close(); }}>
+          onClick={() => { editor(); arrange({...layout,right:true,dockLeft:!layout.dockLeft}); close(); }}>
           {t("Inspector","검토 패널")} → {layout.dockLeft ? t("Right","오른쪽") : t("Left","왼쪽")}</button>
         <div className="desk-options">
           <button onClick={() => { change({custom:layout}); close(); }}>{t("Save layout","현재 배치 저장")}</button>
-          <button disabled={!space.custom} onClick={() => { if (space.custom && safe()) { arrange(space.custom); close(); } }}>{t("Restore layout","저장한 배치 복원")}</button>
+          <button disabled={!space.custom} onClick={() => { if (space.custom && safe()) { editor(); arrange(space.custom); close(); } }}>{t("Restore layout","저장한 배치 복원")}</button>
         </div>
       </>}
       {panel === "flow" && <div className="desk-options">
@@ -278,7 +286,7 @@ export function Studio({ request,threads,ask,env,resume,preview,basic, toggleMod
         }
       }}>{t("Save template as workspace graph","이 구성을 워크스페이스 그래프로 저장")}</button>}
       {panel === "flow" && graphMode && (active ?
-        <GraphPanel key={active.path} {...{ko, running, setRunning}} blocked={ordersFirst || checking}
+        <GraphPanel brief={brief} key={active.path} {...{ko, running, setRunning}} blocked={ordersFirst || checking}
           graph={draft ?? space.graph} save={graph => draft ? setDraft(graph) : change({graph})} root={active.path} repo={active.repo}/> :
         <p>{t("Open a project first.","먼저 프로젝트를 여세요.")}</p>)}
       {panel === "flow" && !graphMode && <>

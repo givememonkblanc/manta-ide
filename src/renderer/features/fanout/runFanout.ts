@@ -14,6 +14,8 @@ export interface FanoutRequest {
   baseRef: string;
   group: string;
   prompt: string;
+  assignments?: Record<string,string>;
+  brief?:string;
   agents: FanoutAgent[];
 }
 
@@ -42,7 +44,7 @@ const PASTE_END = "\x1b[201~";
 
 /** Text to type into a terminal agent. Multi-line prompts use bracketed paste so a newline does not submit early. */
 export function terminalPromptInput(prompt: string): string {
-  const text = prompt.trim();
+  const text = prompt.replace(/\r\n?/g,"\n").replace(/[\x00-\x08\x0b-\x1f\x7f]/g,"").trim();
   return text.includes("\n") ? `${PASTE_START}${text}${PASTE_END}\r` : `${text}\r`;
 }
 
@@ -101,7 +103,7 @@ export function sendWhenReady(
 }
 
 /**
- * Creates one worktree per agent from the same base and starts every agent on the same prompt.
+ * Creates one worktree per agent from the same base and includes the shared task and any individual assignment.
  * Worktrees are created one at a time (parallel `git worktree add` on one repo contends on locks).
  * A failure only affects its own agent; the others still run.
  */
@@ -125,13 +127,15 @@ export async function runFanout(
       });
       outcome.worktreePath = createdPath;
 
+      const assignment = req.assignments?.[agent.id]?.trim();
+      const prompt = [assignment,req.prompt].filter(Boolean).join("\n\n");
       if (agent.kind === "chat") {
         const thread = await api.chatCreate(createdPath, agent.target as ChatBackendId, "build");
         // Not awaited to completion: the turn streams while the next agent is being set up.
-        void api.chatSend(thread.id, req.prompt).catch(() => {});
+        void api.chatSend(thread.id,prompt,[],req.brief).catch(() => {});
       } else {
         const session = await api.spawnTerminal(createdPath, agent.target as AgentPresetId, 110, 32);
-        const input = terminalPromptInput(req.prompt);
+        const input = terminalPromptInput([req.brief,prompt].filter(Boolean).join("\n\n"));
         if (api.onTerminalData) sendWhenReady(api, session.id, input, opts);
         else schedule(() => api.writeTerminal(session.id, input), delay);
       }

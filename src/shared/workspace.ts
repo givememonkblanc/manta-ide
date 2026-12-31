@@ -104,6 +104,11 @@ export type InspectorTabId = "changes" | "files" | "preview" | "thoughts";
 export type SplitDirection = "horizontal" | "vertical";
 
 export interface UiLayoutState {
+  agents?: {
+    briefs: Record<string,{text:string; enabled:boolean}>;
+    seen: string[];
+    history: {key:string; path:string; engine:string; state:string; time:number; ticket:string}[];
+  };
   activeWorktreePath?: string | null;
   sidebarWidth?: number;
   inspectorWidth?: number;

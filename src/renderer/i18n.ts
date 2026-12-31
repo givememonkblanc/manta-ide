@@ -353,7 +353,7 @@ const en = {
     fanoutStartedSome: (started: number, total: number) => `Started ${started} of ${total} agents.`,
     fanoutHeading: "Fan out a task",
     fanoutIntro:
-      "Send one prompt to several agents. Each works in its own worktree so you can compare the results side by side and merge the best one.",
+      "Describe the shared goal, then optionally assign each agent a role. Each works in a separate worktree for review and selective merging.",
     prompt: "Prompt",
     fanoutPromptPlaceholder: "e.g. Fix the login redirect loop and add a regression test",
     agentsPickTwo: "Agents (pick at least two)",
@@ -798,7 +798,7 @@ const ko: typeof en = {
       `에이전트 ${total}개 중 ${started}개를 시작했습니다.`,
     fanoutHeading: "작업 나눠 맡기기",
     fanoutIntro:
-      "하나의 프롬프트를 여러 에이전트에게 보냅니다. 각자 별도 워크트리에서 작업하므로 결과를 나란히 비교하고 가장 좋은 것을 병합할 수 있습니다.",
+      "공통 목표를 적고 필요하면 에이전트별 역할을 지정하세요. 각자 별도 작업본에서 작업하고, 결과를 비교해 원하는 부분을 병합할 수 있습니다.",
     prompt: "프롬프트",
     fanoutPromptPlaceholder: "예: 로그인 리디렉션 반복 문제를 고치고 회귀 테스트 추가",
     agentsPickTwo: "에이전트 (2개 이상 선택)",

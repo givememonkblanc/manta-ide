@@ -1,0 +1,57 @@
+.studio-bar .ah-toggle { color:var(--ink); background:var(--surface-3); }
+.studio-bar .ah-toggle[aria-pressed=true] { background:var(--primary-soft); color:var(--primary-text); }
+.ah-toggle b { color:var(--amber); }
+.agent-hub { flex:1; overflow:auto; background:var(--canvas); color:var(--ink); font:13px/1.55 var(--font-ui); }
+.ah-inner { margin:0 auto; width:min(1160px,94%); padding:28px 0 50px; }
+.ah-inner :is(header,nav,footer),.ah-project,.ah-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.ah-lead,.ah-row strong { flex:1; min-width:140px; overflow-wrap:anywhere; }
+.ah-inner :is(h1,h2,h3,p) { margin:0; }
+.ah-inner h1 { font-size:22px; font-weight:620; letter-spacing:-.5px; }
+.ah-inner h2 { font-size:17px; }
+.ah-inner h3 { font-size:15px; margin-top:12px; }
+.ah-inner small,.ah-inner p,.ah-inner svg { color:var(--ink-subtle); }
+.ah-inner small { font-size:12px; }
+.ah-inner :is(button,input,select) {
+  background:var(--surface-2); color:var(--ink-muted); font:500 12px var(--font-ui);
+  padding:7px 12px; border:1px solid var(--hairline-strong); border-radius:var(--radius-md);
+}
+.ah-inner button { display:inline-flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; min-height:32px; }
+.ah-inner button:hover { color:var(--ink); background:var(--surface-4); }
+.ah-inner button:disabled { cursor:default; opacity:.55; }
+.ah-inner button.ah-primary { background:var(--primary); color:var(--on-primary); border-color:transparent; }
+.ah-inner button.ah-primary:hover { background:var(--primary-hover); }
+.ah-primary svg { color:inherit; }
+.ah-project { margin:20px 0 8px; padding:10px 14px; background:var(--surface-1); border-radius:10px; border:1px solid var(--hairline); }
+.ah-project select { max-width:48%; margin-right:auto; }
+.ah-inner nav { border-bottom:1px solid var(--hairline); padding:8px 0; margin-bottom:20px; gap:4px; }
+.ah-inner nav button { background:none; border-color:transparent; color:var(--ink-subtle); }
+.ah-inner nav button[aria-pressed=true] { color:var(--primary-text); background:var(--primary-soft); }
+.ah-inner nav input { margin-left:auto; width:180px; }
+.ah-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr)); gap:14px; }
+.ah-grid article,.ah-inbox,.ah-empty { background:var(--surface-1); padding:18px; border:1px solid var(--hairline); border-radius:var(--radius-lg); }
+.ah-grid article { overflow:hidden; }
+.ah-grid article :is(h3,small,p) { display:block; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+.ah-inner p { margin:12px 0; }
+.ah-grid p { color:var(--ink-muted); }
+.ah-grid article header b { margin-right:auto; }
+.ah-grid footer { border-top:1px solid var(--hairline); padding-top:12px; margin-top:12px; gap:6px; }
+.ah-grid footer button:first-child { color:var(--primary-text); background:var(--primary-soft); border-color:transparent; margin-right:auto; }
+.ah-grid footer button,.ah-row button { padding:5px 9px; }
+.ah-inbox { margin-bottom:20px; padding:14px 18px 6px; }
+.ah-inbox header { margin-bottom:10px; }
+.ah-inbox header b { margin-right:auto; }
+.ah-inbox>small { display:block; margin:8px 0; }
+.ah-row { padding:10px 0; border-top:1px solid var(--hairline); }
+.ah-row :is(small,button) { overflow-wrap:anywhere; max-width:100%; }
+.ah-inner [data-state] { font-size:12px; color:var(--ink-subtle); }
+.ah-inner [data-state]::before { content:""; display:inline-block; width:6px; height:6px; background:currentColor; border-radius:50%; margin-right:6px; vertical-align:middle; }
+.ah-inner [data-state=running] { color:var(--primary-text); }
+.ah-inner [data-state=review] { color:var(--success-text); }
+.ah-inner [data-state=error] { color:var(--danger-text); }
+.ah-inner :is([data-state=approval],[data-state=question],.ah-warn) { color:var(--amber); }
+.ah-empty { text-align:center; padding:50px 24px; }
+.ah-empty>svg { color:var(--primary-text); margin-bottom:10px; }
+.ah-empty button { margin:8px 4px; }
+.agent-node textarea {width:100%;}
+.agent-hub textarea,.agent-node textarea { background:var(--canvas); color:var(--ink); border:1px solid var(--hairline-strong); border-radius:8px; font:13px/1.6 var(--font-ui); padding:10px; resize:vertical; }
+@media(max-width:900px){ .ah-inner {padding-top:14px;} .ah-inner nav input{ width:140px; } }
