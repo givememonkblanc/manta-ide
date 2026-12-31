@@ -1,3 +1,4 @@
+import { parseFanoutBranch } from "../../../shared/fanout";
 import { Folder, FolderGit2, FolderPlus, GitBranch, Plus, RefreshCw, Split, Trash2, X } from "lucide-react";
 
 import type { FanoutGroup } from "../../../shared/fanout";
@@ -58,7 +59,7 @@ export function Sidebar({
     <aside className="sidebar" style={{ width }}>
       <div className="sidebar-header">
         <div className="brand">
-          <img src="./manta-icon.png" alt="Manta" className="brand-icon" />
+
           <span>Manta IDE</span>
         </div>
         <div className="repo-actions">
@@ -162,6 +163,7 @@ export function Sidebar({
 
             {repo.worktrees.map((wt) => {
               const isActive = wt.path === activeWorktree;
+              const agent = parseFanoutBranch(wt.branch);
               const live = liveCountFor(wt.path);
               const unread = !isActive && hasUnreadFor(wt.path);
               const status = statuses.get(wt.path) ?? "idle";
@@ -169,16 +171,24 @@ export function Sidebar({
                 <div
                   key={wt.path}
                   className={`wt-card ${isActive ? "active" : ""}`}
+                  role="button" tabIndex={0} aria-current={isActive ? "page" : undefined}
+                  onKeyDown={e => {
+                    if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                      e.preventDefault(); onSelectWorktree(wt.path);
+                    }
+                  }}
                   onClick={() => onSelectWorktree(wt.path)}
                 >
                   <div className="wt-top">
-                    <div className="wt-branch" title={wt.path}>
-                      {repo.isGit ? (
+                    <div className="wt-branch" title={wt.branch + " · " + wt.path}>
+                      {agent ? (
+                        <b className="agent-avatar" data-agent={agent.agentId.replace(/^chat-/, "")}>{agent.agentId.replace(/^chat-/, "").slice(0, 2).toUpperCase()}</b>
+                      ) : repo.isGit ? (
                         <GitBranch size={13} color={isActive ? "#6e88ff" : "#8a8f98"} />
                       ) : (
                         <Folder size={13} color={isActive ? "#6e88ff" : "#8a8f98"} />
                       )}
-                      <span>{wt.branch}</span>
+                      <span>{agent ? agent.agentId.replace(/^chat-/, "") : wt.branch}</span>
                     </div>
                     {!wt.isMain && (
                       <button
@@ -195,10 +205,11 @@ export function Sidebar({
                   </div>
                   <div className="wt-meta">
                     <span style={{ fontFamily: "var(--font-mono)" }}>
-                      {repo.isGit ? wt.head || "HEAD" : s.folderHint}
+                      {agent ? agent.group : repo.isGit ? wt.head || "HEAD" : s.folderHint}
                     </span>
                     <div className="wt-badges">
-                      {wt.isMain && repo.isGit && <span className="pill pill-main">main</span>}
+                      {agent && status === "idle" && !unread && <span className="pill pill-main">{lang === "ko" ? "대기" : "Idle"}</span>}
+                      {wt.isMain && repo.isGit && <span className="pill pill-main">{lang === "ko" ? "기본" : "Root"}</span>}
                       {wt.dirtyCount > 0 && (
                         <span className="pill pill-dirty">{wt.dirtyCount}M</span>
                       )}

@@ -84,7 +84,7 @@ export function AgentToolbar({
               {worktree.branch}
             </span>
             <span className="toolbar-path" title={worktree.path}>
-              {compactHomePath(worktree.path)}
+              {compactHomePath(worktree.path).split(/[\\/]/).pop()}
             </span>
           </>
         ) : (

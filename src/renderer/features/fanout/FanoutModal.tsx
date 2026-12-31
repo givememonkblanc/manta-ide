@@ -8,14 +8,15 @@ import { runFanout } from "./runFanout";
 
 interface FanoutModalProps {
   repo: RepoState;
+  initialPrompt?: string;
   onClose: () => void;
   /** Called once worktrees exist and agents were started (even if some agents failed). */
   onLaunched: (group: string) => void;
 }
 
-export function FanoutModal({ repo, onClose, onLaunched }: FanoutModalProps) {
+export function FanoutModal({ repo, initialPrompt, onClose, onLaunched }: FanoutModalProps) {
   const tr = useStrings();
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(initialPrompt ?? "");
   const [selected, setSelected] = useState<string[]>(DEFAULT_FANOUT_SELECTION);
   const [baseRef, setBaseRef] = useState("HEAD");
   const [branches, setBranches] = useState<string[]>([]);

@@ -21,6 +21,7 @@ interface WorkspaceModalsProps {
   quickOpenMode: QuickOpenMode | null;
   modalRepo: RepoState | null;
   envOpen: boolean;
+  fanoutDraft?: string;
   fanoutRepo: RepoState | null;
   compareGroup: FanoutGroup | null;
   deleteTarget: { repoPath: string; worktree: WorktreeInfo } | null;
@@ -72,6 +73,7 @@ export function WorkspaceModals(p: WorkspaceModalsProps) {
       {p.fanoutRepo && (
         <FanoutModal
           repo={p.fanoutRepo}
+          initialPrompt={p.fanoutDraft}
           onClose={p.onCloseFanout}
           onLaunched={(group) => p.onFanoutLaunched(p.fanoutRepo!.path, group)}
         />

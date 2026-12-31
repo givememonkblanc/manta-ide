@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, ImagePlus, NotebookPen, Plus, Shield, Square, Wrench, X } from "lucide-react";
+import { GitFork, BookOpen, Beaker, ScanSearch, ArrowUp, ImagePlus, NotebookPen, Plus, Shield, Square, Wrench, X } from "lucide-react";
 
 import type {
   ChatBackendId,
@@ -21,6 +21,9 @@ import {
 import type { ThoughtMeta } from "../../hooks/useThoughts";
 
 interface ChatPaneProps {
+  pack?: import("../desk/preferences").Pack | null;
+  projectName?: string;
+  onParallel?: (draft: string) => void;
   worktreePath: string | null;
   threads: ChatThread[];
   activeThreadId: string | null;
@@ -83,9 +86,10 @@ export function ChatPane({
   onAddRepo,
   openingFolder = false,
   lang = "en",
-  onOpenTerminal,
+  onOpenTerminal, pack, projectName, onParallel,
 }: ChatPaneProps) {
   const s = getStrings(lang);
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState("");
   const [backend, setBackend] = useState<ChatBackendId>("manta-native");
   const [mode, setMode] = useState<ChatMode>("build");
@@ -302,8 +306,10 @@ export function ChatPane({
     );
   }
 
+  const landing = !activeThread || activeThread.messages.length === 0;
+  const ko = lang === "ko";
   return (
-    <div className="chat-pane">
+    <div className={landing ? "chat-pane landing" : "chat-pane"}>
       <div className="tab-strip">
         <div className="tab-list">
           {visibleThreads.map((t) => {
@@ -359,21 +365,11 @@ export function ChatPane({
       <div className="chat-scroll">
         {!activeThread || activeThread.messages.length === 0 ? (
           <div className="chat-empty">
-            <img src="./manta-icon.png" alt="Manta" className="launcher-emblem" />
-            <h2>{s.chatEmptyTitle}</h2>
-            <p className="empty-sub">{s.chatEmptySub}</p>
-            <div className="starter-grid">
-              {s.starterPrompts.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  className="starter-chip"
-                  onClick={() => handleSubmit(p)}
-                >
-                  {p}
-                </button>
-              ))}
+            <div className="home-symbol">
+              <img src="./manta-icon.png" alt="Manta" />
+              <span>{projectName}</span>
             </div>
+            <h2>{s.chatEmptyTitle}</h2>
           </div>
         ) : (
           <div className="chat-thread-body">
@@ -513,6 +509,7 @@ export function ChatPane({
           )}
 
           <textarea
+            ref={editor}
             className="chat-textarea"
             rows={2}
             value={draft}
@@ -659,6 +656,24 @@ export function ChatPane({
             )}
           </div>
         </div>
+        {pack && <details className="desk-prompts">
+          <summary>{pack.name} · {pack.prompts.length}</summary>
+          {pack.prompts.map(text => <button key={text} onClick={() => {
+            setDraft(before => before ? before + "\n" + text : text);
+            editor.current?.focus();
+          }}>{text}</button>)}
+        </details>}
+        {landing && <div className="starter-grid">
+          {onParallel && <button className="starter-chip parallel-chip" onClick={() => onParallel(draft)}>
+            <GitFork size={16}/>{ko ? "여러 에이전트로 시작" : "Start with multiple agents"}
+          </button>}
+          {s.starterPrompts.map((prompt, i) => {
+            const Icon = [BookOpen, Beaker, ScanSearch][i] ?? BookOpen;
+            return <button key={prompt} type="button" title={prompt} className="starter-chip" onClick={() => handleSubmit(prompt)}>
+              <Icon size={15}/>{prompt}
+            </button>;
+          })}
+        </div>}
       </div>
     </div>
   );

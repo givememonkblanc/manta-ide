@@ -243,7 +243,7 @@ export function CompareModal({
 
         <div
           className="compare-grid"
-          style={{ gridTemplateColumns: `repeat(${Math.max(group.members.length, 1)}, minmax(0, 1fr))` }}
+          style={{ gridTemplateColumns: `repeat(${Math.max(group.members.length, 1)}, minmax(340px, 1fr))` }}
         >
           {group.members.map((m) => (
             <CompareColumn
@@ -318,6 +318,10 @@ function CompareColumn({
   const [dirty, setDirty] = useState(member.worktree.dirtyCount);
   const [summary, setSummary] = useState<BranchSummary | null>(null);
   const [changes, setChanges] = useState<BranchChangeEntry[]>([]);
+  const [pending, setPending] = useState<BranchChangeEntry[]>([]);
+  const [scope, setScope] = useState<"work" | "base" | null>(null);
+  const working = scope === "work" || (scope === null && pending.length > 0);
+  const rows = working ? pending : changes;
   const [selected, setSelected] = useState<string | null>(null);
   const [diff, setDiff] = useState("");
   const [committing, setCommitting] = useState(false);
@@ -325,7 +329,9 @@ function CompareColumn({
 
   const refresh = useCallback(async () => {
     try {
-      setDirty((await window.ide.gitStatus(path)).length);
+      const files = await window.ide.gitStatus(path);
+      setPending(files);
+      setDirty(files.length);
       const s = await window.ide.gitBranchSummary(path);
       setSummary(s);
       setChanges(s ? await window.ide.gitBranchChanges(path, s.base) : []);
@@ -342,19 +348,20 @@ function CompareColumn({
   usePolling(refresh, 4000);
 
   useEffect(() => {
-    if (!selected || !summary) {
+    if (!selected || !rows.some(r => r.path === selected) || (!working && !summary)) {
+      if (selected && !rows.some(r => r.path === selected)) setSelected(null);
       setDiff("");
       return;
     }
     let live = true;
-    void window.ide
-      .gitBranchDiff(path, selected, summary.base)
-      .then((d) => live && setDiff(d))
+    const request = working ? window.ide.gitDiff(path, selected)
+      : window.ide.gitBranchDiff(path, selected, summary!.base);
+    void request.then((d) => live && setDiff(d || tr.noTextDiff))
       .catch(() => live && setDiff(tr.diffUnavailable));
     return () => {
       live = false;
     };
-  }, [selected, summary, path]);
+  }, [selected, summary, path, working, rows, tr]);
 
   const commitAll = async () => {
     setCommitting(true);
@@ -374,6 +381,7 @@ function CompareColumn({
   return (
     <section className={`compare-col ${merged ? "merged" : ""}`}>
       <header className="compare-col-head">
+        <b className="agent-avatar" data-agent={member.agentId.replace(/^chat-/, "")}>{member.agentId.replace(/^chat-/, "").slice(0, 2).toUpperCase()}</b>
         <strong title={member.worktree.branch}>{tr.fanoutAgentLabel(agentLabel(member.agentId))}</strong>
         {status !== "idle" && (
           <span className={`pill wt-status status-${status}`}>
@@ -385,7 +393,7 @@ function CompareColumn({
       </header>
       <div className="compare-stats">
         {summary ? (
-          <span>{tr.commitsFiles(summary.ahead, summary.files)}</span>
+          (summary.ahead > 0 || dirty === 0) && <span>{tr.commitsFiles(summary.ahead, summary.files)}</span>
         ) : (
           <span>{tr.noComparison}</span>
         )}
@@ -440,26 +448,30 @@ function CompareColumn({
           )}
         </div>
       )}
+      <div className="view-switch">
+        <button aria-pressed={working} className={working ? "active" : ""}
+          onClick={() => { setScope("work"); setSelected(null); }}>
+          {tr.uncommitted} ({pending.length})
+        </button>
+        {summary && <button aria-pressed={!working} className={!working ? "active" : ""}
+          onClick={() => { setScope("base"); setSelected(null); }}>
+          {tr.vsBase(summary.base)} ({changes.length})
+        </button>}
+      </div>
       <div className="compare-files">
-        {changes.length === 0 ? (
-          <div className="compare-empty">
-            {dirty > 0
-              ? tr.nothingCommittedYet
-              : tr.noCommittedYet}
-          </div>
-        ) : (
-          changes.map((c) => (
-            <div
-              key={c.path}
-              className={`change-row ${selected === c.path ? "active" : ""}`}
-              onClick={() => setSelected(c.path)}
-              title={c.path}
-            >
-              <span className={`st-badge st-${c.status}`}>{c.status}</span>
-              <span className="change-path">{c.path}</span>
-            </div>
-          ))
-        )}
+        {rows.length === 0 ? (
+          <div className="compare-empty">{working ? tr.workingTreeClean : tr.noCommittedYet}</div>
+        ) : rows.map(c => (
+          <button
+            key={c.path}
+            className={`change-row ${selected === c.path ? "active" : ""}`}
+            onClick={() => { if (selected !== c.path) { setDiff(""); setSelected(c.path); } }}
+            title={c.path}
+          >
+            <span className={`st-badge st-${c.status}`}>{c.status}</span>
+            <span className="change-path">{c.path}</span>
+          </button>
+        ))}
       </div>
       <div className="compare-diff">
         {diff ? (

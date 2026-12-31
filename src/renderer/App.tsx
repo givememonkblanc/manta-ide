@@ -30,12 +30,33 @@ import { useWorktreeStatus } from "./hooks/useWorktreeStatus";
 import { currentStrings, setLang, useLang, useStrings, type UiLang } from "./i18n";
 import { measureTerminalLatency } from "./lib/latencyProbe";
 
+import { Activity, GitBranch, GitCompareArrows, TerminalSquare, FolderOpen } from "lucide-react";
+import { DeskRail } from "./features/desk/DeskRail";
+import { initialTheme, loadPreference, savePreference, parsePack, type Pack } from "./features/desk/preferences";
+
 export function App() {
   const lang = useLang();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [theme, setTheme] = useState(initialTheme);
+  const [scheduled, setScheduled] = useState(false);
+  const [pack, setPack] = useState<Pack | null>(() => {
+    try { return parsePack(loadPreference("pack") ?? ""); } catch { return null; }
+  });
+  const [sidebarOpen, setSidebarOpen] = useState(() => loadPreference("sidebar") !== "off");
   const [inspectorOpen, setInspectorOpen] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth >= 960 : true,
+    loadPreference("inspector") !== "off" && window.innerWidth >= 1060,
   );
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      document.documentElement.dataset.theme = theme === "system" ? (mq.matches ? "dark" : "light") : theme;
+    };
+    apply();
+    savePreference("theme", theme);
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [theme]);
+  useEffect(() => savePreference("sidebar", sidebarOpen ? "on" : "off"), [sidebarOpen]);
+  useEffect(() => savePreference("inspector", inspectorOpen ? "on" : "off"), [inspectorOpen]);
   const [stageMode, setStageMode] = useState<StageMode>("chat");
   // Pado is the groupware the agents work in. When this computer has it, the IDE opens on it;
   // when it can also hold sessions, agent work starts only by an order.
@@ -67,14 +88,14 @@ export function App() {
   } | null>(null);
   const [modalRepo, setModalRepo] = useState<RepoState | null>(null);
   const [envOpen, setEnvOpen] = useState(false);
-  const [fanoutRepo, setFanoutRepo] = useState<RepoState | null>(null);
+  const [fanoutRepo, selectFanoutRepo] = useState<RepoState | null>(null);
   const [compareKey, setCompareKey] = useState<{ repoPath: string; group: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{
     repoPath: string;
     worktree: WorktreeInfo;
   } | null>(null);
 
-  const pane = usePaneResize(266, 440);
+  const pane = usePaneResize(252, 380);
   const ws = useWorkspaceState({
     sidebarWidth: pane.sidebarWidth,
     inspectorWidth: pane.inspectorWidth,
@@ -298,6 +319,18 @@ export function App() {
     return list;
   }, [ws, splitDirection, strings, stageMode, hasPado, ordersFirst, lang]);
 
+  const currentRepo = ws.repos.find(r => r.worktrees.some(w => w.path === ws.activeWorktreePath));
+  const [fanoutDraft, setFanoutDraft] = useState("");
+  const setFanoutRepo = (repo: RepoState | null, draft = "") => {
+    setFanoutDraft(draft);
+    selectFanoutRepo(repo);
+  };
+  const parallel = (draft = "") => {
+    if (ordersFirst) newOrder();
+    else if (currentRepo?.isGit) setFanoutRepo(currentRepo, draft);
+    else handleAddRepo();
+  };
+  const ko = lang === "ko";
   return (
     <div className="ide-shell">
       {hasPado && <Rail page={page} lang={lang} badge={padoBadge} onPage={setPage} />}
@@ -305,6 +338,21 @@ export function App() {
         <Portal page={page} lang={lang} canOrder={ordersFirst} orderSignal={orderSignal} onPage={setPage} />
       )}
       <div className="work-area" style={{ display: page === "work" ? "flex" : "none" }}>
+      <DeskRail
+        root={ws.activeWorktreePath} groups={fanoutGroups} git={!!currentRepo?.isGit}
+        sidebar={sidebarOpen} inspector={inspectorOpen} showBrand={!hasPado}
+        toggleSidebar={() => setSidebarOpen(v => !v)} toggleInspector={() => setInspectorOpen(v => !v)}
+        openCommands={() => setPaletteOpen(true)} search={() => setQuickOpenMode("text")}
+        create={parallel} compare={g => setCompareKey({ repoPath: g.repoPath, group: g.group })}
+        env={() => setEnvOpen(true)} openFolder={handleAddRepo}
+        reset={() => {
+          pane.setSidebarWidth(252); pane.setInspectorWidth(380);
+          setSidebarOpen(true); setInspectorOpen(window.innerWidth >= 1060);
+        }}
+        theme={theme} setTheme={setTheme} pack={pack}
+        setPack={value => { setPack(value); savePreference("pack", value ? JSON.stringify(value) : ""); }}
+        onSchedule={setScheduled}
+      />
       {sidebarOpen && (
         <>
           <Sidebar
@@ -378,6 +426,9 @@ export function App() {
         )}
         {stageMode === "chat" && (
           <ChatPane
+            pack={pack}
+            onParallel={currentRepo?.isGit && !ordersFirst ? parallel : undefined}
+            projectName={currentRepo?.name}
             worktreePath={ws.activeWorktreePath}
             threads={chat.threads}
             activeThreadId={chat.activeThreadId}
@@ -454,6 +505,20 @@ export function App() {
         </>
       )}
 
+      <footer className="desk-status">
+        <button onClick={handleAddRepo} title={currentRepo?.path ?? strings.addRepoTitle}>
+          <FolderOpen size={14}/>{currentRepo?.name || strings.openFolderOrGit}
+        </button>
+        {ws.activeWorktree && <span title={ws.activeWorktree.path}>
+          <GitBranch size={13}/>{ws.activeWorktree.branch}
+        </span>}
+        <div className="desk-fill"/>
+        {scheduled && <span className="schedule-badge">{ko ? "반복 검사 켜짐" : "Checks scheduled"}</span>}
+        <button onClick={() => setEnvOpen(true)}><Activity size={14}/>{ko ? "환경 진단" : "Environment"}</button>
+        <span><TerminalSquare size={14}/>{ws.sessions.filter(s => s.running).length}</span>
+        <span><GitCompareArrows size={14}/>{fanoutGroups.length}</span>
+        <button onClick={() => setPaletteOpen(true)}>Ctrl K</button>
+      </footer>
       </div>
 
       <WorkspaceModals
@@ -464,6 +529,7 @@ export function App() {
         modalRepo={modalRepo}
         envOpen={envOpen}
         fanoutRepo={fanoutRepo}
+        fanoutDraft={fanoutDraft}
         compareGroup={compareGroup}
         deleteTarget={deleteTarget}
         statuses={wtStatus.statuses}
