@@ -192,3 +192,27 @@
 .compare-check.check-fail, .compare-check.check-error { border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .compare-check.check-fail strong, .compare-check.check-error span { color: var(--danger-text); }
 .compare-check-output { margin: 6px 0 0; max-height: 180px; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 11px/1.45 var(--font-mono, monospace); color: var(--ink-muted); }
+
+.pick-panel { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 0; }
+.pick-panel small, .pick-edit span { color: var(--ink-subtle); }
+.pick-controls { display: grid; grid-template-columns: 1fr 1fr 2fr auto; align-items: end; gap: 10px; }
+.pick-controls label { display: grid; gap: 5px; min-width: 0; }
+.pick-controls select {
+  width: 100%; min-width: 0; padding: 6px; background: var(--surface-1);
+  color: var(--ink); border: 1px solid var(--hairline-strong); border-radius: var(--radius-sm);
+}
+.pick-scroll { overflow: auto; flex: 1; border-block: 1px solid var(--hairline); }
+.pick-edit {
+  display: grid; grid-template-columns: 20px 56px minmax(0,1fr) minmax(0,1fr);
+  gap: 8px; align-items: center; padding: 8px; cursor: pointer; border-bottom: 1px solid var(--hairline);
+}
+.pick-edit:hover, .pick-edit:has(:checked) { background: #579efa18; }
+.pick-panel pre {
+  font: 12px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere;
+  padding: 9px; margin: 0; tab-size: 4;
+}
+.pick-edit pre { background: #e3646416; }
+.pick-edit pre:last-child { background: #35bc821a; }
+.pick-panel .compare-head span { flex: 1; text-align: right; overflow-wrap: anywhere; margin-right: 10px; }
+.pick-panel h3 { margin-left: 12px; }
+@media (max-width: 760px) { .pick-controls { grid-template-columns: 1fr 1fr; } }

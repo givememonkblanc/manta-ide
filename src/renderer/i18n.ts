@@ -362,6 +362,7 @@ const en = {
     fanOutTo: (n: number) => `Fan out to ${n} agents`,
 
     // Compare
+    pickChanges: "Pick changes",
     compareResults: "Compare results",
     compareMergedBefore: "Merged ",
     compareMergedAfter: (n: number) =>
@@ -806,6 +807,7 @@ const ko: typeof en = {
     fanOutTo: (n: number) => `에이전트 ${n}개에게 맡기기`,
 
     // Compare
+    pickChanges: "선택 병합",
     compareResults: "결과 비교",
     compareMergedBefore: "",
     compareMergedAfter: (n: number) =>

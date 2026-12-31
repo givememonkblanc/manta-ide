@@ -1,3 +1,4 @@
+import { SelectiveMerge } from "./SelectiveMerge";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { FanoutGroup, FanoutMember } from "../../../shared/fanout";
@@ -36,6 +37,7 @@ export function CompareModal({
   onWorktreeMerged,
   onChanged,
 }: CompareModalProps) {
+  const [picking, setPicking] = useState(false);
   const [mergeFor, setMergeFor] = useState<{
     member: FanoutMember;
     summary: BranchSummary;
@@ -132,6 +134,14 @@ export function CompareModal({
     }
   };
 
+  if (picking) return (
+    <div className="modal-backdrop compare-backdrop">
+      <div className="compare-card">
+        <SelectiveMerge group={group} onChanged={onChanged} onBack={() => setPicking(false)} />
+      </div>
+    </div>
+  );
+
   return (
     <div className="modal-backdrop compare-backdrop" onClick={onClose}>
       <div className="compare-card" onClick={(e) => e.stopPropagation()}>
@@ -139,6 +149,9 @@ export function CompareModal({
           <h3>
             {tr.compareResults} — <code>{group.group}</code>
           </h3>
+          <button className="preset-btn primary" disabled={busy || anyRunning} onClick={() => setPicking(true)}>
+            {tr.pickChanges}
+          </button>
           <button className="icon-btn" onClick={onClose} title={tr.close}>
             ✕
           </button>
