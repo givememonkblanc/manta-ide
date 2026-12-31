@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { rememberCheck } from "./Companion";
 import { checkPassed } from "../../../shared/check";
 import type { RepoState, WorkspaceTask } from "../../../shared/types";
 import { spaceId } from "./book";
@@ -90,6 +91,7 @@ export function SafePanel({repo,trial,ko,blocked,busy,lock,refresh,open,record,v
     await cleanPair(copy.head);
     const result=await api.runCheck(copy.path,tasks[choice].command);
     const ok=checkPassed(result);
+    rememberCheck(copy.path,{head:copy.head,command:tasks[choice].command,passed:ok,duration:result.durationMs,time:Date.now()});
     setLog((ok?t("Passed","통과"):t("Failed","실패"))+" · "+result.durationMs+" ms\n"+result.output);
     await cleanPair(copy.head);
     if (ok) setTested(copy.head);

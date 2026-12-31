@@ -21,6 +21,8 @@ import {
 import type { ThoughtMeta } from "../../hooks/useThoughts";
 
 interface ChatPaneProps {
+  original?:boolean;
+  help?: (page:"protect"|"overview"|"checks"|"guide", direct?:()=>void)=>void;
   pack?: import("../desk/preferences").Pack | null;
   projectName?: string;
   onParallel?: (draft: string) => void;
@@ -86,7 +88,7 @@ export function ChatPane({
   onAddRepo,
   openingFolder = false,
   lang = "en",
-  onOpenTerminal, pack, projectName, onParallel,
+  onOpenTerminal, pack, projectName, onParallel, help, original,
 }: ChatPaneProps) {
   const s = getStrings(lang);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -184,15 +186,24 @@ export function ChatPane({
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [msgCount, lastContentLen, activeThread?.id]);
 
+  const approvedFolder=useRef<string|null>(null);
+  useEffect(()=>{ approvedFolder.current=null; },[worktreePath,activeThreadId]);
   const handleSubmit = (textOverride?: string) => {
     const text = (textOverride ?? draft).trim();
     if (!text && attachments.length === 0) return;
+    if (activeThread?.busy) return;
+    if (original && help && mode!=="plan" && approvedFolder.current!==worktreePath) {
+      help("protect",()=>{
+        approvedFolder.current=worktreePath;
+        handleSubmit(text);
+      });
+      return;
+    }
     // Some IMEs deliver Enter twice (once while composing, once after). Never send the same text
     // twice within a moment.
     const now = Date.now();
     if (lastSubmitRef.current.text === text && now - lastSubmitRef.current.at < 400) return;
     lastSubmitRef.current = { text, at: now };
-    if (activeThread?.busy) return;
     setDraft("");
     const imgs = attachments;
     setAttachments([]);
@@ -369,7 +380,10 @@ export function ChatPane({
               <img src="./manta-icon.png" alt="Manta" />
               <span>{projectName}</span>
             </div>
-            <h2>{s.chatEmptyTitle}</h2>
+            <h2>{help ? (ko?"무엇을 개선할까요?":"What would you like to improve?"):s.chatEmptyTitle}</h2>
+            {help && <button className="project-hint" onClick={()=>help("overview")}>
+              {ko?"프로젝트 분석과 최근 작업 보기 →":"See project details and recent work →"}
+            </button>}
           </div>
         ) : (
           <div className="chat-thread-body">
@@ -663,7 +677,22 @@ export function ChatPane({
             editor.current?.focus();
           }}>{text}</button>)}
         </details>}
-        {landing && <div className="starter-grid">
+        {landing && help && <div className="starter-grid">
+          {(ko?["기능 추가","버그 수정","디자인 개선"]:["Add a feature","Fix a bug","Improve design"]).map((label,i)=>
+            <button key={label} className="starter-chip" onClick={()=>{
+              if(!draft.trim()) setDraft((ko?[
+                "기존 기능과 디자인을 유지하면서 추가할 기능은 ",
+                "다음 문제의 원인을 찾고 수정한 뒤 회귀 테스트를 추가해 줘. 증상은 ",
+                "기존 동작은 유지하고 다음 화면을 개선해 줘. 원하는 변화는 "
+              ]:["Preserve the current behavior and design. Add this feature: ","Diagnose this bug, fix it and add a regression test: ","Keep current behavior and improve this design: "])[i]);
+              editor.current?.focus();
+            }}>{label}</button>)}
+          <button className="starter-chip" onClick={()=>help("checks")}>{ko?"검사 실행":"Run checks"}</button>
+          {onParallel && <button className="starter-chip parallel-chip" onClick={()=>onParallel(draft)}>
+            <GitFork size={16}/>{ko?"여러 AI에게 맡기기":"Use multiple agents"}</button>}
+          <button className="starter-chip" onClick={()=>help("guide")}>{ko?"사용법 물어보기":"Ask how to use Manta"}</button>
+        </div>}
+        {landing && !help && <div className="starter-grid">
           {onParallel && <button className="starter-chip parallel-chip" onClick={() => onParallel(draft)}>
             <GitFork size={16}/>{ko ? "여러 에이전트로 시작" : "Start with multiple agents"}
           </button>}

@@ -106,8 +106,9 @@ export interface IdeApi {
   listDir(worktreePath: string, relDir?: string): Promise<FileTreeEntry[]>;
   listAllFiles(worktreePath: string): Promise<string[]>;
   searchFiles(worktreePath: string, query: string): Promise<SearchMatch[]>;
+  hasNodeModules?(worktreePath:string): Promise<boolean>;
   listTasks(worktreePath: string): Promise<WorkspaceTask[]>;
-  runTask(worktreePath: string, task: WorkspaceTask): Promise<TerminalSessionInfo>;
+  runTask(worktreePath: string, task: WorkspaceTask, direct?: boolean): Promise<TerminalSessionInfo>;
   readFile(worktreePath: string, relPath: string): Promise<{ content: string; truncated: boolean }>;
   writeFile(worktreePath: string, relPath: string, content: string): Promise<void>;
   /**
@@ -180,9 +181,9 @@ export interface IdeApi {
   chatList(worktreePath?: string): Promise<ChatThread[]>;
   chatCreate(worktreePath: string, backend?: ChatBackendId, mode?: ChatMode): Promise<ChatThread>;
   chatSetMode(threadId: string, mode: ChatMode): Promise<ChatThread | null>;
-  /** `context` goes to the agent ahead of the text but is not shown as part of the message (native shell). */
+  /** `context` goes to the agent ahead of the text but is not shown as part of the message. */
   chatSend(threadId: string, text: string, images?: ChatImageAttachment[], context?: string): Promise<ChatThread>;
-  /** Commits on the current branch, newest first; `since` is an ISO timestamp. Native shell only. */
+  /** Commits on the current branch, newest first; `since` is an ISO timestamp. */
   gitLog?(
     worktreePath: string,
     since?: string,

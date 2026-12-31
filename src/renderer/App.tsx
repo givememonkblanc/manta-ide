@@ -40,7 +40,9 @@ import { readBook, key, type Layout, type Space } from "./features/studio/book";
 import "./styles/studio.css";
 
 export function App() {
+  const [helpRequest,requestHelp]=useState<{path:string;direct?:()=>void;page:"protect"|"checks"|"overview"|"guide"}>();
   const [basic, setBasic] = useState(() => loadPreference("mode") !== "advanced");
+  useEffect(()=>{ if(helpRequest) requestHelp(undefined); },[helpRequest]);
   const [book, setBook] = useState(readBook);
   const space = book.spaces.find(s => s.id === book.id)!;
   const [dockLeft, setDockLeft] = useState(space.layout?.dockLeft ?? false);
@@ -383,7 +385,17 @@ export function App() {
         <Portal page={page} lang={lang} canOrder={ordersFirst} orderSignal={orderSignal} onPage={setPage} />
       )}
       <div className={"studio-shell" + (basic ? " basic" : "")} style={{ display: page === "work" ? "flex" : "none" }}>
-      <Studio basic={basic} toggleMode={() => {
+      <Studio request={helpRequest} threads={chat.threads}
+        env={()=>setEnvOpen(true)}
+        preview={url=>{setPreviewUrl(url);setInspectorOpen(true);setInspectorTab("preview");}}
+        resume={id=>{chat.selectThread(id);setStageMode("chat");}}
+        ask={async (question,context)=>{
+          const thread=await chat.createThread("manta-native","plan");
+          if (!thread) throw Error(ko?"AI 연결을 확인해 주세요.":"Check the AI connection.");
+          setStageMode("chat");
+          void window.ide.chatSend(thread.id,question,[],context).catch(e=>ws.setBannerError(String(e)));
+        }}
+        basic={basic} toggleMode={() => {
           savePreference("mode",basic ? "advanced" : "basic"); setBasic(!basic);
         }} chatting={chat.threads.some(th=>th.busy)} {...{ book, setBook, space, change, layout, arrange, ws, ko, ordersFirst, scheduled }}
         statuses={wtStatus.statuses} groups={fanoutGroups} create={parallel} add={handleAddRepo}
@@ -498,6 +510,8 @@ export function App() {
         )}
         {stageMode === "chat" && (
           <ChatPane
+            original={!!currentRepo?.isGit && ws.activeWorktree?.isMain}
+            help={basic && ws.activeWorktreePath ? (page,direct)=>requestHelp({path:ws.activeWorktreePath!,page,direct}) : undefined}
             pack={pack}
             onParallel={currentRepo?.isGit && !ordersFirst ? parallel : undefined}
             projectName={currentRepo?.name}

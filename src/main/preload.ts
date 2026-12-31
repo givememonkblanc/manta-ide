@@ -32,9 +32,11 @@ const api: IdeApi = {
   listAllFiles: (worktreePath: string) => ipcRenderer.invoke("files:list-all", worktreePath),
   searchFiles: (worktreePath: string, query: string) =>
     ipcRenderer.invoke("files:search", worktreePath, query),
+  hasNodeModules: path => ipcRenderer.invoke("tasks:installed", path),
   listTasks: (worktreePath: string) => ipcRenderer.invoke("tasks:list", worktreePath),
-  runTask: (worktreePath: string, task: WorkspaceTask) =>
-    ipcRenderer.invoke("tasks:run", worktreePath, task),
+  gitLog: (path, since, limit) => ipcRenderer.invoke("git:log", path, since, limit),
+  runTask: (worktreePath: string, task: WorkspaceTask, direct?: boolean) =>
+    ipcRenderer.invoke("tasks:run", worktreePath, task, direct),
   readFile: (worktreePath: string, relPath: string) =>
     ipcRenderer.invoke("files:read", worktreePath, relPath),
   writeFile: (worktreePath: string, relPath: string, content: string) =>
@@ -114,8 +116,8 @@ const api: IdeApi = {
     ipcRenderer.invoke("chat:create", worktreePath, backend, mode),
   chatSetMode: (threadId: string, mode: ChatMode) =>
     ipcRenderer.invoke("chat:set-mode", threadId, mode),
-  chatSend: (threadId: string, text: string, images?: ChatImageAttachment[]) =>
-    ipcRenderer.invoke("chat:send", threadId, text, images),
+  chatSend: (threadId: string, text: string, images?: ChatImageAttachment[], context?:string) =>
+    ipcRenderer.invoke("chat:send", threadId, text, images, context),
   chatCancel: (threadId: string) => ipcRenderer.invoke("chat:cancel", threadId),
   chatDelete: (threadId: string) => ipcRenderer.invoke("chat:delete", threadId),
   chatPickImage: () => ipcRenderer.invoke("chat:pick-image"),

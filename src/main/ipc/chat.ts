@@ -32,8 +32,8 @@ export function registerChatIpc({ getWindow, chatManager }: ChatIpcDeps): void {
   );
   ipcMain.handle(
     "chat:send",
-    (_ev, threadId: string, text: string, images?: ChatImageAttachment[]) =>
-      chatManager.send(threadId, text, images),
+    (_ev, threadId: string, text: string, images?: ChatImageAttachment[], context?:string) =>
+      chatManager.send(threadId, text, images, context),
   );
   ipcMain.handle("chat:cancel", (_ev, threadId: string) => {
     chatManager.cancel(threadId);

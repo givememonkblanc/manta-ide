@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { RepoState, WorkspaceTask } from "../../../shared/types";
+import { rememberCheck } from "./Companion";
 import { checkPassed } from "../../../shared/check";
 import { conditions, execute, example, levels, limit, node, parseGraph, removeNode,
   type Graph, type Condition, type Node, type Result } from "./graph";
@@ -59,6 +60,9 @@ export function GraphPanel({ ko, running, blocked, setRunning, root, repo, graph
       await execute(nodes,async i => {
         const task = resolve(i)!;
         const result = await window.ide.runCheck(targets[i]!, task.command);
+        const target=targets[i]!;
+        rememberCheck(target,{head:repo.worktrees.find(w=>w.path===target)?.head ?? "",
+          command:task.command,passed:checkPassed(result),duration:result.durationMs,time:Date.now()});
         return { ok:checkPassed(result), log:(result.timedOut ? t("Timeout","시간 초과") : "exit " + result.exitCode) +
           " · " + result.durationMs + " ms\n" + result.output };
       },setResults,control.signal);

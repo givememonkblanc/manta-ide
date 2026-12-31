@@ -8,6 +8,7 @@ import { spaceId, fresh, importSpace, manifest, steps, type Layout, type Space, 
 
 import { GraphPanel } from "./GraphPanel";
 
+import { Companion, rememberCheck } from "./Companion";
 import { SafePanel, getTrial, trialKey } from "./SafePanel";
 import { VisualCompare } from "./VisualCompare";
 import { templates } from "./guided";
@@ -16,6 +17,9 @@ import type { Graph } from "./graph";
 type Book = { id: string; spaces: Space[] };
 type Panel = "safe" | "visual" | "templates" | "spaces" | "monitor" | "flow" | "layout" | "compare";
 interface Props {
+  request?:{path:string;direct?:()=>void;page:"protect"|"checks"|"overview"|"guide"};
+  threads:import("../../../shared/types").ChatThread[];
+  ask:(text:string,context:string)=>Promise<void>; env:()=>void; resume:(id:string)=>void; preview:(url:string)=>void;
   basic:boolean; toggleMode:()=>void; chatting:boolean;
   book: Book; setBook: Dispatch<SetStateAction<Book>>; space: Space; change: (patch: Partial<Space>) => void;
   ws: ReturnType<typeof useWorkspaceState>; ko: boolean; ordersFirst: boolean; scheduled: boolean;
@@ -24,7 +28,7 @@ interface Props {
   compare: (g: FanoutGroup) => void; resetTarget: (url?: string) => void;
 }
 
-export function Studio({ basic, toggleMode, chatting, book, setBook, space, change, ws, ko, layout, arrange, groups, statuses,
+export function Studio({ request,threads,ask,env,resume,preview,basic, toggleMode, chatting, book, setBook, space, change, ws, ko, layout, arrange, groups, statuses,
   ordersFirst, create, add, compare, resetTarget, scheduled }: Props) {
   const t = (en: string, kr: string) => ko ? kr : en;
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -93,6 +97,7 @@ export function Studio({ basic, toggleMode, chatting, book, setBook, space, chan
       setChecking(true);
       setLast({ ...target, message:t("Testing…","검사 중…") });
       void window.ide.runCheck(active.path, test.command).then(r => {
+        rememberCheck(active.path,{head:active.head,command:test.command,passed:checkPassed(r),duration:r.durationMs,time:Date.now()});
         const status = r.timedOut ? t("Timeout","시간 초과") : checkPassed(r) ? t("Passed","통과") : t("Failed","실패");
         setLast({ ...target, message:status + " · " + formatDuration(r.durationMs) + "\n" + r.output });
       }).catch(e => setLast({ ...target, message:String(e) })).finally(() => setChecking(false));
@@ -153,12 +158,15 @@ export function Studio({ basic, toggleMode, chatting, book, setBook, space, chan
         <option value="advanced">{t("Advanced","고급 모드")}</option>
       </select>
     </nav>
-    {basic && active && <div className="guide-strip">
-      <strong>{active.repo.name} · {active.isMain?t("Original","원본"):inCopy?t("Safe copy","안전 작업본"):active.branch}</strong>
-      <span>{inCopy?t("Chat asks AI to edit only this copy. Verify before applying.","AI에게 이 작업본만 수정하도록 요청합니다. 변경 후 검사·적용을 누르세요."):
-        active.isMain?t("Requests edit this project directly. Start with a copy to protect it.","현재 원본에서 작업 중입니다. 변경을 분리하려면 안전 개발을 시작하세요."):t("Independent copy","독립 작업본")}</span>
-      <button onClick={()=>setPanel("monitor")}>{t("Project overview","프로젝트 현황")}</button>
-    </div>}
+    {active && <Companion key={active.path} repo={active.repo} tree={active} blocked={ordersFirst}
+      {...{ko,basic,ws,trial,threads,request,preview,resume,ask}} act={id=>{
+        if (id==="env") env();
+        else if (id==="changes") {
+          if (!document.querySelector(".code-editor")) arrange({...layout,right:true,tab:"changes"});
+        } else if (id==="parallel") create();
+        else if (id==="safe" && document.querySelector(".code-editor")) setError(t("Finish editing first.","먼저 파일 편집을 마쳐 주세요."));
+        else { if(id==="safe") void ws.refreshRepos(); setPanel(id); }
+      }}/> }
     {!panel && error && <button className="error-banner" onClick={close}>{error} ×</button>}
     {panel && <Sheet title={titles[panel]} close={() => { if (!running) close(); }} locked={running}>
       {error && <p role="alert">{error}</p>}

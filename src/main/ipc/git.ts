@@ -1,3 +1,7 @@
+import fs from "node:fs";
+import { resolveSafePath } from "../git/paths";
+import { runGit } from "../git/worktrees";
+import { isWindows } from "../platform";
 import { ipcMain } from "electron";
 
 import {
@@ -29,8 +33,29 @@ export function registerGitAndFileIpc(ptyManager: PtyManager): void {
   ipcMain.handle("files:search", (_ev, worktreePath: string, query: string) =>
     searchWorktreeText(worktreePath, query),
   );
+  ipcMain.handle("tasks:installed", (_ev, path:string) => {
+    try {
+      const dir=resolveSafePath(path,"node_modules");
+      return fs.existsSync(dir) && fs.readdirSync(dir).length>0;
+    } catch { return false; }
+  });
   ipcMain.handle("tasks:list", (_ev, worktreePath: string) => discoverWorktreeTasks(worktreePath));
-  ipcMain.handle("tasks:run", (_ev, worktreePath: string, task: WorkspaceTask) => {
+  ipcMain.handle("git:log", async (_ev, path:string, since?:string, limit=10) => {
+    const count = Number.isInteger(limit) ? Math.max(1, Math.min(100, limit)) : 10;
+    const raw = await runGit(path, ["log", "-n", String(count), "--format=%H%x00%s%x00%an%x00%aI",
+      ...(since ? ["--since=" + since] : []), "HEAD", "--"]);
+    return raw.trim().split("\n").filter(Boolean).map(line => {
+      const [hash, subject, author, date] = line.split("\0");
+      return { hash, subject, author, date };
+    });
+  });
+  ipcMain.handle("tasks:run", (_ev, worktreePath: string, task: WorkspaceTask, direct?:boolean) => {
+    if (direct) {
+      // Start a foreground process so its exit code and lifetime belong to this task.
+      const cmd = isWindows ? ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", task.command]
+        : ["/bin/sh", "-c", task.command];
+      return ptyManager.spawn(worktreePath, "shell", 110, 32, cmd, task.name);
+    }
     const session = ptyManager.spawn(worktreePath, "shell", 110, 32, undefined, `task: ${task.name}`);
     setTimeout(() => ptyManager.write(session.id, `${task.command}\n`), 260);
     return session;

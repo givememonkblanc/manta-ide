@@ -109,6 +109,14 @@ powershell -File .\scripts\install-win.ps1
 
 **BUILD** can approve tool requests automatically. **PLAN** limits approvals, but it is not a sandbox. Use a disposable checkout for unfamiliar projects. See [security and private data](SECURITY.md).
 
+## Find your next step
+
+- Select the project name to see detected tools, frameworks, recent commits and the last conversation. Installed tools may require sign-in.
+- Basic mode offers editable drafts for features, bug fixes and design changes. Choose where to edit before sending a change request from the original Git checkout. After switching to a safe copy, review and send the draft there.
+- **Run** shows the detected launch command. Install dependencies and run scripts only for trusted projects. When the server prints a local address, choose **Open preview**. Otherwise enter its address manually in Preview. Choose **Stop server** when finished.
+- **Work report** shows current file changes, the latest assistant reply and the last recorded check in this session. Files from multiple tasks may appear together. Verify changes again before applying.
+- **Manta guide** suggests actions locally. Asking AI opens a new Plan conversation and sends your question, detected stack and task names to the configured Manta model.
+
 ## Start safely in an existing project
 
 Switch between **Basic** and **Advanced** in the top bar. Basic simplifies project navigation. Advanced keeps the original Git tools, monitor and graph editor. Manta remembers the choice locally.

@@ -189,6 +189,7 @@ export class ChatManager {
     threadId: string,
     text: string,
     images: ChatImageAttachment[] = [],
+    context?:string,
   ): Promise<ChatThread> {
     const thread = this.threads.get(threadId);
     if (!thread) throw new Error(`Unknown chat thread: ${threadId}`);
@@ -247,10 +248,11 @@ export class ChatManager {
     };
 
     try {
+      const request = context ? [context,cleanText].join("\n\n") : cleanText;
       const promptWithMode =
         thread.mode === "plan"
-          ? `[PLAN MODE — read-only analysis, do not edit files]\n${cleanText}`
-          : cleanText;
+          ? `[PLAN MODE — read-only analysis, do not edit files]\n${request}`
+          : request;
 
       if (this.customRunner) {
         const handle = this.customRunner(thread, promptWithMode, { onTextDelta, onToolCall });

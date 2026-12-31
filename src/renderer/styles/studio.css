@@ -91,3 +91,22 @@
 .visual-overlay img { position:absolute; width:100%; height:100%; object-fit:contain; background:var(--surface-1); }
 .visual-overlay i { position:absolute; height:100%; width:2px; background:var(--primary-hover); }
 @media(max-width:950px) { .guide-strip span { display:none; } }
+.companion.guide-strip { gap:8px; overflow:auto; scrollbar-width:thin; flex:none; }
+.companion.guide-strip button { margin:0; display:flex; align-items:center; gap:6px; white-space:nowrap; flex:none; }
+.companion.guide-strip button:first-child { color:var(--primary-text); overflow:hidden; display:block; text-overflow:ellipsis; max-width:29%; }
+.companion.guide-strip button:nth-last-child(3) { margin-left:auto; }
+.companion.guide-strip button:last-child,.companion.guide-strip button[aria-pressed=true] { color:var(--primary-text); background:var(--primary-soft); }
+.companion.guide-strip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.companion.compact { padding-block:3px; }
+.companion-panel { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; }
+.companion-panel button,.project-hint { font:500 13px var(--font-ui); border:1px solid var(--hairline); color:var(--ink); background:var(--surface-1); padding:10px 12px; border-radius:9px; cursor:pointer; }
+.companion-panel button:hover,.companion button:hover,.project-hint:hover { background:var(--primary-soft); border-color:var(--primary-hover); }
+.companion-panel small { color:var(--primary-text); }
+.companion-panel pre { max-height:180px; overflow:auto; }
+.companion-panel .suggestions { display:flex; flex-wrap:wrap; gap:5px; }
+.companion-panel .suggestions button { font-size:12px; padding:7px 9px; }
+.companion-panel [role=alert] { color:#d96255; }
+.project-hint { padding:3px; color:var(--primary-text); background:transparent; border-color:transparent; }
+.basic .landing .starter-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.basic .starter-chip { justify-content:center; }
+@media(max-width:1050px) { .basic .landing .starter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
