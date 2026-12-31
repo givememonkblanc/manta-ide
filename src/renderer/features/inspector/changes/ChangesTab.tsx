@@ -351,7 +351,7 @@ export function ChangesTab({
             className={view === "uncommitted" ? "active" : ""}
             onClick={() => switchView("uncommitted")}
           >
-            {tr.uncommitted}
+            {tr.uncommitted} ({changes.length})
           </button>
           <button
             type="button"
@@ -361,10 +361,10 @@ export function ChangesTab({
             onClick={() => switchView("branch")}
             title={tr.vsBaseTitle(summary.base)}
           >
-            {tr.vsBase(summary.base)}
+            {tr.vsBase(summary.base)} ({summary.files})
           </button>
           <span className="view-switch-meta">
-            ↑{summary.ahead} ↓{summary.behind} · {tr.fileCount(summary.files)}
+            ↑{summary.ahead} ↓{summary.behind}
           </span>
         </div>
       )}

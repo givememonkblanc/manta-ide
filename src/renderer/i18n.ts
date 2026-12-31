@@ -170,7 +170,6 @@ const en = {
     headCurrent: "HEAD (current)",
     commitsFiles: (commits: number, files: number) =>
       `${plural(commits, "commit")} · ${plural(files, "file")}`,
-    fileCount: (n: number) => plural(n, "file"),
     statusLabel: {
       failed: "failed",
       waiting: "needs you",
@@ -611,7 +610,6 @@ const ko: typeof en = {
     baseRef: "기준 브랜치 / ref",
     headCurrent: "HEAD (현재)",
     commitsFiles: (commits: number, files: number) => `커밋 ${commits}개 · 파일 ${files}개`,
-    fileCount: (n: number) => `파일 ${n}개`,
     statusLabel: {
       failed: "실패",
       waiting: "확인 필요",
