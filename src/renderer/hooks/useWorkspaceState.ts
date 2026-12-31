@@ -13,7 +13,11 @@ import type {
 } from "../../shared/types";
 import { currentStrings } from "../i18n";
 
+import { focusPath, scope, type Space } from "../features/studio/book";
+
 interface UseWorkspaceStateOptions {
+  space: Space;
+  include: (path: string) => void;
   sidebarWidth: number;
   inspectorWidth: number;
   setSidebarWidth: (w: number) => void;
@@ -28,10 +32,16 @@ interface UseWorkspaceStateOptions {
 }
 
 export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
-  const [repos, setRepos] = useState<RepoState[]>([]);
-  const [activeWorktreePath, setActiveWorktreePath] = useState<string | null>(null);
-  const [tasks, setTasks] = useState<WorkspaceTask[]>([]);
-  const [sessions, setSessions] = useState<TerminalSessionInfo[]>([]);
+  const [catalog, setRepos] = useState<RepoState[]>([]);
+  const [ready, setReady] = useState(false);
+  const repos = useMemo(() => scope(catalog, opts.space), [catalog, opts.space.id, opts.space.paths]);
+  const [requested, setActiveWorktreePath] = useState<string | null>(opts.space.focus);
+  const activeWorktreePath = focusPath(repos, requested);
+  const [taskList, setTaskList] = useState<{ path: string; tasks: WorkspaceTask[] } | null>(null);
+  const tasks = taskList?.path === activeWorktreePath ? taskList.tasks : [];
+  const [allSessions, setSessions] = useState<TerminalSessionInfo[]>([]);
+  const sessions = useMemo(() => allSessions.filter(s => repos.some(r =>
+    r.worktrees.some(w => w.path === s.worktreePath))), [allSessions, repos]);
   const [activeSessionByWt, setActiveSessionByWt] = useState<Record<string, string>>({});
   const [splitSessionByWt, setSplitSessionByWt] = useState<Record<string, string | null>>({});
   const [unreadIds, setUnreadIds] = useState<Set<string>>(new Set());
@@ -63,11 +73,13 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
 
       if (!restoredLayoutRef.current) {
         restoredLayoutRef.current = true;
-        if (typeof layout.sidebarWidth === "number") opts.setSidebarWidth(layout.sidebarWidth);
-        if (typeof layout.inspectorWidth === "number") opts.setInspectorWidth(layout.inspectorWidth);
-        if (layout.inspectorTab) opts.setInspectorTab(layout.inspectorTab);
-        if (layout.previewUrl) opts.setPreviewUrl(layout.previewUrl);
-        if (layout.splitDirection) opts.setSplitDirection(layout.splitDirection);
+        if (!opts.space.layout) {
+          if (typeof layout.sidebarWidth === "number") opts.setSidebarWidth(layout.sidebarWidth);
+          if (typeof layout.inspectorWidth === "number") opts.setInspectorWidth(layout.inspectorWidth);
+          if (layout.inspectorTab) opts.setInspectorTab(layout.inspectorTab);
+          if (layout.previewUrl) opts.setPreviewUrl(layout.previewUrl);
+          if (layout.splitDirection) opts.setSplitDirection(layout.splitDirection);
+        }
 
         if (termList.length === 0 && Array.isArray(layout.savedTabs) && layout.savedTabs.length > 0) {
           const validTabs = layout.savedTabs
@@ -85,6 +97,7 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
         }
       }
 
+      setReady(true);
       setActiveWorktreePath((prev) => {
         if (prev && repoList.some((r) => r.worktrees.some((w) => w.path === prev))) {
           return prev;
@@ -190,7 +203,7 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
   useEffect(() => {
     if (!restoredLayoutRef.current) return;
     const t = setTimeout(() => {
-      const savedTabs = sessions
+      const savedTabs = allSessions
         .filter((s) => s.running)
         .slice(0, 8)
         .map((s) => ({ worktreePath: s.worktreePath, preset: s.preset }));
@@ -212,22 +225,22 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
     opts.inspectorTab,
     opts.previewUrl,
     opts.splitDirection,
-    sessions,
+    allSessions,
   ]);
 
   useEffect(() => {
     if (!activeWorktreePath) {
-      setTasks([]);
+      setTaskList(null);
       return;
     }
     let active = true;
     void window.ide
       .listTasks(activeWorktreePath)
       .then((list) => {
-        if (active) setTasks(list);
+        if (active) setTaskList({ path: activeWorktreePath, tasks: list });
       })
       .catch(() => {
-        if (active) setTasks([]);
+        if (active) setTaskList(null);
       });
     return () => {
       active = false;
@@ -313,6 +326,7 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
       setRepos(updated);
       const added =
         updated.find((r) => r.worktrees.some((w) => w.path === picked)) ?? updated.at(-1);
+      if (added) opts.include(added.path);
       if (added?.worktrees[0]) setActiveWorktreePath(added.worktrees[0].path);
       if (added) {
         showNotice((onOpenedName ?? currentStrings().openedFolder)(added.name));
@@ -323,7 +337,7 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
     } finally {
       setOpeningFolder(false);
     }
-  }, [showNotice]);
+  }, [showNotice, opts.include]);
 
   const removeRepo = useCallback(
     async (repoPath: string) => {
@@ -442,7 +456,7 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
   );
 
   return {
-    repos,
+    catalog, ready, repos, allSessions,
     tasks,
     sessions,
     activeWorktreePath,

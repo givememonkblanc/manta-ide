@@ -34,16 +34,25 @@ import { Activity, GitBranch, GitCompareArrows, TerminalSquare, FolderOpen } fro
 import { DeskRail } from "./features/desk/DeskRail";
 import { initialTheme, loadPreference, savePreference, parsePack, type Pack } from "./features/desk/preferences";
 
+import { Studio } from "./features/studio/Studio";
+import { readBook, key, type Layout, type Space } from "./features/studio/book";
+import "./styles/studio.css";
+
 export function App() {
+  const [book, setBook] = useState(readBook);
+  const space = book.spaces.find(s => s.id === book.id)!;
+  const [dockLeft, setDockLeft] = useState(space.layout?.dockLeft ?? false);
+  const change = (patch: Partial<Space>) => setBook(b => ({ ...b,
+    spaces: b.spaces.map(s => s.id === space.id ? { ...s, ...patch } : s) }));
   const lang = useLang();
   const [theme, setTheme] = useState(initialTheme);
   const [scheduled, setScheduled] = useState(false);
   const [pack, setPack] = useState<Pack | null>(() => {
     try { return parsePack(loadPreference("pack") ?? ""); } catch { return null; }
   });
-  const [sidebarOpen, setSidebarOpen] = useState(() => loadPreference("sidebar") !== "off");
+  const [sidebarOpen, setSidebarOpen] = useState(() => space.layout?.left ?? (loadPreference("sidebar") !== "off"));
   const [inspectorOpen, setInspectorOpen] = useState(() =>
-    loadPreference("inspector") !== "off" && window.innerWidth >= 1060,
+    (space.layout?.right ?? (loadPreference("inspector") !== "off")) && window.innerWidth >= 1060,
   );
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -57,7 +66,7 @@ export function App() {
   }, [theme]);
   useEffect(() => savePreference("sidebar", sidebarOpen ? "on" : "off"), [sidebarOpen]);
   useEffect(() => savePreference("inspector", inspectorOpen ? "on" : "off"), [inspectorOpen]);
-  const [stageMode, setStageMode] = useState<StageMode>("chat");
+  const [stageMode, setStageMode] = useState<StageMode>(space.layout?.mode ?? "chat");
   // Pado is the groupware the agents work in. When this computer has it, the IDE opens on it;
   // when it can also hold sessions, agent work starts only by an order.
   const hello = usePadoHello();
@@ -76,9 +85,9 @@ export function App() {
     setPage((p) => (p === "work" ? "orders" : p));
     setOrderSignal((n) => n + 1);
   };
-  const [inspectorTab, setInspectorTab] = useState<InspectorTabId>("changes");
-  const [previewUrl, setPreviewUrl] = useState("http://localhost:3000/");
-  const [splitDirection, setSplitDirection] = useState<SplitDirection>("horizontal");
+  const [inspectorTab, setInspectorTab] = useState<InspectorTabId>(space.layout?.tab ?? "changes");
+  const [previewUrl, setPreviewUrl] = useState(space.preview ?? "http://localhost:3000/");
+  const [splitDirection, setSplitDirection] = useState<SplitDirection>(space.layout?.split ?? "horizontal");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [quickOpenMode, setQuickOpenMode] = useState<QuickOpenMode | null>(null);
   const [fileJumpTarget, setFileJumpTarget] = useState<{
@@ -95,8 +104,12 @@ export function App() {
     worktree: WorktreeInfo;
   } | null>(null);
 
-  const pane = usePaneResize(252, 380);
+  const pane = usePaneResize(space.layout?.sidebar ?? 252, space.layout?.inspector ?? 380, dockLeft);
   const ws = useWorkspaceState({
+    space,
+    include: path => {
+      if (space.id !== "all" && !space.paths.includes(path)) change({ paths: [...space.paths, path] });
+    },
     sidebarWidth: pane.sidebarWidth,
     inspectorWidth: pane.inspectorWidth,
     setSidebarWidth: pane.setSidebarWidth,
@@ -113,12 +126,42 @@ export function App() {
     },
   });
 
+  const layout: Layout = { left: sidebarOpen, right: inspectorOpen, dockLeft, sidebar: pane.sidebarWidth,
+    inspector: pane.inspectorWidth, mode: stageMode, tab: inspectorTab, split: splitDirection };
+  const arrange = (l: Layout) => {
+    setSidebarOpen(l.left); setInspectorOpen(l.right); setDockLeft(l.dockLeft);
+    pane.setSidebarWidth(l.sidebar); pane.setInspectorWidth(l.inspector);
+    setStageMode(ordersFirst ? "terminal" : l.mode); setInspectorTab(l.tab); setSplitDirection(l.split);
+  };
+  useEffect(() => {
+    if (!ws.ready) return;
+    const focus = ws.activeWorktreePath;
+    const valid = new Set(ws.repos.flatMap(r => r.worktrees.map(w => w.path)));
+    const tabs = space.tabs.filter(p => valid.has(p));
+    if (focus && !tabs.includes(focus)) tabs.push(focus);
+    if (space.preview !== previewUrl || space.focus !== focus || JSON.stringify(space.layout) !== JSON.stringify(layout) ||
+        JSON.stringify(tabs) !== JSON.stringify(space.tabs)) change({ focus, tabs, layout, preview:previewUrl });
+  });
+  useEffect(() => {
+    if (!ws.ready) return;
+    try { localStorage.setItem(key, JSON.stringify(book)); }
+    catch { ws.setBannerError(lang === "ko" ? "작업 공간 저장 실패" : "Cannot save workspace"); }
+  }, [book, ws.ready]);
   const strings = useStrings();
   const toggleLang = () => {
     const next: UiLang = lang === "ko" ? "en" : "ko";
     setLang(next);
   };
-  const handleAddRepo = () => void ws.addRepo(strings.openedFolder);
+  const canLeave = () => {
+    if (!document.querySelector(".code-editor,.chat-attach-strip") &&
+        !document.querySelector<HTMLTextAreaElement>(".chat-textarea")?.value) return true;
+    ws.setBannerError(lang === "ko" ? "파일 편집을 마치거나 채팅 초안을 비워 주세요." : "Finish editing or clear the draft first.");
+    return false;
+  };
+  const selectTree = (path: string) => {
+    if (path === ws.activeWorktreePath || canLeave()) ws.setActiveWorktreePath(path);
+  };
+  const handleAddRepo = () => { if (canLeave()) void ws.addRepo(strings.openedFolder); };
 
   useEffect(() => {
     const onResize = () => {
@@ -165,7 +208,7 @@ export function App() {
     sessions: ws.sessions,
     threads: chat.threads,
     activeWorktreePath: ws.activeWorktreePath,
-    onFocusWorktree: ws.setActiveWorktreePath,
+    onFocusWorktree: selectTree,
   });
 
   useIdeShortcuts({
@@ -312,7 +355,7 @@ export function App() {
           group: strings.groupSwitch,
           label: `${repo.name} / ${wt.branch}`,
           hint: wt.head || strings.folderHint,
-          run: () => ws.setActiveWorktreePath(wt.path),
+          run: () => selectTree(wt.path),
         });
       }
     }
@@ -337,7 +380,11 @@ export function App() {
       {hasPado && page !== "work" && (
         <Portal page={page} lang={lang} canOrder={ordersFirst} orderSignal={orderSignal} onPage={setPage} />
       )}
-      <div className="work-area" style={{ display: page === "work" ? "flex" : "none" }}>
+      <div className="studio-shell" style={{ display: page === "work" ? "flex" : "none" }}>
+      <Studio {...{ book, setBook, space, change, layout, arrange, ws, ko, ordersFirst, scheduled }}
+        statuses={wtStatus.statuses} groups={fanoutGroups} create={parallel} add={handleAddRepo}
+        compare={setCompareKey} resetTarget={url => { setFileJumpTarget(null); setPreviewUrl(url ?? "http://localhost:3000/"); }} />
+      <div className={"work-area" + (dockLeft ? " dock-left" : "")} style={{ display: "flex" }}>
       <DeskRail
         root={ws.activeWorktreePath} groups={fanoutGroups} git={!!currentRepo?.isGit}
         sidebar={sidebarOpen} inspector={inspectorOpen} showBrand={!hasPado}
@@ -346,7 +393,7 @@ export function App() {
         create={parallel} compare={g => setCompareKey({ repoPath: g.repoPath, group: g.group })}
         env={() => setEnvOpen(true)} openFolder={handleAddRepo}
         reset={() => {
-          pane.setSidebarWidth(252); pane.setInspectorWidth(380);
+          setDockLeft(false); pane.setSidebarWidth(252); pane.setInspectorWidth(380);
           setSidebarOpen(true); setInspectorOpen(window.innerWidth >= 1060);
         }}
         theme={theme} setTheme={setTheme} pack={pack}
@@ -366,11 +413,17 @@ export function App() {
             fanoutGroups={fanoutGroups}
             onOpenFanout={setFanoutRepo}
             onOpenCompare={(g) => setCompareKey({ repoPath: g.repoPath, group: g.group })}
-            onSelectWorktree={ws.setActiveWorktreePath}
+            onSelectWorktree={selectTree}
             onAddRepo={handleAddRepo}
             openingFolder={ws.openingFolder}
             lang={lang}
-            onRemoveRepo={(p) => void ws.removeRepo(p)}
+            onRemoveRepo={p => {
+              if (p === currentRepo?.path && !canLeave()) return;
+              if (space.id !== "all") change({ paths: space.paths.filter(x => x !== p) });
+              else if (!book.spaces.some(s => s.paths.includes(p)) || confirm(ko ?
+                "다른 워크스페이스에서도 이 프로젝트를 숨길까요?" : "Hide this project in other workspaces too?"))
+                void ws.removeRepo(p);
+            }}
             onOpenNewWorktree={setModalRepo}
             onRequestRemoveWorktree={(repoPath, worktree) => setDeleteTarget({ repoPath, worktree })}
             onRefresh={() => void ws.loadInitial()}
@@ -450,7 +503,7 @@ export function App() {
         )}
         <div style={{ display: stageMode === "terminal" ? "flex" : "none", flex: 1, minHeight: 0, flexDirection: "column" }}>
           <TerminalPane
-            allSessions={ws.sessions}
+            allSessions={ws.allSessions}
             worktreePath={ws.activeWorktreePath}
             activeSessionId={ws.activeSessionId}
             splitSessionId={ws.splitSessionId}
@@ -474,7 +527,7 @@ export function App() {
             className={`pane-resizer ${pane.dragging === "right" ? "dragging" : ""}`}
             onMouseDown={() => pane.startDrag("right")}
           />
-          <InspectorPanel
+          <InspectorPanel key={ws.activeWorktreePath} onDock={setDockLeft}
             width={pane.inspectorWidth}
             worktreePath={ws.activeWorktreePath}
             isGit={ws.activeIsGit}
@@ -521,6 +574,7 @@ export function App() {
       </footer>
       </div>
 
+      </div>
       <WorkspaceModals
         activeWorktreePath={ws.activeWorktreePath}
         paletteOpen={paletteOpen}
@@ -548,7 +602,7 @@ export function App() {
           void ws.loadInitial().then(() => setCompareKey({ repoPath, group }));
         }}
         onCloseCompare={() => setCompareKey(null)}
-        onOpenWorktree={ws.setActiveWorktreePath}
+        onOpenWorktree={selectTree}
         onWorktreeMerged={(path, cleaned) => void ws.worktreeMerged(path, cleaned)}
         onCloseDelete={() => setDeleteTarget(null)}
         onConfirmDelete={ws.removeWorktree}

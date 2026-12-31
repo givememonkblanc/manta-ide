@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 
 import type { InspectorTabId } from "../../../shared/types";
@@ -12,6 +12,7 @@ import type { ProjectStatus } from "../../../shared/api";
 
 interface InspectorPanelProps {
   width: number;
+  onDock: (left: boolean) => void;
   worktreePath: string | null;
   isGit: boolean;
   activeTab: InspectorTabId;
@@ -31,7 +32,7 @@ interface InspectorPanelProps {
 }
 
 export function InspectorPanel({
-  width,
+  width, onDock,
   worktreePath,
   isGit,
   activeTab,
@@ -49,12 +50,24 @@ export function InspectorPanel({
   onGitChanged,
   onWorktreeMerged,
 }: InspectorPanelProps) {
+  const start = useRef<number | null>(null);
   const [changeCount, setChangeCount] = useState(0);
   const [refreshTick, setRefreshTick] = useState(0);
 
   return (
     <aside className="inspector" style={{ width }}>
-      <div className="inspector-tabs">
+      <div className="inspector-tabs"
+        onPointerDown={e => {
+          if (e.button !== 0 || (e.target as Element).closest("button")) return;
+          start.current = e.clientX;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onLostPointerCapture={() => { start.current = null; }}
+        onPointerUp={e => {
+          if (start.current === null || Math.abs(start.current - e.clientX) < 20) return;
+          const rect = e.currentTarget.closest(".work-area")?.getBoundingClientRect();
+          if (rect) onDock(e.clientX < rect.left + rect.width / 2);
+        }}>
         <div className="seg-group">
           <button
             className={`seg-btn ${activeTab === "changes" ? "active" : ""}`}

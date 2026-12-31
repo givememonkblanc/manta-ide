@@ -109,6 +109,15 @@ powershell -File .\scripts\install-win.ps1
 
 **BUILD** can approve tool requests automatically. **PLAN** limits approvals, but it is not a sandbox. Use a disposable checkout for unfamiliar projects. See [security and private data](SECURITY.md).
 
+## Workspaces
+
+Open **All projects** in the top bar. Enter a name and choose **New** for an empty space or **Duplicate** to start with the current projects. Reopen the menu to select folders in the catalog. Removing a folder from a named space leaves its files and other spaces intact.
+
+- Worktree tabs, active selection, preview address, layout and workflow are saved locally per space. The same worktree shares files, conversations and running sessions across spaces. Finish edits and stop scheduled checks before switching.
+- Use **Monitor** to jump to a worktree, **Compare** for side-by-side review and **View** to save a layout. Drag the inspector header to either half of the window to move it.
+- In **Workflow**, drag steps to reorder them. Click a step to run it. Test runs the displayed project command in the active worktree. Review and merge require explicit interaction.
+- Export a `.manta` file to share project names, layout and steps. A template omits project names. Import links unique names from the local catalog. Check the matched projects before running tasks. Importing never runs a step.
+
 ## Tools
 
 | Task | Where to start |

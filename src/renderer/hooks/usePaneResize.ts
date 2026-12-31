@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 export function usePaneResize(
   initialSidebar: number,
   initialInspector: number,
+  dockLeft = false,
 ) {
   const [sidebarWidth, setSidebarWidth] = useState(initialSidebar);
   const [inspectorWidth, setInspectorWidth] = useState(initialInspector);
@@ -11,11 +12,12 @@ export function usePaneResize(
   useEffect(() => {
     if (!dragging) return;
     const sidebarLeft = document.querySelector(".sidebar")?.getBoundingClientRect().left ?? 0;
+    const edge = document.querySelector(".inspector")?.getBoundingClientRect().left ?? 0;
     const onMove = (e: MouseEvent) => {
       if (dragging === "left") {
         setSidebarWidth(Math.max(210, Math.min(Math.min(420, window.innerWidth * 0.32), e.clientX - sidebarLeft)));
       } else {
-        setInspectorWidth(Math.max(300, Math.min(Math.min(720, window.innerWidth * 0.45), window.innerWidth - e.clientX)));
+        setInspectorWidth(Math.max(300, Math.min(Math.min(720, window.innerWidth * 0.45), dockLeft ? e.clientX - edge : window.innerWidth - e.clientX)));
       }
     };
     const onUp = () => setDragging(null);
@@ -25,7 +27,7 @@ export function usePaneResize(
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
     };
-  }, [dragging]);
+  }, [dragging, dockLeft]);
 
   return {
     sidebarWidth,

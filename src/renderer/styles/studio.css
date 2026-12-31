@@ -1,0 +1,31 @@
+.studio-shell { display:flex; flex:1; flex-direction:column; min-width:0; height:100%; }
+.studio-shell .work-area { min-height:0; height:auto; }
+.studio-bar,.studio-tabs,.studio-tabs>div,.studio-bar button,.studio-node { display:flex; align-items:center; gap:5px; }
+.studio-bar { flex:none; padding:5px 12px; background:var(--canvas-deep); border-bottom:1px solid var(--hairline); }
+.studio-bar button,.studio-node>button:not(.desk-item) {
+  color:var(--ink-subtle); background:transparent; white-space:nowrap; border:0; border-radius:7px;
+  font:500 12px var(--font-ui); height:31px; padding:0 9px; cursor:pointer;
+}
+.studio-bar button:hover,.studio-node button:hover { color:var(--ink); background:var(--surface-3); }
+.studio-bar .studio-brand { color:var(--primary-text); background:var(--primary-soft); gap:9px; }
+.studio-brand strong { max-width:16vw; overflow:hidden; text-overflow:ellipsis; }
+.studio-tabs { flex:1; min-width:0; overflow:auto; scrollbar-width:thin; padding:0 8px; }
+.studio-tabs>div { border-radius:8px; gap:0; }
+.studio-tabs .chosen { background:var(--surface-3); }
+.chosen button { color:var(--ink); }
+.studio-tabs>div button:last-child { padding:0 6px; }
+.studio-bar button:disabled,.studio-node button:disabled,.desk-sheet button:disabled { opacity:.5; cursor:default; }
+.studio-list { display:grid; gap:5px; max-height:22vh; overflow:auto; flex:none; }
+.studio-list label { padding:6px 0; cursor:pointer; }
+.studio-list input { margin-right:7px; }
+.studio-list small,.desk-item small { display:block; color:var(--ink-subtle); overflow-wrap:anywhere; }
+.studio-node { flex:none; position:relative; cursor:grab; }
+.studio-node + .studio-node::before { content:""; position:absolute; left:16px; top:-12px; height:12px; border-left:2px solid var(--primary-hover); }
+.studio-node .desk-item { flex:1; overflow-wrap:anywhere; }
+.dock-left .center-pane { order:3; }
+.dock-left .inspector { order:1; }
+.dock-left .pane-resizer:has(+.inspector) { order:2; }
+.inspector-tabs { cursor:grab; user-select:none; touch-action:none; }
+.inspector-tabs:active { cursor:grabbing; background:var(--primary-soft); }
+@media(max-width:1000px) { .studio-bar button span { display:none; } }
+.studio-tabs { position:relative; }
