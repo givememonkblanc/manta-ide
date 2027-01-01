@@ -1,5 +1,5 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import { PanelsTopLeft, ShieldCheck, Columns2, Activity, Boxes, ChevronDown, GitBranch, GitCompareArrows, LayoutPanelLeft, Plus, Workflow, X } from "lucide-react";
+import { MonitorPlay, PanelsTopLeft, ShieldCheck, Columns2, Activity, Boxes, ChevronDown, GitBranch, GitCompareArrows, LayoutPanelLeft, Plus, Workflow, X } from "lucide-react";
 import { checkPassed, formatDuration } from "../../../shared/check";
 import type { FanoutGroup } from "../../../shared/fanout";
 import type { useWorkspaceState } from "../../hooks/useWorkspaceState";
@@ -17,7 +17,7 @@ import type { Graph } from "./graph";
 type Book = { id: string; spaces: Space[] };
 type Panel = "safe" | "visual" | "templates" | "spaces" | "monitor" | "flow" | "layout" | "compare";
 interface Props {
-  hub:boolean; toggleHub:()=>void; editor:()=>void; attention:number; flowSignal:number; brief:string;
+  live:boolean; toggleLive:()=>void; hub:boolean; toggleHub:()=>void; editor:()=>void; attention:number; flowSignal:number; brief:string;
   request?:{path:string;direct?:()=>void;page:"protect"|"checks"|"overview"|"guide"};
   threads:import("../../../shared/types").ChatThread[];
   ask:(text:string,context:string)=>Promise<void>; env:()=>void; resume:(id:string)=>void; preview:(url:string)=>void;
@@ -29,7 +29,7 @@ interface Props {
   compare: (g: FanoutGroup) => void; resetTarget: (url?: string) => void;
 }
 
-export function Studio({ hub,toggleHub,editor,attention,flowSignal,brief,request,threads,ask,env,resume,preview,basic, toggleMode, chatting, book, setBook, space, change, ws, ko, layout, arrange, groups, statuses,
+export function Studio({ live,toggleLive,hub,toggleHub,editor,attention,flowSignal,brief,request,threads,ask,env,resume,preview,basic, toggleMode, chatting, book, setBook, space, change, ws, ko, layout, arrange, groups, statuses,
   ordersFirst, create, add, compare, resetTarget, scheduled }: Props) {
   const t = (en: string, kr: string) => ko ? kr : en;
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -128,6 +128,8 @@ export function Studio({ hub,toggleHub,editor,attention,flowSignal,brief,request
       </button>
       {active && <button className="ah-toggle" aria-pressed={hub} title={t("Agent overview","에이전트 관리")} onClick={toggleHub}>
         <PanelsTopLeft size={15}/>{t("Agents","에이전트")}{attention>0 && <b>{attention}</b>}</button>}
+      {active && window.ide.computer && <button className="ah-toggle" aria-pressed={live} onClick={toggleLive}>
+        <MonitorPlay size={15}/>{t("Live view","라이브 뷰")}</button>}
       <div className="studio-tabs">
         {space.tabs.map(path => {
           const w = trees.find(item => item.path === path);
@@ -166,7 +168,7 @@ export function Studio({ hub,toggleHub,editor,attention,flowSignal,brief,request
         <option value="advanced">{t("Advanced","고급 모드")}</option>
       </select>
     </nav>
-    {active && !hub && <Companion key={active.path} repo={active.repo} tree={active} blocked={ordersFirst}
+    {active && !hub && !live && <Companion key={active.path} repo={active.repo} tree={active} blocked={ordersFirst}
       {...{ko,basic,ws,trial,threads,request,preview,resume,ask}} act={id=>{
         if (id==="env") env();
         else if (id==="changes") {

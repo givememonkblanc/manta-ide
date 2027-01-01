@@ -85,6 +85,7 @@ export interface IdeCapabilities {
 }
 
 export interface IdeApi {
+  computer?<T>(request: Record<string,unknown>): Promise<T>;
   capabilities: IdeCapabilities;
   // Repos & Git Worktrees
   listRepos(): Promise<RepoState[]>;

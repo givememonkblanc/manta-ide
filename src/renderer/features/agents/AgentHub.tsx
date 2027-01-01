@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Bot, GitBranch, GitCompareArrows, Inbox, MessageSquare, Plus, RefreshCw, TerminalSquare, Workflow } from "lucide-react";
+import { MonitorPlay, ArrowUpRight, Bot, GitBranch, GitCompareArrows, Inbox, MessageSquare, Plus, RefreshCw, TerminalSquare, Workflow } from "lucide-react";
 import type { useWorkspaceState } from "../../hooks/useWorkspaceState";
 import { AGENT_PRESETS, type AgentPresetId, type RepoState } from "../../../shared/types";
 import type { FanoutGroup } from "../../../shared/fanout";
@@ -10,14 +10,14 @@ import { Sheet } from "../desk/DeskRail";
 import "../../styles/agents.css";
 
 type Props = {
-  ko:boolean; ws:ReturnType<typeof useWorkspaceState>; data:ReturnType<typeof useAgents>;
+  toggleLive:()=>void; ko:boolean; ws:ReturnType<typeof useWorkspaceState>; data:ReturnType<typeof useAgents>;
   current:RepoState; open:(path:string,agent?:Agent,changes?:boolean)=>void;
   parallel:()=>void; newChat:()=>void; editor:()=>void; launch:(id:AgentPresetId)=>void;
   workflow:()=>void; groups:FanoutGroup[]; compare:(g:FanoutGroup)=>void;
   pick:(tree:Tree,target?:string,file?:string)=>void; ordersFirst:boolean;
 };
 
-export function AgentHub({ko,ws,data,current,open,parallel,newChat,editor,launch,workflow,groups,compare,pick,ordersFirst}:Props) {
+export function AgentHub({toggleLive,ko,ws,data,current,open,parallel,newChat,editor,launch,workflow,groups,compare,pick,ordersFirst}:Props) {
   const t = (en:string,kr:string)=>ko ? kr : en;
   const {agents,inbox,trees,risks,scans,now} = data;
   const [tab,setTab] = useState<"all"|"inbox"|"changes"|"history"|"usage">("all");
@@ -102,6 +102,7 @@ export function AgentHub({ko,ws,data,current,open,parallel,newChat,editor,launch
         <div className="ah-lead"><h1>{t("Agent overview","에이전트 관리")}</h1>
           <small>{ws.repos.length} {t("projects","프로젝트")} · {active} {t("agents running","에이전트 실행 중")} · {risks.length} {t("overlaps","파일 겹침")}</small>
         </div>
+        {window.ide.computer && <button onClick={toggleLive}><MonitorPlay size={14}/>{t("Live view","라이브 뷰")}</button>}
         <button onClick={editor}>{t("Open IDE","IDE 열기")} <ArrowUpRight size={14}/></button>
         <button onClick={workflow}><Workflow size={15}/>{t("Workflow","워크플로")}</button>
         <button className="ah-primary" onClick={()=>setDialog("launch")}><Plus size={15}/>{t("New agent","새 에이전트")}</button>
@@ -190,6 +191,8 @@ export function AgentHub({ko,ws,data,current,open,parallel,newChat,editor,launch
       {!ordersFirst && <button className="desk-item" onClick={()=>{setDialog(null);newChat();}}>
         {t("New chat · Choose an engine before sending","새 채팅 · 보내기 전에 엔진 선택")}</button>}
       {(current.isGit || ordersFirst) && <button className="desk-item" onClick={()=>{setDialog(null);parallel();}}>{ordersFirst ? t("New order","새 주문") : t("Parallel agents in isolated worktrees","병렬 실행 · 작업본 분리")}</button>}
+      {window.ide.computer && current.isGit && <button className="desk-item" onClick={toggleLive}>
+        <MonitorPlay size={16}/>{t("Live view · Separate Linux computers","라이브 뷰 · 독립된 Linux 컴퓨터에서 작업")}</button>}
       <small>{t("Start a terminal here. Sessions in the same folder share files.","현재 폴더에서 터미널을 시작합니다. 같은 폴더의 세션은 파일을 공유합니다.")}</small>
       {AGENT_PRESETS.filter(p=>!ordersFirst || p.id==="shell").map(p=><button key={p.id} className="desk-item" onClick={()=>launch(p.id)}>{p.label}</button>)}
     </Sheet>}

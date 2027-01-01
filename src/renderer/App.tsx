@@ -38,6 +38,7 @@ import { getTrial } from "./features/studio/SafePanel";
 import { Studio } from "./features/studio/Studio";
 import { readBook, key, type Layout, type Space } from "./features/studio/book";
 import "./styles/studio.css";
+import { Computers } from "./features/computers/Computers";
 import { AgentHub } from "./features/agents/AgentHub";
 import { useAgents } from "./features/agents/useAgents";
 import { sharedContext, type Tree } from "./features/agents/model";
@@ -52,7 +53,8 @@ export function App() {
   const [selection,setSelection] = useState<{tree:Tree;target?:string;file?:string}>();
   const pickTree = selection?.tree;
   const [pickCommand,setPickCommand] = useState("");
-  const editor = ()=>setOverview(false);
+  const [live,setLive]=useState(false);
+  const editor = ()=>{setLive(false);setOverview(false);};
   const [book, setBook] = useState(readBook);
   const space = book.spaces.find(s => s.id === book.id)!;
   const [dockLeft, setDockLeft] = useState(space.layout?.dockLeft ?? false);
@@ -211,7 +213,8 @@ export function App() {
   const chat = useChatState(ws.activeWorktreePath);
   const hub = overview && !!ws.activeWorktreePath;
   const agents = useAgents(ws,chat.threads,hub);
-  const toggleHub = ()=>{ if (hub || canLeave()) setOverview(!hub); };
+  const toggleHub = ()=>{ if(live && hub)setLive(false); else if (hub || canLeave()){setLive(false);setOverview(!hub);} };
+  const toggleLive = ()=>{if(hub || canLeave()){setOverview(true);setLive(!(hub && live));}};
   const thoughts = useThoughts(ws.activeWorktreePath);
   const project = useProjectStatus(ws.activeWorktreePath, inspectorOpen && inspectorTab === "thoughts");
   // Say once when another session turns up on this project, instead of at merge time.
@@ -380,9 +383,9 @@ export function App() {
       }
     }
     if (ws.activeWorktreePath) list.unshift({id:"agent-hub",group:strings.groupWorkspace,
-      label:hub ? (lang==="ko"?"IDE 열기":"Open IDE") : (lang==="ko"?"에이전트 관리":"Agent overview"),run:toggleHub});
+      label:hub && !live ? (lang==="ko"?"IDE 열기":"Open IDE") : (lang==="ko"?"에이전트 관리":"Agent overview"),run:toggleHub});
     return list.map(cmd=>cmd.id==="agent-hub" ? cmd : {...cmd,run:()=>{editor();cmd.run();}});
-  }, [hub,ws, splitDirection, strings, stageMode, hasPado, ordersFirst, lang]);
+  }, [hub,live,ws, splitDirection, strings, stageMode, hasPado, ordersFirst, lang]);
 
   const currentRepo = ws.repos.find(r => r.worktrees.some(w => w.path === ws.activeWorktreePath));
   const brief = sharedContext(ws.ledger,currentRepo?.path);
@@ -404,7 +407,7 @@ export function App() {
         <Portal page={page} lang={lang} canOrder={ordersFirst} orderSignal={orderSignal} onPage={setPage} />
       )}
       <div className={"studio-shell" + (basic ? " basic" : "")} style={{ display: page === "work" ? "flex" : "none" }}>
-      <Studio hub={hub} toggleHub={toggleHub} editor={editor} flowSignal={flowSignal}
+      <Studio live={live&&hub} toggleLive={toggleLive} hub={hub&&!live} toggleHub={toggleHub} editor={editor} flowSignal={flowSignal}
         attention={agents.inbox.length+agents.risks.length} brief={brief} request={helpRequest} threads={chat.threads}
         env={()=>setEnvOpen(true)}
         preview={url=>{editor();setPreviewUrl(url);setInspectorOpen(true);setInspectorTab("preview");}}
@@ -417,11 +420,12 @@ export function App() {
           void window.ide.chatSend(thread.id,question,[],[brief,context].filter(Boolean).join("\n\n")).catch(e=>ws.setBannerError(String(e)));
         }}
         basic={basic} toggleMode={() => {
-          savePreference("mode",basic ? "advanced" : "basic"); setBasic(!basic); if (canLeave()) setOverview(!basic);
+          savePreference("mode",basic ? "advanced" : "basic"); setBasic(!basic); if (canLeave()){setLive(false);setOverview(!basic);}
         }} chatting={chat.threads.some(th=>th.busy)} {...{ book, setBook, space, change, layout, arrange, ws, ko, ordersFirst, scheduled }}
         statuses={wtStatus.statuses} groups={fanoutGroups} create={()=>parallel()} add={handleAddRepo}
         compare={setCompareKey} resetTarget={url => { setFileJumpTarget(null); setPreviewUrl(url ?? "http://localhost:3000/"); }} />
-      {hub && currentRepo && <AgentHub key={space.id} {...{ko,ws,ordersFirst,editor}} data={agents} current={currentRepo}
+      {hub && live && currentRepo && <Computers key={space.id} space={space.id} {...{ws,ko,editor}}/>}
+      {hub && !live && currentRepo && <AgentHub toggleLive={toggleLive} key={space.id} {...{ko,ws,ordersFirst,editor}} data={agents} current={currentRepo}
         groups={fanoutGroups} parallel={()=>parallel()} compare={setCompareKey} pick={(tree,target,file)=>{setPickCommand("");setSelection({tree,target,file});}}
         workflow={()=>setFlowSignal(n=>n+1)}
         newChat={()=>{editor();setStageMode("chat");void chat.createThread().catch(e=>ws.setBannerError(String(e)));}}

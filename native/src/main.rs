@@ -6,6 +6,7 @@ mod bridge_js;
 mod chat;
 mod check;
 mod clipboard;
+mod computers;
 mod docs;
 mod env;
 mod git;

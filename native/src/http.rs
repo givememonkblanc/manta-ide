@@ -17,6 +17,7 @@ use crate::security::{constant_time_eq, safe_resolve_inside};
 
 pub struct AppState {
     pub token: String,
+    pub computers: crate::computers::Computers,
     pub dist_dir: PathBuf,
     pub store: Mutex<WorkspaceStore>,
     pub pty: PtyManager,
@@ -41,9 +42,12 @@ impl AppState {
             .unwrap_or_else(|| crate::security::config_dir("manta-ide"))
             .join("chat.json");
         let chat = ChatManager::new(emit, Some(chat_file));
+        let computers = crate::computers::Computers::new(config_dir.clone()
+            .unwrap_or_else(|| crate::security::config_dir("manta-ide")));
         let store = Mutex::new(WorkspaceStore::load(config_dir));
         Arc::new(Self {
             token,
+            computers,
             dist_dir,
             store,
             pty,
@@ -220,6 +224,13 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
     let opt_s = |i: usize| args.get(i).and_then(Json::as_str).filter(|v| !v.is_empty());
 
     match name {
+        "computer" => {
+            let q = args.first().ok_or("Missing desktop request")?;
+            let paths = if matches!(q.get("op").and_then(Json::as_str), Some("create" | "save" | "local")) {
+                st.store.lock().unwrap().repo_paths.clone()
+            } else { Vec::new() };
+            st.computers.handle(q, &paths)
+        }
         "listRepos" => {
             st.renderer_booted.store(true, Ordering::Release);
             Ok(st.store.lock().unwrap().list_repos())

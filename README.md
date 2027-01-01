@@ -137,6 +137,18 @@ In a build from this branch, open a project in Basic mode to see **Agents**. The
 - **Workflow** supports agent nodes alongside checks, branches and joins. Each directly connected agent can pass up to 4,000 characters of its reply. Edit mode requires a separate Git worktree. Run tests separately to verify the result. Exported graphs include node prompts.
 - **Timeline** keeps up to 300 recent state events locally. **Usage** reads explicit `Total tokens` and `Total cost` (USD) fields in agent terminal output when available. These are indicative and may be incomplete.
 
+## Live view for agent computers
+
+Open a Git project in the native app and select **Live view**. Install the Docker CLI and start a Linux container engine first. Check the active Docker context before copying a project. **Prepare Linux image** downloads several GB of desktop tools once. Existing local chats and terminals stay on the host.
+
+1. In **New computer**, choose a worktree, app, CPU and RAM limit. Manta copies a Git archive of the latest commit. This includes committed secrets and excludes uncommitted changes, host sign-ins, Git history and submodule contents.
+2. Try the text editor or terminal offline. **+ App** also launches Firefox, Codex, Claude Code and OpenCode. Cloud agents need network access at creation and a separate sign-in inside the guest. Networking defaults to off. Enabling Docker bridge networking can expose LAN services to the guest.
+3. Drag a grip to rearrange screens, adjust a two-way split with the slider or double-click to enlarge. Enable **Control** on one panel to send input. Use the paste field for composed text. Shift + Esc releases control. Processes keep running during control.
+4. Each project lives in ~/project. Agents can use ~/manta-screen to capture their desktop and xdotool to interact with it. Use **Review** to compare against current local files and apply selected edits to the original worktree. Review supports the first 500 files, UTF-8 text up to 256 KiB each, excluding deletions.
+5. Hiding a screen or closing Manta leaves computers running. Pause freezes all processes. Shutdown keeps saved files and restart relaunches the selected app. Duplicating a stopped computer copies guest credentials too. Bring back needed files before deleting.
+
+Each desktop has its own display, processes, filesystem and clipboard. Containers share a Linux kernel. Use trusted projects and Docker engines. Manta publishes no guest ports and mounts neither the host project nor the Docker socket. Existing sessions remain where they started.
+
 ## Workspaces
 
 Open **All projects** in the top bar. Enter a name and choose **New** for an empty space or **Duplicate** to start with the current projects. Reopen the menu to select folders in the catalog. Removing a folder from a named space leaves its files and other spaces intact.
