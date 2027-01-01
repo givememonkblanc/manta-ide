@@ -1,3 +1,5 @@
+import { Sharing } from "./Sharing";
+import type { Mode } from "../../../shared/sharing";
 import { Managed } from "./Managed";
 import { useEffect, useState } from "react";
 import { Cloud as CloudIcon, Check, ChevronDown, Server } from "lucide-react";
@@ -15,7 +17,7 @@ export function Cloud({ws,current,ko,plan,flow,busy,cloudOpen,watch}:Props) {
   const s=flow.state;
   const hint=plan.recommendation;
   const saved=ws.ledger.cloudTargets?.[s.path];
-  const [managed,chooseManaged]=useState(!!ws.ledger.awsTargets?.[s.path] && !!window.ide.aws);
+  const [mode,choose]=useState<Mode>("local");
   const [target,set]=useState<Target>(()=>saved ?? suggest(current.name,hint));
   const [folderEdited, customFolder]=useState(!!saved);
   const [hosts,list]=useState<string[]>([]);
@@ -112,11 +114,8 @@ export function Cloud({ws,current,ko,plan,flow,busy,cloudOpen,watch}:Props) {
       <small>{hint?.evidence}</small><span>{cloudOpen?t("Use project commands","프로젝트 명령으로 전환"):t("Set up deployment","배포 설정")}</span><ChevronDown size={14}/>
     </button>
     {cloudOpen && <>
-      {window.ide.aws && <div className="dl-line">
-        <button disabled={blocked} aria-pressed={!managed} onClick={()=>chooseManaged(false)}>{t("My PC or server","이 PC · 기존 서버")}</button>
-        <button disabled={blocked} aria-pressed={managed} onClick={()=>chooseManaged(true)}>{t("Create on AWS","AWS 자동 생성")}</button>
-      </div>}
-      {managed ? <Managed {...{ws,current,ko,plan,flow,busy:blocked}}/> : <>
+      {window.ide.share && <Sharing {...{ws,current,ko,plan,flow,mode,choose}} busy={blocked} port={local?target.port:"3000"}/>}
+      {mode==="aws" ? <Managed {...{ws,current,ko,plan,flow,busy:blocked}}/> : mode==="local" && <>
       {hint?.kind==="desktop" && <p>{t("Package the native application as an installer. Select only its web component here.",
         "네이티브 앱은 설치 파일로 배포하세요. 여기서는 웹 구성 요소만 선택할 수 있습니다.")}</p>}
       {hint?.stateful && <p>{t("Database detected. Configure durable storage and backups separately. Rollback only restores the app.",

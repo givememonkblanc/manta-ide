@@ -1,3 +1,4 @@
+import { control, useSharing } from "../delivery/shareSession";
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { MonitorPlay, PanelsTopLeft, ShieldCheck, Columns2, Activity, Boxes, ChevronDown, GitBranch, GitCompareArrows, LayoutPanelLeft, Plus, Workflow, X } from "lucide-react";
 import { checkPassed, formatDuration } from "../../../shared/check";
@@ -36,6 +37,7 @@ interface Props {
 export function Studio({ portal,history,showHistory,live,toggleLive,hub,toggleHub,editor,attention,flowSignal,brief,request,threads,ask,env,resume,preview,basic, toggleMode, chatting, book, setBook, space, change, ws, ko, layout, arrange, groups, statuses,
   ordersFirst, create, add, compare, resetTarget, scheduled }: Props) {
   const t = (en: string, kr: string) => ko ? kr : en;
+  const share=useSharing();
   const [panel, setPanel] = useState<Panel | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -183,6 +185,10 @@ export function Studio({ portal,history,showHistory,live,toggleLive,hub,toggleHu
           onClick={() => setPanel(id)}><Icon size={15}/><span>{titles[id]}</span></button>;
       })}
       </>}
+      {(share.info?.state==="active"||share.info?.state==="starting") && <button className="studio-stop-share"
+        title={share.info.url} disabled={share.waiting} onClick={()=>void control("","stop")}>
+        {share.info.provider==="private"?"Tailscale":share.info.restricted?t("Email PIN","이메일 인증"):t("Public","공개")} · {share.info.port} · {t("Stop sharing","공유 종료")}
+      </button>}
       <select aria-label={t("Interface","화면 모드")} value={basic?"basic":"advanced"} onChange={toggleMode}>
         <option value="basic">{t("Basic","기본 모드")}</option>
         <option value="advanced">{t("Advanced","고급 모드")}</option>

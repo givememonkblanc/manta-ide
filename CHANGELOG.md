@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.5.3]
+
+- Add private Tailscale Serve, online device discovery and temporary Cloudflare links with optional email verification.
+- Dry-run and approve static Workers deployments with the Rust CLI. Keep AWS under Advanced settings.
+- Bundle checked cloudflared binaries and the license in Windows x64 packages.
+
 ## [0.5.2]
 
 - Connect an AWS CLI profile and review public HTTPS releases with the Rust CLI.

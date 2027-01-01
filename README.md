@@ -33,9 +33,20 @@
 
 ---
 
+## Share an app
+
+In **My work → From brief to launch → Suggested environment → Set up deployment**, choose how to use the app.
+
+- **On this PC** keeps local and existing SSH deployments available.
+- **My devices** starts a foreground Tailscale Serve session for an HTTP app running on this PC. Sign in and enable HTTPS and Serve first. Find online devices under **Live → Connect PC or server**. Remote desktops still require verified SSH and Docker.
+- **Share link** creates a temporary Cloudflare Quick Tunnel. Anyone with the link can use the entire app unless you specify an email for a one-time PIN. No SSE. Windows x64 bundles cloudflared. Elsewhere install 2026.9.2 or later.
+- **Publish** deploys static assets with Cloudflare Workers. Install Node.js and Wrangler 4 (`npm install -g wrangler@4`). Check, dry-run, connect the intended account, review again and approve. Publishing may overwrite a Worker with the same name and incur charges.
+
+Only one temporary share runs per desktop. Stop it before reusing the port. Shares close on IDE exit or after one hour. Do not expose admin panels or development secrets. Published Workers remain available independently. See the [Rust CLI guide](https://github.com/givememonkblanc/manta#share-a-running-http-app).
+
 ## Create on AWS (preview)
 
-Open **My work → From brief to launch → Suggested environment → Set up deployment → Create on AWS**. Install [AWS CLI v2](https://aws.amazon.com/cli/), sign in or connect a named profile, and review the account and region. Run all checks and approve the billable resources and files. CloudFormation runs independently after submission. Use **AWS status** to check progress on reopening.
+Open **My work → From brief to launch → Suggested environment → Set up deployment → Advanced settings → Create on AWS**. Install [AWS CLI v2](https://aws.amazon.com/cli/), sign in or connect a named profile, and review the account and region. Run all checks and approve the billable resources and files. CloudFormation runs independently after submission. Use **AWS status** to check progress on reopening.
 
 A private EC2 server behind CloudFront gets a public HTTPS address. Choose an unused hostname in a delegated public Route 53 zone for custom DNS and ACM. Docker services can request a new RDS PostgreSQL instance with seven days of automatic backups. Pause writes before snapshot recovery. The original DB remains billable. See [costs, required permissions, retention and cleanup](https://github.com/givememonkblanc/manta/blob/main/docs/managed-aws.md).
 

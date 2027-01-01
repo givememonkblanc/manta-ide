@@ -59,3 +59,12 @@
 .dl-managed .dl-aws-review p, .dl-managed p, .dl-managed pre { margin:0; }
 .dl-managed pre { padding:8px 12px; background:var(--surface-2); }
 .dl-managed .dl-line select { min-width:0; flex:1; }
+
+.dl-choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(108px,1fr)); gap:6px; }
+.dl-choices button { display:flex; align-items:center; justify-content:center; gap:6px; min-height:36px; }
+.dl-advanced .dl-line { margin-top:8px; }
+.dl-sharebox { display:grid; gap:8px; padding:12px; border:1px solid var(--hairline); border-radius:10px; background:var(--canvas); min-width:0; }
+.dl-sharebox code { overflow-wrap:anywhere; }
+.studio-bar button.studio-stop-share { background:var(--primary-soft); color:var(--primary-text); }
+.mc-add-host select { min-width:0; width:100%; }
+.dl-cloud fieldset p, .dl-sharebox p, .dl-sharebox pre { margin:0; }

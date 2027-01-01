@@ -17,6 +17,8 @@ use crate::security::{constant_time_eq, safe_resolve_inside};
 
 pub struct AppState {
     pub token: String,
+    shares: Mutex<crate::sharing::Shares>,
+    ide_port: std::sync::atomic::AtomicU16,
     pub computers: crate::computers::Computers,
     pub dist_dir: PathBuf,
     pub store: Mutex<WorkspaceStore>,
@@ -47,6 +49,8 @@ impl AppState {
         let store = Mutex::new(WorkspaceStore::load(config_dir));
         Arc::new(Self {
             token,
+            shares: Mutex::default(),
+            ide_port: std::sync::atomic::AtomicU16::new(0),
             computers,
             dist_dir,
             store,
@@ -64,6 +68,7 @@ pub fn start_server(
 ) -> Result<(u16, std::thread::JoinHandle<()>), String> {
     let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| e.to_string())?;
     let bound_port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    state.ide_port.store(bound_port, Ordering::Release);
     let handle = std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             // Terminal output and keystrokes are many tiny writes. With Nagle's algorithm each one
@@ -318,6 +323,32 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
         "deliveryPlan" => {
             require_worktree(st, s(0))?;
             Json::parse(&crate::docs::manta(s(0), &["delivery"])?)
+        }
+        "share" => {
+            let op = s(1);
+            let target = args.get(2).unwrap_or(&Json::Null);
+            if matches!(op, "private" | "quick" | "preview" | "publish") {
+                require_worktree(st, s(0))?;
+            }
+            if matches!(op,"private" | "quick" | "status" | "stop"){
+                return st.shares.lock().unwrap().handle(s(0),op,target,st.ide_port.load(Ordering::Acquire));
+            }
+            if !matches!(op,"tools" | "peers" | "accounts" | "login" | "preview" | "publish") {
+                return Err("Unsupported share request".into());
+            }
+            let mut argv = vec!["share", op];
+            for (key,flag) in [("name","--name"),("folder","--folder"),("account","--account"),
+                ("snapshot","--snapshot"),("digest","--digest")] {
+                if let Some(v)=target.get(key).and_then(Json::as_str) {
+                    if v.is_empty() || v.starts_with('-') || v.len()>512 { return Err(format!("Invalid {key}")); }
+                    argv.extend([flag,v]);
+                }
+            }
+            if matches!(op,"preview" | "publish"){
+                Json::parse(&crate::docs::manta(s(0),&argv)?)
+            }else{
+                Json::parse(&crate::docs::manta(&std::env::temp_dir().to_string_lossy(),&argv)?)
+            }
         }
         "aws" => {
             require_worktree(st, s(0))?;

@@ -108,6 +108,7 @@ export interface IdeApi {
   listAllFiles(worktreePath: string): Promise<string[]>;
   searchFiles(worktreePath: string, query: string): Promise<SearchMatch[]>;
   hasNodeModules?(worktreePath:string): Promise<boolean>;
+  share?(worktreePath:string, op:import("./sharing").Action, target?:import("./sharing").Request): Promise<import("./sharing").Result>;
   aws?(worktreePath: string, op: import("./managed").Op, target: import("./managed").Request): Promise<import("./managed").Reply>;
   cloudHosts?(): Promise<string[]>;
   cloud?(worktreePath: string, op: import("./cloud").Operation, target: import("./cloud").Target): Promise<import("./cloud").Response>;

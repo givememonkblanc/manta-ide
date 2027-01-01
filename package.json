@@ -1,6 +1,6 @@
 {
   "name": "manta-ide",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "private": true,
   "description": "A desktop workspace for Manta coding agents, Git worktrees, terminals and code review.",
   "homepage": "https://github.com/givememonkblanc/manta-ide#readme",

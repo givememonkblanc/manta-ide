@@ -1,3 +1,4 @@
+import { shareError, type Peer } from "../../../shared/sharing";
 import { useState } from "react";
 import { Laptop, Monitor, Server } from "lucide-react";
 import { Sheet } from "../desk/DeskRail";
@@ -15,6 +16,7 @@ export function Hosts({ko,state,close,create}:{
   const t=(en:string,kr:string)=>ko?kr:en;
   const [name,rename]=useState("");
   const [alias,choose]=useState("");
+  const [peers,setPeers]=useState<Peer[]>();
   const [kind,select]=useState<"pc"|"server">("pc");
   const [busy,wait]=useState("");
   const [error,report]=useState("");
@@ -23,12 +25,18 @@ export function Hosts({ko,state,close,create}:{
     if(busy)return;
     wait(op);report("");confirm("");
     try{
+      if(op==="peers"){
+        setPeers(undefined);
+        const data=await window.ide.share!("","peers");
+        setPeers(data.peers??[]);
+        return;
+      }
       if(op==="addHost"){
         await rpc(op,{name:name.trim()||alias.trim(),alias:alias.trim(),kind});
         rename("");choose("");
       }else if(op!=="list")await rpc(op,{host});
       void state.refresh();
-    }catch(e){report(String(e));}
+    }catch(e){report(op==="peers"?shareError(e,ko):String(e));}
     finally{wait("");}
   };
   const status=(h:HostStatus)=>!h.enabled?t("Disconnected","연결 해제됨"):
@@ -65,6 +73,18 @@ export function Hosts({ko,state,close,create}:{
       <button aria-pressed={kind==="pc"} onClick={()=>select("pc")}><Laptop size={15}/>{t("Another PC","별도 PC")}</button>
       <button aria-pressed={kind==="server"} onClick={()=>select("server")}><Server size={15}/>{t("Remote server","원격 서버")}</button>
     </div>
+    {window.ide.share && <>
+      <button disabled={!!busy} onClick={()=>act("peers")}>{t("Find Tailscale devices","Tailscale 기기 찾기")}</button>
+      {peers && (peers.length ? <label className="mc-field">{t("Online devices","온라인 기기")}
+        <select value={peers.some(peer=>peer.alias===alias)?alias:""} onChange={e=>{
+          const peer=peers.find(v=>v.alias===e.target.value);
+          if(peer){choose(peer.alias);rename(peer.name);}
+        }}>
+          <option value="">{t("Choose a computer","컴퓨터 선택")}</option>
+          {peers.map(peer=><option key={peer.alias} value={peer.alias}>{peer.name} · {peer.alias}</option>)}
+        </select>
+      </label> : <small>{t("No other device online.","현재 연결된 다른 기기가 없습니다.")}</small>)}
+    </>}
     <label className="mc-field">{t("SSH host or alias","SSH 호스트 또는 별칭")}
       <input value={alias} maxLength={128} placeholder={kind==="pc"?"office-pc":"build-server"} onChange={e=>choose(e.target.value)}/></label>
     <label className="mc-field">{t("Display name (optional)","표시 이름 · 선택")}

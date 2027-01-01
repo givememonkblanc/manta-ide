@@ -15,6 +15,7 @@ mod http;
 mod json;
 mod pado;
 mod security;
+mod sharing;
 mod terminal;
 mod webview;
 

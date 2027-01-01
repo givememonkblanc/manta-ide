@@ -64,6 +64,23 @@ def verify_pe_x64(path: Path, label: str) -> None:
             raise SystemExit(f"{label}: expected an x64 Windows PE binary ({path})")
 
 
+def bundle_quick_tunnel(bin_dir: Path) -> None:
+    version = "2026.12.2"
+    providers = bin_dir / "providers"
+    providers.mkdir(exist_ok=True)
+    for name, url, expected in [
+        ("cloudflared.exe", f"https://github.com/cloudflare/cloudflared/releases/download/{version}/cloudflared-windows-amd64.exe",
+         "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264"),
+        ("cloudflared-LICENSE.txt", f"https://raw.githubusercontent.com/cloudflare/cloudflared/{version}/LICENSE",
+         "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"),
+    ]:
+        dest = providers / name
+        urllib.request.urlretrieve(url, dest)
+        if sha256_file(dest) != expected:
+            raise SystemExit(f"Unverified Cloudflare asset: {name}")
+    verify_pe_x64(providers / "cloudflared.exe", "cloudflared")
+
+
 def bundle_local_supervisor(work: Path, bin_dir: Path) -> None:
     # The official Windows embeddable distribution includes LICENSE.txt.
     version = "3.14.11"
@@ -181,6 +198,7 @@ def main() -> None:
                 bin_dir.mkdir(parents=True, exist_ok=True)
                 (bin_dir / "manta-cli.lock.json").write_text(json.dumps(read_lock(), indent=2) + "\n", encoding="utf-8")
                 bundle_local_supervisor(work, bin_dir)
+                bundle_quick_tunnel(bin_dir)
                 shutil.copy2(args.cli, bin_dir / "manta.exe")
                 # `pado` is built beside `manta` from the same package; the IDE's groupware pages ask it.
                 pado = args.cli.with_name("pado.exe")
