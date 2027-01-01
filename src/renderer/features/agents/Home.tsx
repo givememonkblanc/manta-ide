@@ -1,3 +1,4 @@
+import { Delivery } from "../delivery/Delivery";
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Search, MonitorPlay, ChevronRight, GitCompareArrows, MessageSquare, TerminalSquare } from "lucide-react";
 import { ProjectPicker } from "./ProjectPicker";
@@ -19,6 +20,7 @@ export function Home(props:DeskProps){
   const {ko,page,home,ws,current,data,open,labels,stop,computers,pick,compare,groups,blocked,ordersFirst}=props;
   const t=(en:string,kr:string)=>ko?kr:en;
   const {items,acceptedFiles,inspect}=useWork();
+  const [intent,plan]=useState<{root:string;draft:string}>();
   const [focus,select]=useState("");
   const [busy,lock]=useState(false);
   const [more,expand]=useState(false);
@@ -86,7 +88,8 @@ export function Home(props:DeskProps){
         {live && !!active.length && <small>{t("Local sessions","로컬 세션")} · {active.length}</small>}
         {history && <label className="work-search"><Search size={16}/><input type="search" aria-label={t("Search history","기록 검색")} value={query} onChange={e=>search(e.target.value)} placeholder={t("Search history","작업·AI·파일 검색")}/></label>}
       </header>}
-      <div hidden={page!=="work"}><Compose key={current.path} {...props}/></div>
+      <div hidden={page!=="work"}><Compose key={current.path} {...props} plan={draft=>plan({root:current.path,draft})}/></div>
+      <Delivery {...props} intent={intent?.root===current.path?intent:undefined} consumed={()=>plan(undefined)}/>
       {history?<Records key={current.path} {...props} copies={copies} query={query} select={select}/>:
         live?<>
           {!!active.length && <section className="home-list" aria-label={t("Local sessions","로컬 세션")}>{active.map(session)}</section>}

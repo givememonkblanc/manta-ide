@@ -108,6 +108,7 @@ export interface IdeApi {
   listAllFiles(worktreePath: string): Promise<string[]>;
   searchFiles(worktreePath: string, query: string): Promise<SearchMatch[]>;
   hasNodeModules?(worktreePath:string): Promise<boolean>;
+  deliveryPlan?(worktreePath: string): Promise<import("./delivery").Plan>;
   listTasks(worktreePath: string): Promise<WorkspaceTask[]>;
   runTask(worktreePath: string, task: WorkspaceTask, direct?: boolean): Promise<TerminalSessionInfo>;
   readFile(worktreePath: string, relPath: string): Promise<{ content: string; truncated: boolean }>;

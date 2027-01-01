@@ -33,6 +33,19 @@
 
 ---
 
+## From brief to launch
+
+Use **My work → From brief to launch** to set acceptance criteria, select a worktree and optionally ask an AI to implement the brief on a separate copy.
+Review the commands, then run functional QA, load and edge cases, defensive security checks, adversarial review and build.
+A missing command blocks verification. For independent review, a fresh AI session must respond with PASS and supporting evidence.
+Optional repair runs once on a separate copy, then every gate runs again. Review any changed commands.
+
+Approving deployment checks the current Git source snapshot, runs your deploy command and checks health.
+Enable one-minute monitoring while the panel is open. A failed health check stops monitoring and offers manual rollback when configured.
+History stores step receipts, excluding prompts and raw output. Reopen the same worktree to check a previous deployment with an unchanged profile.
+Only run trusted project commands. Keep secrets outside the profile and test against controlled fixtures.
+The snapshot excludes ignored artifacts. Use immutable builds for production. [Try the offline exercise](examples/delivery).
+
 ## Try it without an API key
 
 These commands verify the latest stable IDE release with its matching Manta CLI and Pado. Before the first paired release, build from source or use a verified local installer. Set `MANTA_IDE_TAG` to select a specific paired release.

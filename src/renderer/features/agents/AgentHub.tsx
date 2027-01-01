@@ -1,3 +1,4 @@
+import { Delivery } from "../delivery/Delivery";
 import { useEffect, useState } from "react";
 import { MonitorPlay, ArrowUpRight, Bot, GitBranch, GitCompareArrows, Inbox, MessageSquare, Plus, RefreshCw, TerminalSquare, Workflow } from "lucide-react";
 import type { useWorkspaceState } from "../../hooks/useWorkspaceState";
@@ -122,6 +123,7 @@ export function AgentHub({fleetState,page,env,home,computers,blocked,desktop,tog
         <button onClick={workflow}><Workflow size={15}/>{t("Workflow","워크플로")}</button>
         <button className="ah-primary" onClick={()=>setDialog("launch")}><Plus size={15}/>{t("New agent","새 에이전트")}</button>
       </header>
+      <Delivery {...{current,ws,ko,page,open,data,pick}}/>
       <div className="ah-project">
         <GitBranch size={15}/><select value={ws.activeWorktreePath ?? ""} aria-label={t("Launch in","실행 위치")}
           onChange={e=>ws.setActiveWorktreePath(e.target.value)}>

@@ -1,0 +1,37 @@
+.delivery {
+  border: 1px solid var(--hairline-strong);
+  border-radius: 14px;
+  background: var(--surface-1);
+  padding: 12px 16px;
+  margin: 12px 0;
+  min-width: 0;
+}
+.delivery button.dl-heading {
+  display: flex; width: 100%; padding: 3px 0; border: 0; gap: 10px;
+  align-items: center; text-align: left; background: transparent; color: var(--ink);
+}
+.dl-heading strong { font-size: 14px; flex-shrink: 0; }
+.dl-heading span { color: var(--ink-subtle); flex: 1; text-align: right; }
+.delivery:is([data-phase=ready],[data-phase=live]) .dl-heading span,
+.dl-gates [data-mark=pass] { color: var(--primary-text); }
+.delivery:is([data-phase=incident],[data-phase=failed]) .dl-heading span,
+.delivery [role=alert], .dl-gates [data-mark=fail] { color: var(--amber); }
+.dl-body, .delivery fieldset, .dl-commands[open] { display: grid; gap: 12px; min-width: 0; }
+.dl-body { margin-top: 14px; border-top: 1px solid var(--hairline); padding-top: 14px; }
+.delivery fieldset { border: 0; padding: 0; margin: 0; }
+.delivery label { display: grid; gap: 5px; font-size: 12px; color: var(--ink-muted); }
+.delivery textarea, .delivery input:not([type=checkbox]) {
+  border: 1px solid var(--hairline-strong); border-radius: 8px;
+  padding: 8px 10px; resize: vertical; font: 13px/1.5 var(--font-ui);
+  color: var(--ink); background: var(--canvas); min-width: 0;
+}
+.dl-line, .dl-line label, .dl-gates { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dl-line select { max-width: 100%; }
+.dl-line button { display: inline-flex; align-items: center; gap: 5px; }
+.dl-gates span { padding: 5px 8px; border-radius: 6px; font-size: 12px; background: var(--surface-2); color: var(--ink-muted); }
+.dl-gates [data-mark=active] { background: var(--primary-soft); color: var(--primary-text); }
+.delivery summary { cursor: pointer; padding: 4px 0; color: var(--ink-muted); }
+.dl-commands label { grid-template-columns: minmax(90px, 22%) 1fr; align-items: center; }
+.dl-results { max-height: 270px; overflow: auto; border-top: 1px solid var(--hairline); }
+.dl-results pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--canvas); padding: 10px; }
+.delivery p { overflow-wrap: anywhere; }

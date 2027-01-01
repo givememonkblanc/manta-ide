@@ -4,6 +4,11 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.5.0]
+
+- Connect a brief, isolated implementation, five verification gates, one bounded repair, approved deployment and health checks in the existing workspace.
+- Add Manta CLI 0.3.3 project plans, source drift detection, delivery receipts and a local rollback exercise.
+
 ## [0.4.3]
 
 - Install the matching Manta CLI and Pado with the IDE and check compatibility on startup.

@@ -84,6 +84,7 @@ pub fn render_bridge_js(token: &str) -> String {
     listDir: (w, rel) => call("listDir", [w, rel || ""]),
     listAllFiles: (w) => call("listAllFiles", [w]),
     searchFiles: (w, q) => call("searchFiles", [w, q]),
+    deliveryPlan: (w) => call("deliveryPlan", [w]),
     listTasks: (w) => call("listTasks", [w]),
     runTask: (w, t) => call("runTask", [w, t]),
     readFile: (w, rel) => call("readFile", [w, rel]),

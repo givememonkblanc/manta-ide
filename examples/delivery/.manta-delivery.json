@@ -1,0 +1,15 @@
+{
+  "spec": "Publish the task dashboard. Show all open tasks and exclude private notes.",
+  "target": "Local preview · .preview/index.html",
+  "commands": {
+    "qa": "node pipeline.mjs qa",
+    "stress": "node pipeline.mjs stress",
+    "security": "node pipeline.mjs security",
+    "review": "node pipeline.mjs review",
+    "build": "node pipeline.mjs build",
+    "fix": "node pipeline.mjs fix",
+    "deploy": "node pipeline.mjs deploy",
+    "health": "node pipeline.mjs health",
+    "rollback": "node pipeline.mjs rollback"
+  }
+}

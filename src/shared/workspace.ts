@@ -114,6 +114,7 @@ export interface WorkCopy {
 
 export interface UiLayoutState {
   agents?: {
+    releases?: import("./delivery").Receipt[];
     copies?: WorkCopy[];
     acceptedFiles?: import("./handoff").Handoff[];
     handoffs?: import('./handoff').Handoff[];

@@ -6,7 +6,7 @@ import { sharedContext } from "./model";
 import { available, saveCopy, type Connection } from "./workPlan";
 import type { DeskProps } from "./Home";
 
-export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,parallel}:DeskProps){
+export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,parallel,plan}:DeskProps & {plan:(draft:string)=>void}){
   const t=(en:string,kr:string)=>ko?kr:en;
   const [prompt,write]=useState("");
   const [info,connect]=useState<Connection>();
@@ -74,6 +74,8 @@ export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,paral
       placeholder={t("Role (optional). Blank sends the shared task.","역할을 적어 주세요. 비워 두면 공통 요청만 전달합니다.")} onChange={e=>assign({...roles,[a.id]:e.target.value})}/></label>)}
     <footer><span title={base.branch}><GitBranch size={14}/>{base.branch}</span>
       <small>{t("Each AI edits its own copy. Review before applying.","AI마다 별도 Git 작업본에서 수정하고 검토 후 원본에 반영해요.")}</small>
+      {prompt.trim() && typeof window !== "undefined" && window.ide?.deliveryPlan && <button disabled={busy} onClick={()=>plan(prompt.trim())}>
+        {t("Use as release brief","출시 명세로 이어가기")}</button>}
       <button className="ah-primary" disabled={!prompt.trim() || !agents.length || busy} onClick={()=>void start()}>
         {busy?t("Starting…","준비 중…"):agents.length>1?agents.length+t(" AIs · Start","개 AI로 시작"):t("Start","작업 시작")}<ArrowUpRight size={15}/></button></footer>
     {!!base.dirtyCount && <button className="original-changes" onClick={()=>open(base.path,undefined,true)}>

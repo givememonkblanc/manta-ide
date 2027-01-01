@@ -11,7 +11,7 @@ use std::process::Command;
 use crate::json::Json;
 use crate::security::hide_console_window;
 
-fn manta(worktree: &str, args: &[&str]) -> Result<String, String> {
+pub(crate) fn manta(worktree: &str, args: &[&str]) -> Result<String, String> {
     let bin = crate::terminal::resolve_manta_bin();
     let mut cmd = Command::new(&bin);
     cmd.args(args).current_dir(worktree);

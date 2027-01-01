@@ -286,6 +286,14 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
         "listDir" => git::list_dir(s(0), s(1)),
         "listAllFiles" => Ok(Json::Arr(git::list_all_files(s(0)).into_iter().map(Json::Str).collect())),
         "searchFiles" => Ok(git::search_files(s(0), s(1))),
+        "deliveryPlan" => {
+            let repos = st.store.lock().unwrap().list_repos();
+            let allowed = repos.as_arr().into_iter().flatten()
+                .filter_map(|repo| repo.get("worktrees").and_then(Json::as_arr))
+                .flatten().any(|tree| tree.get("path").and_then(Json::as_str) == Some(s(0)));
+            if !allowed { return Err("Select a registered worktree".into()); }
+            Json::parse(&crate::docs::manta(s(0), &["delivery"])?)
+        }
         "listTasks" => Ok(git::list_tasks(s(0))),
         "runTask" => {
             let wt = s(0);
