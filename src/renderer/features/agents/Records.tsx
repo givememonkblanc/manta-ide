@@ -23,11 +23,11 @@ export function Records({ko,ws,data,current,labels,open,copies,query,select}:Des
   for(const tree of current.worktrees){
     const path=tree.path;
     const copy=copies.find(c=>c.path===path);
-    const check=lastCheck(path);
+    const check=lastCheck(path) ?? copy?.check;
     const files=data.scans.find(s=>s.tree.path===path)?.files.join(", ") ?? "";
     const agents=data.agents.filter(a=>a.path===path);
     const review=<button onClick={()=>copy?select(path):open(path,undefined,true)}>{copy?.undo?t("Review / restore","반영 확인·복원"):t("Changes","변경 확인")}</button>;
-    const summary=check?(check.passed?t("Passed","검사 통과"):t("Failed","검사 실패"))+" · "+check.command+" · "+check.duration+" ms":"";
+    const summary=check?(check.passed?t("Passed","검사 통과"):t("Failed","검사 실패"))+("command" in check?" · "+check.command:"")+" · "+check.duration+" ms":"";
     const agent=copy && agents[0];
     if(copy){
       const status=copy.restored?t("Restored","복원 완료"):copy.undo?t("Applied","원본 반영 완료"):

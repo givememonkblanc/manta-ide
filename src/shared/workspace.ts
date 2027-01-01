@@ -103,8 +103,16 @@ export type InspectorTabId = "changes" | "files" | "preview" | "thoughts";
 
 export type SplitDirection = "horizontal" | "vertical";
 
+/** No prompts, check output or credentials in the on-disk work index. */
+export interface WorkCopy {
+  root:string; path:string; branch:string; base:string; start:string;
+  time:number; label:string; applied?:number; restored?:number; undo?:UndoMergeParams;
+  check?:{head:string;passed:boolean;duration:number;time:number};
+}
+
 export interface UiLayoutState {
   agents?: {
+    copies?: WorkCopy[];
     handoffs?: import('./handoff').Handoff[];
     desktops?: Record<string,{columns:number;order:string[];hidden:string[];split:number}>;
     briefs: Record<string,{text:string; enabled:boolean}>;

@@ -27,7 +27,7 @@ export function Home(props:DeskProps){
   const {agents,inbox,risks,trees}=data;
   const project=trees.filter(w=>w.repo.path===current.path);
   const paths=new Set(project.map(w=>w.path));
-  const copies=project.flatMap(w=>readCopy(current.path,w.path,w.branch)??[]);
+  const copies=project.flatMap(w=>readCopy(ws.ledger,current.path,w.path,w.branch)??[]);
   const byPath=(path:string)=>copies.find(c=>c.path===path);
   const trial=byPath(focus);
   const [query,search]=useState("");
@@ -71,7 +71,7 @@ export function Home(props:DeskProps){
   const changed=project.filter(w=>!w.isMain && !byPath(w.path)?.undo &&
     (data.scans.some(s=>s.tree.path===w.path && s.files.length) || (byPath(w.path) && !local.some(a=>a.path===w.path))));
   const overlaps=risks.filter(r=>paths.has(r.trees[0].path) && !hidden.includes(r));
-  const record=(copy:WorkCopy)=>saveCopy(current.path,copy);
+  const record=(copy:WorkCopy)=>ws.setLedger(prev=>saveCopy(prev,copy));
   const grid=live && (requested || remote) && computers;
   return <>
     <div className={"ah-inner home work-desk"+(grid?" with-grid":"")}>
@@ -113,6 +113,7 @@ export function Home(props:DeskProps){
     {trial && <Sheet title={trial.label+" · "+t("Review","변경 검토")} locked={busy} close={()=>{if(!busy)select("");}}>
       <SafePanel guided repo={current} trial={trial} ko={ko} busy={busy} lock={lock}
         blocked={ordersFirst || blocked || active.some(a=>a.path===focus || a.path===current.path)}
+        checked={check=>record({...trial,check})}
         refresh={async()=>{await ws.refreshRepos();data.refresh();}} open={path=>open(path,undefined,true)}
         close={()=>select("")} visual={()=>{}} record={s=>record({...trial,...s,...(s.undo?{applied:Date.now(),restored:undefined}:{restored:Date.now()})})}/>
     </Sheet>}

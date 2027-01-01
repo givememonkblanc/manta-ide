@@ -14,12 +14,13 @@ export function getTrial(repo:RepoState):Trial | undefined {
   } catch { /* Unavailable profile. */ }
 }
 type Props = {
+  checked?:(check:NonNullable<import("../../../shared/workspace").WorkCopy["check"]>)=>void;
   guided?:boolean; repo:RepoState; trial?:Trial; ko:boolean; blocked:boolean; busy:boolean;
   lock:(v:boolean)=>void; refresh:()=>Promise<void>; open:(path:string)=>void;
   close:()=>void; record:(s:Trial)=>void; visual:()=>void;
 };
 
-export function SafePanel({guided,close,repo,trial,ko,blocked,busy,lock,refresh,open,record,visual}:Props) {
+export function SafePanel({guided,checked,close,repo,trial,ko,blocked,busy,lock,refresh,open,record,visual}:Props) {
   const t=(en:string,kr:string)=>ko?kr:en;
   const work=useWork();
   const base=repo.worktrees.find(w=>w.isMain);
@@ -97,6 +98,7 @@ export function SafePanel({guided,close,repo,trial,ko,blocked,busy,lock,refresh,
     const ok=checkPassed(result);
     setLog((ok?t("Passed","통과"):t("Failed","실패"))+" · "+result.durationMs+" ms\n"+result.output);
     await cleanPair(copy.head);
+    checked?.({head:copy.head,passed:ok,time:Date.now(),duration:result.durationMs});
     if (ok) setTested(copy.head);
   };
   const save=async()=>{

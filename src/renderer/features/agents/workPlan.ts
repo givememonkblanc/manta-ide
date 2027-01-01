@@ -3,7 +3,9 @@ import type { FanoutAgent } from "../../../shared/fanout";
 import { readable } from "../../../shared/selectiveMerge";
 import { threeWay } from "../../../shared/threeWay";
 import type { Handoff } from "../../../shared/handoff";
-import type { Trial } from "../studio/guided";
+import type { WorkCopy } from "../../../shared/workspace";
+import type { Ledger } from "./model";
+export type { WorkCopy } from "../../../shared/workspace";
 import type { Overlap } from "./model";
 
 export type Connection=Awaited<ReturnType<NonNullable<IdeApi["checkModelConnection"]>>>;
@@ -19,16 +21,15 @@ export function available(info?:Connection):FanoutAgent[]{
   return agents;
 }
 
-export type WorkCopy=Trial & {time:number; label:string; applied?:number; restored?:number};
-const key=(root:string,path:string)=>"manta.work.v1."+JSON.stringify([root,path]);
-export function readCopy(root:string,path:string,branch:string|null){
-  try{
-    const copy:WorkCopy=JSON.parse(localStorage.getItem(key(root,path)) || "null");
-    if(copy?.path===path && copy.branch===branch && branch?.startsWith("fanout/") && copy.start && copy.base) return copy;
-  }catch{ /* Keep manual review available if profile storage is unavailable. */ }
+// The desktop host can change its loopback port between launches. Use the
+// workspace ledger, which travels with the profile, instead of origin storage.
+export function readCopy(ledger:Ledger,root:string,path:string,branch:string){
+  if(!branch.startsWith("fanout/") || !Array.isArray(ledger.copies))return;
+  return ledger.copies.find(c=>c.root===root && c.path===path && c.branch===branch && c.start && c.base);
 }
-export function saveCopy(root:string,copy:WorkCopy){
-  localStorage.setItem(key(root,copy.path),JSON.stringify(copy));
+export function saveCopy(ledger:Ledger,copy:WorkCopy):Ledger{
+  const previous=ledger.copies ?? [];
+  return {...ledger,copies:[copy,...previous.filter(c=>c.root!==copy.root || c.path!==copy.path)].slice(0,500)};
 }
 
 // A handoff is only a hint. Recheck the exact pair and file after each scan:

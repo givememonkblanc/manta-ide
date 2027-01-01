@@ -43,15 +43,13 @@ export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,paral
       const latest=(await api.listRepos()).find(r=>r.path===current.path)?.worktrees.find(w=>w.isMain);
       if(latest?.head!==base.head || latest.branch!==base.branch || (await api.gitStatus(base.path)).length)
         throw Error(t("Original changed. Review and commit pending files first.","원본이 변경됐어요. 원본에서 변경 파일을 확인하고 커밋한 뒤 다시 시작하세요."));
-      const probe="manta.work.storage.probe";
-      localStorage.setItem(probe,"1");
-      localStorage.removeItem(probe);
       const group=uniqueGroupName("work-"+Date.now().toString(36),await api.listBranches(current.path));
       const results=await runFanout(api,{repoPath:current.path,baseRef:base.head,group,prompt:prompt.trim(),agents,
         assignments:agents.length>1 || agents[0].id.endsWith("-2")?roles:undefined,brief:sharedContext(ws.ledger,current.path)},
         {onSendError:(agent,e)=>ws.setBannerError(agent.label+" · "+String(e))});
       for(const {agent,worktreePath:path} of results) if(path){
-        saveCopy(current.path,{path,branch:fanoutBranch(group,agent.id),base:base.branch,start:base.head,time:Date.now(),label:agent.label});
+        const copy={root:current.path,path,branch:fanoutBranch(group,agent.id),base:base.branch,start:base.head,time:Date.now(),label:agent.label};
+        ws.setLedger(prev=>saveCopy(prev,copy));
       }
       const failed=results.filter(r=>r.error);
       if(failed.length){
