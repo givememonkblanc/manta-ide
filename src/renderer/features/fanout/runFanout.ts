@@ -16,6 +16,7 @@ export interface FanoutRequest {
   prompt: string;
   assignments?: Record<string,string>;
   brief?:string;
+  padoSource?:string;
   agents: FanoutAgent[];
 }
 
@@ -131,7 +132,8 @@ export async function runFanout(
       const assignment = req.assignments?.[agent.id]?.trim();
       const prompt = [assignment,req.prompt].filter(Boolean).join("\n\n");
       if (agent.kind === "chat") {
-        const thread = await api.chatCreate(createdPath, agent.target as ChatBackendId, "build");
+        const thread = await api.chatCreate(createdPath, agent.target as ChatBackendId, "build",
+          agent.target === "team" ? req.padoSource : undefined);
         // Not awaited to completion: the turn streams while the next agent is being set up.
         void api.chatSend(thread.id,prompt,[],req.brief).catch(e=>opts.onSendError?.(agent,e));
       } else {

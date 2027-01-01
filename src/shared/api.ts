@@ -189,7 +189,9 @@ export interface IdeApi {
 
   // Modern Web-Style Structured Agent Chat
   chatList(worktreePath?: string): Promise<ChatThread[]>;
-  chatCreate(worktreePath: string, backend?: ChatBackendId, mode?: ChatMode): Promise<ChatThread>;
+  padoCommands?(name?:string): Promise<Array<{engine:string;installed:boolean;managed:boolean}> | {agent:string;matches:string[]}>;
+  teamSources?(worktreePath: string): Promise<Array<{link:string; label:string; preview:string}>>;
+  chatCreate(worktreePath: string, backend?: ChatBackendId, mode?: ChatMode, padoSource?: string): Promise<ChatThread>;
   chatSetMode(threadId: string, mode: ChatMode): Promise<ChatThread | null>;
   /** `context` goes to the agent ahead of the text but is not shown as part of the message. */
   chatSend(threadId: string, text: string, images?: ChatImageAttachment[], context?: string): Promise<ChatThread>;

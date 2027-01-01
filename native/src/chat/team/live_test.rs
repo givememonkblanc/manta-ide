@@ -191,6 +191,7 @@ test('add, trim and toggle without mutation',()=>{
         &turn,
         &[goal.into()],
         goal,
+        None,
         Some(&store),
         |s| eprintln!("{s}"),
         |t| {

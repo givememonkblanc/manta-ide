@@ -14,8 +14,8 @@ function fakeApi(failOn?: string) {
       if (failOn && p.branchName.endsWith(failOn)) throw new Error("branch exists");
       return { repos: [], createdPath: `/w/${p.branchName.replace(/\//g, "-")}` };
     },
-    chatCreate: async (wt: string, backend?: string, mode?: string) => {
-      calls.push(`chatCreate ${wt} ${backend} ${mode}`);
+    chatCreate: async (wt: string, backend?: string, mode?: string, source?:string) => {
+      calls.push(`chatCreate ${wt} ${backend} ${mode}`+(source?" "+source:""));
       return { id: "thread-1" };
     },
     chatSend: async (id: string, text: string) => {
@@ -34,6 +34,13 @@ function fakeApi(failOn?: string) {
 }
 
 describe("runFanout", () => {
+  test("only the team thread receives a selected CLI task, outside the user prompt",async()=>{
+    const {api,calls}=fakeApi();
+    await runFanout(api,{repoPath:"/r",baseRef:"main",group:"g",prompt:"Continue",padoSource:"chosen",
+      agents:[{id:"team",kind:"chat",label:"Team",target:"team"},chat]});
+    expect(calls.filter(x=>x.includes("chosen"))).toEqual(["chatCreate /w/fanout-g-team team build chosen"]);
+    expect(calls.filter(x=>x==="chatSend thread-1 Continue")).toHaveLength(2);
+  });
   test("creates a worktree per agent from the same base and sends the prompt to each", async () => {
     const { api, calls } = fakeApi();
     const scheduled: Array<() => void> = [];

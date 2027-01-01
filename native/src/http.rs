@@ -511,7 +511,12 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
             Ok(Json::Null)
         }
         "chatList" => Ok(st.chat.list(opt_s(0))),
-        "chatCreate" => Ok(st.chat.create(s(0), s(1), s(2))),
+        "padoCommands" => crate::pado::help_index(s(0)),
+        "teamSources" => crate::chat::team_sources(s(0)),
+        "chatCreate" => Ok(match opt_s(3) {
+            Some(link) => st.chat.create_linked(s(0), s(1), s(2), Some(link)),
+            None => st.chat.create(s(0), s(1), s(2)),
+        }),
         "chatSetMode" => Ok(st.chat.set_mode(s(0), s(1))),
         // args: threadId, text, images (unused by the native shell), hidden context
         "chatSend" => st.chat.send_with_context(s(0), s(1), opt_s(3)),

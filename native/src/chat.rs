@@ -5,6 +5,7 @@
 //! `tool_call` / `tool_call_update` cards, and cleanly disposes child processes on cancel/delete/exit.
 
 mod team;
+pub(crate) use team::team_sources;
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -61,6 +62,7 @@ struct ChatThread {
     /// history so the conversation can be picked up again after a restart or after its idle
     /// process was shut down.
     agent_session: Option<String>,
+    pado_source: Option<String>,
 }
 
 // The protocol lock stays held while reading stdout. Stop must also work
@@ -656,6 +658,10 @@ impl ChatManager {
     }
 
     pub fn create(&self, worktree_path: &str, backend: &str, mode: &str) -> Json {
+        self.create_linked(worktree_path, backend, mode, None)
+    }
+
+    pub fn create_linked(&self, worktree_path: &str, backend: &str, mode: &str, source: Option<&str>) -> Json {
         let id = self.next_id("chat");
         let count = {
             let guard = self.threads.lock().unwrap();
@@ -672,6 +678,7 @@ impl ChatManager {
             messages: Vec::new(),
             restored: false,
             agent_session: None,
+            pado_source: source.filter(|_| backend == team::ID).map(str::to_owned),
         };
         let snap = thread_to_json(&thread);
         self.threads.lock().unwrap().insert(id.clone(), thread);
@@ -819,6 +826,7 @@ impl ChatManager {
         if backend != "manta-codex" && DirectCli::for_backend(&backend).is_none() {
             acp_turns.lock().unwrap().insert(thread_id.to_owned(), Arc::clone(&turn));
         }
+        let source = snap.get("padoSource").and_then(Json::as_str).map(str::to_owned);
         self.persist(); // the prompt is saved right away, so a crash mid-turn does not lose it
         self.emit_thread("thread-updated", thread_id, snap.clone());
 
@@ -888,7 +896,7 @@ impl ChatManager {
             let res = if backend == team::ID {
                 let requests: Vec<String> = threads.lock().unwrap().get(&tid).into_iter()
                     .flat_map(|t| &t.messages).filter(|m| m.role == "user").map(|m| m.content.clone()).collect();
-                team::run(&worktree, &tid, &turn, &requests, &prompt, store.as_deref(), emit_delta, emit_tool)
+                team::run(&worktree, &tid, &turn, &requests, &prompt, source.as_deref(), store.as_deref(), emit_delta, emit_tool)
             } else if backend == "manta-codex" {
                 run_codex_oneshot(&mode, &worktree, &prompt, &tid, &active_oneshot, emit_delta, emit_tool)
             } else if let Some(cli) = DirectCli::for_backend(&backend) {
@@ -1460,14 +1468,14 @@ fn run_direct_cli_turn(
     let mut produced = false;
     let first = direct_cli_attempt(
         cli, mode, cwd, prompt, tid, active_oneshot, resume.as_deref(),
-        &mut on_session, &mut on_delta, &mut on_tool_call, &mut produced, None,
+        &mut on_session, &mut on_delta, &mut on_tool_call, &mut produced, None, None,
     );
     // A stale id (session deleted, CLI reinstalled) fails before any output. Start over once.
     if first.is_err() && resume.is_some() && !produced {
         on_delta(RESUME_FAILED_NOTE);
         return direct_cli_attempt(
             cli, mode, cwd, prompt, tid, active_oneshot, None,
-            &mut on_session, &mut on_delta, &mut on_tool_call, &mut produced, None,
+            &mut on_session, &mut on_delta, &mut on_tool_call, &mut produced, None, None,
         );
     }
     first
@@ -1487,11 +1495,12 @@ fn direct_cli_attempt(
     on_tool_call: &mut dyn FnMut(ChatToolCall),
     produced: &mut bool,
     turn: Option<&AcpTurn>,
+    launch: Option<&[String]>,
 ) -> Result<(), String> {
     let program = crate::terminal::resolve_cli_path(cli.program());
     let mut command = Command::new(&program);
     command
-        .args(cli.args(mode, session))
+        .args(launch.map(|args|args.to_vec()).unwrap_or_else(||cli.args(mode, session)))
         .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -1688,6 +1697,9 @@ fn thread_to_json(t: &ChatThread) -> Json {
     if t.restored {
         m.insert("restored".into(), Json::from(true));
     }
+    if let Some(ref link) = t.pado_source {
+        m.insert("padoSource".into(), Json::from(link.as_str()));
+    }
     if let Some(ref sid) = t.agent_session {
         m.insert("agentSession".into(), Json::from(sid.as_str()));
     }
@@ -1821,6 +1833,7 @@ fn load_threads(path: &Path) -> BTreeMap<String, ChatThread> {
                 busy: false,
                 created_at: item.get("createdAt").and_then(Json::as_i64).unwrap_or(0) as u64,
                 messages,
+                pado_source: Some(str_of("padoSource")).filter(|v| !v.is_empty()),
                 // With a saved agent session the conversation is reopened, so the agent still remembers.
                 restored: agent_session.is_none(),
                 agent_session,

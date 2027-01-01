@@ -55,7 +55,7 @@ fn validate(lock: &Json, info: &Json, cli: &str, pado: &str) -> Result<String, S
         return Err("Incompatible IDE protocol".into());
     }
     let caps = info.get("capabilities").and_then(Json::as_arr).ok_or("Missing capabilities")?;
-    for name in ["acp", "docs", "rules", "codex", "task", "history", "delivery", "cloud", "aws", "share"] {
+    for name in ["acp", "docs", "rules", "codex", "task", "history", "delivery", "cloud", "aws", "share", "pado-control-v1"] {
         if !caps.iter().any(|c| c.as_str() == Some(name)) {
             return Err(format!("Missing CLI capability: {name}"));
         }
@@ -87,7 +87,7 @@ mod tests {
 
     #[test]
     fn rejects_drift_in_either_binary_protocol_or_capabilities() {
-        let raw = r#"{"version":"1.0.0","protocol":1,"capabilities":["acp","docs","rules","codex","task","history","delivery","cloud","aws","share"]}"#;
+        let raw = r#"{"version":"1.0.0","protocol":1,"capabilities":["acp","docs","rules","codex","task","history","delivery","cloud","aws","share","pado-control-v1"]}"#;
         let lock = Json::parse(raw).unwrap();
         let check = |s: &str| validate(&lock, &Json::parse(s).unwrap(), "manta 1.0.0", "pado 1.0.0");
         assert!(check(raw).is_ok());

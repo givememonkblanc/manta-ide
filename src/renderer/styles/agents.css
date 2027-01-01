@@ -88,6 +88,13 @@
 .work-compose:focus-within { border-color:var(--primary-text); }
 .work-actions,.work-compose label,.work-session { display:flex; gap:8px; align-items:center; }
 .work-actions { flex-wrap:wrap; }
+.team-source select { flex:1; min-width:0; border:1px solid var(--hairline); border-radius:8px; padding:6px; background:var(--canvas); color:var(--ink); }
+.team-source small,.team-source span { display:block; margin-top:5px; overflow-wrap:anywhere; line-height:1.5; }
+.team-source span { color:var(--ink); }
+.agent-commands summary { cursor:pointer; color:var(--ink-muted); }
+.agent-commands label { margin-top:8px; flex-wrap:wrap; }
+.agent-help { max-height:210px; overflow:auto; overflow-wrap:anywhere; }
+.agent-help p { margin:0; padding:6px 0; border-bottom:1px solid var(--hairline); }
 
 .work-desk button[aria-pressed=true] { color:var(--primary-text); background:var(--primary-soft); border-color:var(--primary-text); }
 .work-compose input,.work-compose footer small,.work-session .home-row { flex:1; min-width:0; }

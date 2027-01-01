@@ -3,6 +3,8 @@
 mod handoff;
 #[cfg(test)]
 mod live_test;
+mod memory;
+pub(crate) use memory::team_sources;
 mod review;
 pub(super) mod routing;
 use handoff::{Job, Journal};
@@ -220,13 +222,14 @@ impl Stage {
 
 fn agent(
     stage: Stage,
-    worker: Worker,
+    launch: &routing::Launch,
     cwd: &str,
     tid: &str,
     turn: &AcpTurn,
     prompt: &str,
     mut on_tool: impl FnMut(ChatToolCall),
 ) -> Result<String, String> {
+    let worker = launch.worker;
     let readonly = matches!(stage, Stage::Plan | Stage::Verify);
     let packet = if readonly && worker != Worker::Codex {
         Some(review::Packet::new(Path::new(cwd), stage, prompt)?)
@@ -244,16 +247,11 @@ fn agent(
     let mut answer = String::new();
     match worker {
         Worker::OpenCode | Worker::Antigravity => {
-            let (cmd, mut args) = acp_command(worker.key(), None);
-            if worker == Worker::OpenCode {
-                args.extend(["--print-logs", "--log-level", "ERROR"].map(String::from));
-            } else if readonly {
-                args.push("--include-default-customizations=false".into());
-            }
+            let cmd = crate::terminal::resolve_cli_path(worker.key());
             let mut sess = AcpSession::spawn_scoped(
                 turn,
                 &cmd,
-                &args,
+                &launch.args,
                 cwd,
                 &thread_trace_uuid(tid),
                 None,
@@ -284,6 +282,7 @@ fn agent(
                 &mut on_tool,
                 &mut false,
                 Some(turn),
+                Some(&launch.args),
             )?;
         }
     }
@@ -408,6 +407,7 @@ struct Live<'a> {
     seq: usize,
     command: Option<&'static str>,
     folder: bool,
+    linked: Option<memory::Source>,
 }
 impl Live<'_> {
     fn active(&self) -> Result<(), String> {
@@ -534,6 +534,7 @@ pub(super) fn run(
     turn: &Arc<AcpTurn>,
     requests: &[String],
     prompt: &str,
+    source: Option<&str>,
     store: Option<&Path>,
     delta: impl Fn(&str),
     tool: impl Fn(ChatToolCall),
@@ -587,6 +588,7 @@ pub(super) fn run(
     };
     let copy = Copy::open(Path::new(cwd))?;
     let journal = store.map(|p| Journal::open(p, tid, &copy)).transpose()?;
+    let linked = source.map(|link| memory::resolve(cwd, link)).transpose()?;
     let continuation = if let Some(to) = target {
         Some(
             journal
@@ -615,9 +617,15 @@ pub(super) fn run(
         turn,
         tool: &tool,
         seq: 0,
+        linked,
         folder: folder.is_some(),
         command,
     };
+    if let Some(task) = &live.linked {
+        goal.push_str(&task.requirements());
+        let label = task.label();
+        live.step("Pado · Task".into(), |_| Ok(label))?;
+    }
     let (finish, wait) = std::sync::mpsc::channel::<()>();
     let weak = Arc::downgrade(turn);
     std::thread::spawn(move || {
@@ -654,6 +662,26 @@ pub(super) fn run(
             &dir.join("verified"),
             &format!("{}:{}", live.copy.head.trim(), checked),
         )?;
+    }
+    if live.linked.is_some() {
+        // A failed receipt must not erase a verified result or rerun a worker.
+        if live
+            .step("Pado · Record".into(), |s| {
+                s.linked
+                    .as_ref()
+                    .ok_or("Missing Pado task")?
+                    .record(s, checked)
+            })
+            .is_err()
+        {
+            live.active()?;
+            if live.copy.snapshot()? != checked {
+                return Err("Files changed after verification. Recheck required.".into());
+            }
+            delta(
+                "Pado · Could not confirm the verification note. Check Pado before retrying.\n\n",
+            );
+        }
     }
     delta(&answer);
     Ok(())

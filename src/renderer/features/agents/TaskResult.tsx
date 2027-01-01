@@ -4,6 +4,8 @@ import { MarkdownBlock } from "../chat/MarkdownBlock";
 
 export function teamStep(name:string,ko:boolean){
   if(!ko)return name;
+  if(name==="Pado · Task")return "Pado · 업무 인계";
+  if(name==="Pado · Record")return "Pado · 검증 결과 기록";
   const [agent,action]=name.split(" · ");
   const label=({Plan:"업무 분배",Build:"작업",Verify:"독립 검증",Fix:"자동 수정"} as Record<string,string>)[action];
   return label?agent+" · "+label:name;
@@ -23,6 +25,7 @@ export function TaskResult({thread,ko,details,done,review,blocked,started}:{
   const tool=answer?.toolCalls?.find(c=>c.status==="running");
   const failed=answer?.toolCalls?.filter(c=>c.status==="failed").length??0;
   const busy=thread.busy||sending;
+  const linked=team && answer?.toolCalls?.find(c=>c.name==="Pado · Task" && c.status==="completed")?.output;
   const steps=team && answer?.toolCalls?.map(step=>{
     const check=step.name.startsWith("Manta · ");
     const failed=step.status==="failed" || (check && step.output && !step.output.split("\n")[0].endsWith("exit 0"));
@@ -43,6 +46,7 @@ export function TaskResult({thread,ko,details,done,review,blocked,started}:{
   return <div className="task-result">
     <div className="task-answer">
       {team && thread.messages.length>2 && <><small>{t("Goal","목표")}</small><p>{thread.messages[0].content}</p></>}
+      {linked && <p>{linked}</p>}
       <small>{t("Request","요청")}</small><p>{request?.content}</p>
       <small>{busy?t("In progress","진행 중"):team?t("Result","결과"):t("Response","AI 답변")}</small>
       {team && (busy?steps:<details><summary>{t("Team activity","협업 과정")} · {steps && steps.length || 0}</summary>{steps}</details>)}

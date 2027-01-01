@@ -11,6 +11,24 @@ Use a saved Manta team thread in build mode. A Git project uses a team worktree.
 
 The normal team includes Codex and OpenCode. Naming Claude Code or Antigravity in a start or handoff command, or setting it as the fallback, also enables that provider. Ensure the CLIs are installed, signed in and allowed to receive the workspace context. An automatic switch can send the task and project evidence to another enabled provider and consume its quota. This applies to team threads only.
 
+## Pado control
+
+The paired Manta CLI 0.3.7 and Pado provide `pado-control-v1`. Desktop asks Pado to choose a ready engine for each team stage. Desktop validates the proposed launch arguments against that stage's permissions and keeps ownership of the process for cancellation. Use the paired binaries on PATH when developing without the bundled app.
+
+In **Auto team → Find agent commands**, choose an installed agent and filter its local CLI help. Results are read-only. Help-only entries are separate from the four execution adapters. This view does not invoke provider imports, run search results, or copy account settings.
+
+The foreground CLI and Desktop have separate live sessions. Use the Desktop stop button and `/handoff` in the same thread for a running Desktop job. For foreground CLI jobs see [Pado control](https://github.com/givememonkblanc/manta/blob/5d53058b1ccb07c58346655d85b44e7b054580e5/docs/pado-control.md).
+
+## Continue a Pado task
+
+In **My work → Auto team**, choose **Continue from CLI** in a Git project. Leave the request empty to use the selected task, or add a clarification. **New task** keeps Pado disconnected. Plain folders and individual agents keep their existing behavior.
+
+Desktop uses the bundled Pado CLI to resolve the project, read its tasks and notes, and save a verification note. Pado 0.3.7 does not expose structured handover packets through its project API. Desktop reads that single matching JSON document under the CLI's private project directory. The picker offers a main handover, planned tasks and local open tasks reported clean with no unsubmitted commits. A task with a recorded submission requires that commit in the current checkout. Missing or incompatible CLI support leaves the regular team flow available.
+
+Only choose a task you are comfortable sharing with enabled agents. The goal, acceptance criteria, restrictions and pending handover go to the team. Planning and implementation also receive prior work and up to three matching task-branch notes. The independent reviewer sees no prior result reports. If the selected record changes or disappears before another turn, start a new team thread with the current record. The original worktree remains available for inspection.
+
+After verification, check **Team activity → Pado · Record**. The private note identifies the task, builder, base, snapshot and check. It does not contain the user prompt or test log. It records a verified copy only. Applying changes, closing the task and submitting to the main line remain separate decisions. Desktop never invokes Pado's `handover` or `finish` commands for this flow.
+
 ## Recovery
 
 Manta records a job before starting its worker. A failed turn is eligible for automatic recovery only after the worker exits and reports an explicit provider quota or rate limit. The engine recognizes Claude Code and Codex JSON events, ACP errors and a specific OpenCode primary provider error log observed during automatic retries. That log format is version dependent. Tool output, ordinary assistant text, context length errors, authorization failures and user cancellation do not request a switch.

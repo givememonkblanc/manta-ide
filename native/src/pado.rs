@@ -5,9 +5,10 @@
 //! the same data the pado web page shows, and gets one JSON answer per question. No port stays
 //! open for this.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use crate::json::Json;
 use crate::security::hide_console_window;
@@ -38,11 +39,14 @@ pub fn api(path: &str, query: &str, body: Option<&str>) -> Result<Json, String> 
     if body.is_some() {
         cmd.arg("--post").arg("-");
     }
-    cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     hide_console_window(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
-            "pado is not installed on this computer. It ships with the Manta CLI — update Manta.".to_string()
+            "pado is not installed on this computer. It ships with the Manta CLI — update Manta."
+                .to_string()
         } else {
             format!("Could not run pado: {e}")
         }
@@ -77,9 +81,70 @@ pub fn api(path: &str, query: &str, body: Option<&str>) -> Result<Json, String> 
 /// The command that shows a held session's live screen in a terminal.
 pub fn attach_cmd(name: &str) -> Result<Vec<String>, String> {
     let ok = name.starts_with("pado-")
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     if !ok {
         return Err("not a pado session".to_string());
     }
-    Ok(vec![resolve_pado_bin(), "session".into(), "attach".into(), name.into()])
+    Ok(vec![
+        resolve_pado_bin(),
+        "session".into(),
+        "attach".into(),
+        name.into(),
+    ])
+}
+
+const FAILED: &str = "Pado command failed. Check the paired CLI installation.";
+
+pub(crate) fn cli(cwd: &str, args: &[&str]) -> Result<String, String> {
+    let mut cmd = Command::new(resolve_pado_bin());
+    cmd.args(["--cwd", cwd])
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    crate::security::hide_console_window(&mut cmd);
+    let mut child = cmd.spawn().map_err(|_| FAILED)?;
+    let out = child.stdout.take().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    const LIMIT: u64 = 8 * 1024 * 1024;
+    std::thread::spawn(move || {
+        let mut buf = String::new();
+        let _ = tx.send(out.take(LIMIT + 1).read_to_string(&mut buf).map(|_| buf));
+    });
+    let start = std::time::Instant::now();
+    let timeout = Duration::from_secs(12);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(Some(_)) => return Err(FAILED.into()),
+            Ok(None) if start.elapsed() < timeout => std::thread::sleep(Duration::from_millis(25)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(FAILED.into());
+            }
+        }
+    }
+    let out = rx
+        .recv_timeout(timeout.saturating_sub(start.elapsed()))
+        .map_err(|_| FAILED)?
+        .map_err(|_| FAILED)?;
+    if out.len() as u64 > LIMIT {
+        return Err(FAILED.into());
+    }
+    Ok(out.trim().to_owned())
+}
+
+pub fn help_index(name: &str) -> Result<Json, String> {
+    let raw = if name.is_empty() {
+        cli(".", &["control", "catalog"])?
+    } else {
+        if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') || name.starts_with('-') {
+            return Err("Invalid agent name".into());
+        }
+        cli(".", &["control", "commands", name])?
+    };
+    Json::parse(&raw)
 }

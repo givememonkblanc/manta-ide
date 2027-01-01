@@ -102,6 +102,10 @@ pub(super) struct Pool {
     pub last_builder: Option<Worker>,
 }
 
+pub(super) struct Launch {
+    pub worker: Worker,
+    pub args: Vec<String>,
+}
 impl Pool {
     pub fn for_thread(requests: &[String]) -> Self {
         let mut enabled = vec![Worker::Codex, Worker::OpenCode];
@@ -139,22 +143,78 @@ impl Pool {
             self.exhausted.push(w)
         }
     }
-    pub fn pick(&self, stage: Stage) -> Option<Worker> {
-        let mut candidates = self.enabled.iter().copied().filter(|&w| self.ready(w));
-        match stage {
-            // Prefer a different engine. Even with only one left, use a
-            // fresh session with no builder transcript or write tools.
-            Stage::Verify => candidates
-                .clone()
-                .find(|w| Some(*w) != self.last_builder)
-                .or_else(|| candidates.next()),
-            Stage::Plan => candidates.next(),
-            Stage::Work(w) | Stage::Fix(w) => [Some(w), self.fallback, Some(w.other())]
-                .into_iter()
-                .flatten()
-                .find(|&v| self.ready(v))
-                .or_else(|| candidates.next()),
+    // Desktop owns the Child handles and enforces its sandbox. The Pado CLI
+    // selects from explicitly enabled engines and supplies the native argv.
+    fn launch(&self, cwd: &str, stage: Stage) -> Result<Option<Launch>, String> {
+        let ready = self
+            .enabled
+            .iter()
+            .copied()
+            .filter(|w| self.ready(*w))
+            .map(Worker::key)
+            .collect::<Vec<_>>()
+            .join(",");
+        if ready.is_empty() {
+            return Ok(None);
         }
+        let role = match stage {
+            Stage::Plan => "plan",
+            Stage::Verify => "verify",
+            Stage::Work(_) => "build",
+            Stage::Fix(_) => "fix",
+        };
+        let mut args = vec!["control", "route", "--stage", role, "--ready", &ready];
+        if let Stage::Work(w) | Stage::Fix(w) = stage {
+            args.extend(["--preferred", w.key()]);
+        }
+        if let Some(w) = self.last_builder {
+            args.extend(["--builder", w.key()]);
+        }
+        if let Some(w) = self.fallback {
+            args.extend(["--fallback", w.key()]);
+        }
+        let raw = crate::pado::cli(cwd, &args)
+            .map_err(|_| "Pado control unavailable. Install the paired CLI and Pado.")?;
+        self.parse_launch(stage, &Json::parse(&raw)?).map(Some)
+    }
+    fn parse_launch(&self, stage: Stage, data: &Json) -> Result<Launch, String> {
+        let w = Worker::parse(field(data, "engine")?)?;
+        let read = matches!(stage, Stage::Verify | Stage::Plan);
+        let acp = matches!(w, Worker::Antigravity | Worker::OpenCode);
+        if !self.ready(w)
+            || data.get("protocol").and_then(Json::as_i64) != Some(1)
+            || data.get("readOnly").and_then(Json::as_bool) != Some(read)
+            || field(data, "transport")? != if acp { "acp" } else { "jsonl" }
+            || (stage == Stage::Verify
+                && self.last_builder == Some(w)
+                && self.enabled.iter().any(|v| *v != w && self.ready(*v)))
+        {
+            return Err("Pado returned an invalid engine or permission".into());
+        }
+        let args = data
+            .get("args")
+            .and_then(Json::as_arr)
+            .ok_or("Missing Pado arguments")?
+            .iter()
+            .map(|a| a.as_str().map(str::to_owned).ok_or("Invalid Pado argument"))
+            .collect::<Result<Vec<_>, _>>()?;
+        // Fail closed on contract drift. Never turn arbitrary output into shell input.
+        let expected = match w {
+            Worker::Claude => DirectCli::Claude.args(if read { "review" } else { "build" }, None),
+            Worker::Codex => DirectCli::Codex.args(if read { "plan" } else { "build" }, None),
+            Worker::Antigravity if read => vec![
+                "acp".into(),
+                "--include-default-customizations=false".into(),
+            ],
+            Worker::Antigravity => vec!["acp".into()],
+            Worker::OpenCode => ["acp", "--print-logs", "--log-level", "ERROR"]
+                .map(str::to_owned)
+                .to_vec(),
+        };
+        if args != expected {
+            return Err("Pado launch arguments conflict with Desktop permissions".into());
+        }
+        Ok(Launch { worker: w, args })
     }
 }
 
@@ -176,17 +236,27 @@ impl Live<'_> {
     pub(super) fn attempt(
         &mut self,
         stage: Stage,
-        worker: Worker,
+        launch: &Launch,
         prompt: &str,
         activity: &mut handoff::Activity,
     ) -> Result<String, String> {
+        let worker = launch.worker;
         self.turn.quota.store(false, Ordering::Release);
         let mut label = stage.label(worker);
         if stage == Stage::Verify && self.pool.last_builder == Some(worker) {
             label.push_str(" (fresh session, same engine)");
         }
+        // The verifier gets the selected requirements, never past implementation reports.
+        let with_memory;
+        let prompt = match (&self.linked, stage) {
+            (Some(task), Stage::Plan | Stage::Work(_) | Stage::Fix(_)) => {
+                with_memory = format!("{}\n{prompt}", task.background());
+                &with_memory
+            }
+            _ => prompt,
+        };
         let result = self.step(label, |s| {
-            agent(stage, worker, s.cwd, s.tid, s.turn, prompt, |c| {
+            agent(stage, launch, s.cwd, s.tid, s.turn, prompt, |c| {
                 activity.observe(c)
             })
         });
@@ -218,10 +288,11 @@ impl Live<'_> {
         let mut context = recovery.map(str::to_owned);
         loop {
             self.active()?;
-            let owner = self
+            let launch = self
                 .pool
-                .pick(job.stage())
+                .launch(self.cwd, job.stage())?
                 .ok_or("No eligible team worker remaining")?;
+            let owner = launch.worker;
             if owner != job.owner {
                 self.switch(job.owner, owner, "Continuing the pending assignment.")?;
                 job.owner = owner;
@@ -232,7 +303,7 @@ impl Live<'_> {
             let mut activity = handoff::Activity::default();
             let result = self.attempt(
                 job.stage(),
-                owner,
+                &launch,
                 &job.prompt(context.as_deref()),
                 &mut activity,
             );
@@ -250,7 +321,7 @@ impl Live<'_> {
             self.ensure_exited()?;
             j.save(&self.copy, &job, Some(&activity))?;
             if !self.turn.stopped() && !self.pool.ready(owner) {
-                if let Some(to) = self.pool.pick(job.stage()) {
+                if let Some(to) = self.pool.launch(self.cwd, job.stage())?.map(|l| l.worker) {
                     let (restored, info) = j.load(&self.copy, to)?;
                     self.switch(owner, to, &info)?;
                     job = restored;
@@ -278,11 +349,12 @@ impl Live<'_> {
         let before = self.copy.snapshot()?;
         loop {
             self.active()?;
-            let worker = self
+            let launch = self
                 .pool
-                .pick(stage)
+                .launch(self.cwd, stage)?
                 .ok_or("No independent review available. Work is not verified.")?;
-            let result = self.attempt(stage, worker, prompt, &mut handoff::Activity::default());
+            let worker = launch.worker;
+            let result = self.attempt(stage, &launch, prompt, &mut handoff::Activity::default());
             if self.copy.snapshot()? != before {
                 return Err(
                     "Files changed during a read-only stage. Manual review required.".into(),
@@ -293,7 +365,8 @@ impl Live<'_> {
             }
             let to = self
                 .pool
-                .pick(stage)
+                .launch(self.cwd, stage)?
+                .map(|l| l.worker)
                 .ok_or("All eligible agents reached their limits. Work is not verified.")?;
             self.switch(
                 worker,
@@ -367,64 +440,34 @@ mod tests {
         ));
     }
     #[test]
-    fn antigravity_can_take_over_without_becoming_its_own_first_reviewer() {
+    fn verify_requires_a_ready_independent_engine_and_read_only_argv() {
         use Worker::*;
-        let mut p = Pool {
-            enabled: vec![Codex, OpenCode, Claude, Antigravity],
-            fallback: Some(Antigravity),
-            ..Pool::default()
+        let mut pool = Pool::for_thread(&["goal".into(), "/handoff agy".into()]);
+        pool.last_builder = Some(Antigravity);
+        let json = r#"{"protocol":1,"engine":"codex","transport":"jsonl","readOnly":true,"args":["exec","--json","--skip-git-repo-check","-s","read-only","-"]}"#;
+        let allowed = |s: &str| {
+            pool.parse_launch(Stage::Verify, &Json::parse(s).unwrap())
+                .is_ok()
         };
-        assert_eq!(handoff::target("/handoff agy").unwrap(), Some(Antigravity));
+        assert!(allowed(json));
+        assert!(!allowed(&json.replace("read-only", "workspace-write")));
+        assert!(!allowed(&json.replace("true", "false")));
+        assert!(!allowed(&json.replace("jsonl", "acp")));
+        assert!(!allowed(
+            r#"{"protocol":1,"engine":"agy","transport":"acp","readOnly":true,"args":["acp","--include-default-customizations=false"]}"#
+        ));
+        pool.exclude(Codex);
+        assert!(pool
+            .parse_launch(Stage::Verify, &Json::parse(json).unwrap())
+            .is_err());
         assert_eq!(
             handoff::target("/handoff antigravity").unwrap(),
             Some(Antigravity)
         );
-        p.exclude(Claude);
-        assert_eq!(p.pick(Stage::Work(Claude)), Some(Antigravity));
-        p.last_builder = Some(Antigravity);
-        assert_eq!(p.pick(Stage::Verify), Some(Codex));
-        p.exclude(Codex);
-        assert_eq!(p.pick(Stage::Verify), Some(OpenCode));
-        p.exclude(OpenCode);
-        assert_eq!(p.pick(Stage::Verify), Some(Antigravity));
-    }
-    #[test]
-    fn route_is_bounded_across_build_review_and_corrections() {
-        use Worker::*;
-        let mut p = Pool {
-            enabled: vec![Codex, OpenCode, Claude],
-            ..Pool::default()
-        };
-        assert_eq!(p.pick(Stage::Work(Claude)), Some(Claude));
-        p.exclude(Claude);
-        assert_eq!(p.pick(Stage::Work(Claude)), Some(OpenCode));
-        p.last_builder = Some(OpenCode);
-        assert_eq!(p.pick(Stage::Verify), Some(Codex));
-        p.exclude(Codex);
-        assert_eq!(p.pick(Stage::Verify), Some(OpenCode));
-        assert_eq!(p.pick(Stage::Fix(Codex)), Some(OpenCode));
-        assert_eq!(p.pick(Stage::Plan), Some(OpenCode));
-        p.exclude(OpenCode);
-        for stage in [
-            Stage::Work(Claude),
-            Stage::Fix(OpenCode),
-            Stage::Plan,
-            Stage::Verify,
-        ] {
-            assert_eq!(p.pick(stage), None);
-        }
     }
 
     #[test]
-    fn prefer_another_reviewer_and_support_explicit_claude_takeover() {
-        use Worker::*;
-        let mut p = Pool::for_thread(&["goal".into(), "/handoff claude".into()]);
-        p.fallback = None;
-        assert!(p.allows(Claude));
-        p.last_builder = Some(Codex);
-        assert_eq!(p.pick(Stage::Verify), Some(OpenCode));
-        p.exclude(OpenCode);
-        assert_eq!(p.pick(Stage::Verify), Some(Claude));
+    fn claude_reviewer_cannot_reuse_a_session_or_tools() {
         let args = DirectCli::Claude.args("review", None);
         assert!(args.windows(2).any(|a| a == ["--tools", ""]));
         assert!(args.contains(&"--strict-mcp-config".into()));
