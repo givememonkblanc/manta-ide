@@ -1,19 +1,24 @@
 //! Linux agent desktops. Only Git archives go into guests. No host mounts, port
 //! publishing, credential forwarding or host-side command strings.
 mod channel;
+mod hosts;
 use crate::{
     git,
     json::Json,
     security::{generate_token, hide_console_window, write_private_file},
 };
 use channel::Channel;
+pub use hosts::Computers;
 use std::{
     collections::BTreeMap,
     fs,
     io::Write,
     path::PathBuf,
     process::{Command, Stdio},
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
 };
 
 const IMAGE: &str = "manta-desktop:1";
@@ -21,41 +26,57 @@ const WORKER: &str = include_str!("desktop.py");
 const BUILD: &str = include_str!("Dockerfile");
 type ResultJ = Result<Json, String>;
 
-fn docker() -> Command {
-    let mut cmd =
-        Command::new(std::env::var_os("MANTA_DOCKER_BIN").unwrap_or_else(|| "docker".into()));
-    hide_console_window(&mut cmd);
-    cmd
-}
-
-fn call(args: &[&str], data: Option<&str>) -> Result<String, String> {
-    let mut child = docker()
-        .args(args)
-        .stdin(if data.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("Docker: {e}"))?;
-    let write = data.map(|s| child.stdin.take().unwrap().write_all(s.as_bytes()));
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        let msg = if out.stderr.is_empty() {
-            out.stdout
-        } else {
-            out.stderr
-        };
-        return Err(
-            String::from_utf8_lossy(&msg[msg.len().saturating_sub(1400)..])
-                .trim()
-                .into(),
-        );
+impl Engine {
+    fn docker(&self) -> Command {
+        let mut cmd =
+            Command::new(std::env::var_os("MANTA_DOCKER_BIN").unwrap_or_else(|| "docker".into()));
+        if !self.alias.is_empty() {
+            cmd.arg("--host")
+                .arg(format!("ssh://{}", self.alias))
+                .env_remove("DOCKER_HOST")
+                .env_remove("DOCKER_CONTEXT")
+                .env_remove("DOCKER_TLS_VERIFY")
+                .env_remove("DOCKER_CERT_PATH")
+                .env("SSH_ASKPASS_REQUIRE", "never");
+        }
+        hide_console_window(&mut cmd);
+        cmd
     }
-    write.transpose().map_err(|e| e.to_string())?;
-    Ok(String::from_utf8_lossy(&out.stdout).trim().into())
+
+    fn call(&self, args: &[&str], data: Option<&str>) -> Result<String, String> {
+        let child = self
+            .docker()
+            .args(args)
+            .stdin(if data.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Docker: {e}"))?;
+        let timeout = match args.first().copied() {
+            Some("build") => 1800,
+            Some("ps" | "info" | "image") => 15,
+            _ => 120,
+        };
+        let out = hosts::finish(child, data, timeout)?;
+        if !out.status.success() {
+            let msg = if out.stderr.is_empty() {
+                out.stdout
+            } else {
+                out.stderr
+            };
+            return Err(
+                String::from_utf8_lossy(&msg[msg.len().saturating_sub(1400)..])
+                    .trim()
+                    .into(),
+            );
+        }
+
+        Ok(String::from_utf8_lossy(&out.stdout).trim().into())
+    }
 }
 fn field<'a>(q: &'a Json, k: &str) -> &'a str {
     q.get(k).and_then(Json::as_str).unwrap_or("")
@@ -84,47 +105,53 @@ fn validate(q: &Json) -> Result<(), String> {
     Ok(())
 }
 
-fn seed(id: &str, path: &str, sha: &str, task: &str) -> Result<(), String> {
-    call(
-        &["exec", "-i", id, "tee", "/home/node/.desktop.py"],
-        Some(WORKER),
-    )?;
-    if !task.trim().is_empty() {
-        call(
-            &["exec", "-i", id, "tee", "/home/node/.assignment"],
-            Some(task),
+impl Engine {
+    fn seed(&self, id: &str, path: &str, sha: &str, task: &str) -> Result<(), String> {
+        self.call(
+            &["exec", "-i", id, "tee", "/home/node/.desktop.py"],
+            Some(WORKER),
         )?;
+        if !task.trim().is_empty() {
+            self.call(
+                &["exec", "-i", id, "tee", "/home/node/.assignment"],
+                Some(task),
+            )?;
+        }
+        let mut git = Command::new("git");
+        hide_console_window(&mut git);
+        let mut archive = git
+            .current_dir(path)
+            .args(["archive", "--format=tar", sha])
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        let result = self
+            .docker()
+            .args([
+                "exec",
+                "-i",
+                id,
+                "python3",
+                "/home/node/.desktop.py",
+                "init",
+            ])
+            .stdin(archive.stdout.take().unwrap())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| e.to_string())
+            .and_then(|child| hosts::finish(child, None, 180));
+        let status = archive.wait().map_err(|e| e.to_string())?;
+        let out = result?;
+        if !out.status.success() || !status.success() {
+            return Err(format!(
+                "Could not copy Git snapshot. {}",
+                String::from_utf8_lossy(&out.stderr)
+            ));
+        }
+        Ok(())
     }
-    let mut git = Command::new("git");
-    hide_console_window(&mut git);
-    let mut archive = git
-        .current_dir(path)
-        .args(["archive", "--format=tar", sha])
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    let result = docker()
-        .args([
-            "exec",
-            "-i",
-            id,
-            "python3",
-            "/home/node/.desktop.py",
-            "init",
-        ])
-        .stdin(archive.stdout.take().unwrap())
-        .output();
-    let status = archive.wait().map_err(|e| e.to_string())?;
-    let out = result.map_err(|e| e.to_string())?;
-    if !out.status.success() || !status.success() {
-        return Err(format!(
-            "Could not copy Git snapshot. {}",
-            String::from_utf8_lossy(&out.stderr)
-        ));
-    }
-    Ok(())
 }
-
 // Never unpack an archive or apply a guest-generated patch on the host.
 fn transfer(root: &str, rel: &str, q: &Json) -> ResultJ {
     if rel.contains(['\\', ':'])
@@ -192,16 +219,20 @@ fn transfer(root: &str, rel: &str, q: &Json) -> ResultJ {
 }
 
 type Stream = Arc<Mutex<Option<Channel>>>;
-pub struct Computers {
+struct Engine {
+    alias: String,
+    disconnected: AtomicBool,
     dir: PathBuf,
     // Only ids returned by Docker for this app profile may be managed.
     known: Mutex<BTreeMap<String, Json>>,
     streams: Mutex<BTreeMap<String, Stream>>,
     lifecycle: Mutex<()>,
 }
-impl Computers {
-    pub fn new(dir: PathBuf) -> Self {
+impl Engine {
+    fn new(dir: PathBuf, alias: String) -> Self {
         Self {
+            alias,
+            disconnected: AtomicBool::new(false),
             dir,
             known: Mutex::default(),
             streams: Mutex::default(),
@@ -225,7 +256,7 @@ impl Computers {
     }
 
     fn list(&self) -> ResultJ {
-        let rows = call(
+        let rows = self.call(
             &[
                 "ps",
                 "-a",
@@ -250,6 +281,19 @@ impl Computers {
             if !valid_id(id) {
                 continue;
             }
+            if validate(&Json::Obj(meta.clone())).is_err() {
+                continue;
+            }
+            if !self.alias.is_empty() {
+                // Resolve only snapshots created here. Never trust a peer's local path.
+                let Ok(saved) = fs::read_to_string(self.dir.join(id)) else {
+                    continue;
+                };
+                let Ok(Json::Obj(snapshot)) = Json::parse(&saved) else {
+                    continue;
+                };
+                meta = snapshot;
+            }
             meta.insert("id".into(), Json::from(id));
             meta.insert("state".into(), Json::from(state));
             known.insert(id.to_owned(), Json::Obj(meta));
@@ -265,7 +309,10 @@ impl Computers {
             Json::Arr(known.values().cloned().collect()),
         );
         *self.known.lock().unwrap() = known;
-        let installed = call(&["image", "ls", "-q", IMAGE], None)?;
+        if self.disconnected.load(Ordering::Acquire) {
+            return Err("Host disconnected".into());
+        }
+        let installed = self.call(&["image", "ls", "-q", IMAGE], None)?;
         reply.insert("ready".into(), Json::Bool(!installed.is_empty()));
         Ok(Json::Obj(reply))
     }
@@ -279,7 +326,11 @@ impl Computers {
         } else {
             "none"
         };
-        let id = call(
+        let mut label = spec.as_obj().unwrap().clone();
+        if !self.alias.is_empty() {
+            label.remove("path");
+        }
+        let id = self.call(
             &[
                 "create",
                 "--init",
@@ -288,7 +339,7 @@ impl Computers {
                 "--label",
                 &self.owner()?,
                 "--label",
-                &format!("io.manta.spec={}", spec.stringify()),
+                &format!("io.manta.spec={}", Json::Obj(label).stringify()),
                 "--network",
                 network,
                 "--cap-drop=ALL",
@@ -323,11 +374,21 @@ impl Computers {
         if !valid_id(&id) {
             return Err("Unexpected Docker response".into());
         }
+        if !self.alias.is_empty() {
+            if let Err(e) = write_private_file(&self.dir.join(&id), &spec.stringify()) {
+                let _ = self.call(&["rm", &id], None);
+                return Err(e);
+            }
+        }
         if !copy {
-            let setup = call(&["start", &id], None)
-                .and_then(|_| seed(&id, field(spec, "path"), field(spec, "head"), task));
+            let setup = self
+                .call(&["start", &id], None)
+                .and_then(|_| self.seed(&id, field(spec, "path"), field(spec, "head"), task));
             if let Err(e) = setup {
-                let _ = call(&["rm", "-f", &id], None);
+                let _ = self.call(&["rm", "-f", &id], None);
+                if !self.alias.is_empty() {
+                    let _ = fs::remove_file(self.dir.join(&id));
+                }
                 return Err(e);
             }
         }
@@ -343,8 +404,11 @@ impl Computers {
             .or_default()
             .clone();
         let mut guard = slot.lock().unwrap();
+        if self.disconnected.load(Ordering::Acquire) {
+            return Err("Host disconnected".into());
+        }
         if guard.is_none() {
-            *guard = Some(Channel::open(id)?);
+            *guard = Some(Channel::open(self.docker(), id)?);
         }
         let res = guard.as_mut().unwrap().send(q);
         if res.is_err() {
@@ -379,19 +443,35 @@ impl Computers {
             return self.stream(id, q);
         }
         let _lock = self.lifecycle.lock().unwrap();
+        if self.disconnected.load(Ordering::Acquire) {
+            return Err("Host disconnected".into());
+        }
         match op {
             "list" => return self.list(),
             // Only on explicit user action. Never restart a daemon from a poll.
             "startDocker" | "restartDocker" => {
-                if op == "restartDocker" && call(&["info", "--format", "{{.ServerVersion}}"], None).is_ok() {
+                if op == "restartDocker"
+                    && self
+                        .call(&["info", "--format", "{{.ServerVersion}}"], None)
+                        .is_ok()
+                {
                     return self.list();
                 }
-                let action = if op == "startDocker" { "start" } else { "restart" };
+                let action = if op == "startDocker" {
+                    "start"
+                } else {
+                    "restart"
+                };
                 // Docker Desktop outlives its CLI. Piped output inherited by
                 // the GUI can keep wait_with_output waiting after the CLI exits.
-                let mut child = docker().args(["desktop", action, "--timeout", "85"])
-                    .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
-                    .spawn().map_err(|e| format!("Docker Desktop: {e}"))?;
+                let mut child = self
+                    .docker()
+                    .args(["desktop", action, "--timeout", "85"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .map_err(|e| format!("Docker Desktop: {e}"))?;
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(90);
                 loop {
                     if child.try_wait().map_err(|e| e.to_string())?.is_some() {
@@ -407,7 +487,7 @@ impl Computers {
                 return self.list();
             }
             "prepare" => {
-                call(&["build", "-t", IMAGE, "-"], Some(BUILD))?;
+                self.call(&["build", "-t", IMAGE, "-"], Some(BUILD))?;
                 return self.list();
             }
             "create" => {
@@ -465,18 +545,21 @@ impl Computers {
         self.streams.lock().unwrap().remove(id);
         match op {
             "pause" | "unpause" | "start" => {
-                call(&[op, id], None)?;
+                self.call(&[op, id], None)?;
             }
             "stop" => {
-                call(&["stop", "-t", "3", id], None)?;
+                self.call(&["stop", "-t", "3", id], None)?;
             }
             "remove" => {
-                let image = call(&["inspect", "--format", "{{.Config.Image}}", id], None)?;
-                call(&["rm", id], None)?;
+                let image = self.call(&["inspect", "--format", "{{.Config.Image}}", id], None)?;
+                self.call(&["rm", id], None)?;
+                if !self.alias.is_empty() {
+                    let _ = fs::remove_file(self.dir.join(id));
+                }
                 if image.strip_prefix("manta-copy:").is_some_and(|tag| {
                     tag.len() == 16 && tag.bytes().all(|b| b.is_ascii_hexdigit())
                 }) {
-                    call(&["image", "rm", &image], None)?;
+                    self.call(&["image", "rm", &image], None)?;
                 }
             }
             "clone" => {
@@ -490,10 +573,10 @@ impl Computers {
                 let meta = Json::Obj(next);
                 validate(&meta)?;
                 let tag = format!("manta-copy:{}", &generate_token()[..16]);
-                call(&["commit", id, &tag], None)?;
+                self.call(&["commit", id, &tag], None)?;
                 let result = self.launch(&meta, &tag, true, "");
                 if result.is_err() {
-                    let _ = call(&["image", "rm", &tag], None);
+                    let _ = self.call(&["image", "rm", &tag], None);
                 }
                 return result;
             }

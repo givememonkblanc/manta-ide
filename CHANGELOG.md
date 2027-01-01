@@ -4,6 +4,11 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.4.2]
+
+- Connect trusted PCs and servers via Docker over SSH. Choose the destination before copying a project and manage all desktops in one Live grid.
+- Keep live streams, review, reconnect and lifecycle actions scoped to the selected device. Three desktops fit side by side on wide windows.
+
 ## [0.4.1]
 
 - Live opens the selected project's desktops directly and shares one fleet snapshot with the overview. Running counts, per-computer changed files and review actions update without reopening the app.

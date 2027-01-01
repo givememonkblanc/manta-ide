@@ -159,6 +159,26 @@ Open a Git project in the native app and select **Live view**. Install the Docke
 
 Each desktop has its own display, processes, filesystem and clipboard. Containers share a Linux kernel. Use trusted projects and Docker engines. Manta publishes no guest ports and mounts neither the host project nor the Docker socket. Existing sessions remain where they started.
 
+### Run on another PC or a server
+
+1. Use a trusted SSH host with key authentication, a Linux Docker engine and permission to use Docker. Install OpenSSH and the Docker CLI on the controlling PC. Live shows each Manta guest on the selected device. The host's own desktop stays private.
+2. Configure an alias in `~/.ssh/config` as below. Verify and register the server host key independently first. Check that `ssh office-pc docker info` and `docker --host ssh://office-pc info` work without prompts. See [Docker over SSH](https://docs.docker.com/engine/security/protect-access/).
+3. Open **Live → Connect PC or server**, choose a type and enter the alias. Select **Test and connect**, prepare the image on that machine if needed and select **New desktop here**.
+4. Confirm the destination before sending the latest Git snapshot and assignment. Check for committed secrets first. Use **Review** to merge individual edits from each machine into the same local worktree and run checks.
+5. Disconnecting stops monitoring and leaves desktops running. Reconnect from the same Manta profile to resume. To forget a host, first retrieve any edits, stop and remove its desktops, then disconnect it.
+
+```sshconfig
+Host office-pc
+    HostName pc.example.org
+    User developer
+    Port 22
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+    BatchMode yes
+    StrictHostKeyChecking yes
+    ForwardAgent no
+```
+
 ### When two agents edit the same file
 
 Live **Review** and worktree **Pick changes** compare the common base, the current destination and the incoming file. Live view uses the snapshot imported at creation. Worktrees use the unique Git merge base of their HEADs. A missing or ambiguous base stops the review.

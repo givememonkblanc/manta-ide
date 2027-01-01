@@ -3,10 +3,11 @@ import { ArrowUpRight, Copy, EyeOff, GripVertical, Maximize2, Minimize2, Monitor
 import type { useWorkspaceState } from "../../hooks/useWorkspaceState";
 import { sharedContext } from "../agents/model";
 import { Sheet } from "../desk/DeskRail";
-import { arrange, apps, defaultView, rpc, type AppId, type Machine, type View } from "./model";
+import { arrange, apps, gridColumns, defaultView, rpc, type AppId, type Machine, type View } from "./model";
 import { ContinueWork, useWork } from "../studio/Work";
 import { nextDesktop } from "../../../shared/handoff";
 import { DesktopReview } from "./Review";
+import { Hosts, hostName } from "./Hosts";
 import { Screen } from "./Screen";
 import "../../styles/computers.css";
 
@@ -19,7 +20,16 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
   const {basic}=useWork();
   const t=(en:string,kr:string)=>ko?kr:en;
   const names={codex:"Codex",claude:"Claude Code",opencode:"OpenCode",shell:t("Terminal","터미널"),editor:t("Text editor","편집기"),browser:"Firefox"};
-  const {fleet,connection,refresh:load}=fleetState;
+  const {fleet,connection,hosts,refresh:load}=fleetState;
+  const [manage,setManage]=useState(false);
+  const [target,setTarget]=useState("");
+  const [approved,approve]=useState(false);
+  const selected=hosts.find(h=>h.key===target);
+  const machineLabel=(m:Machine)=>{
+    const h=hosts.find(host=>host.key===m.host);
+    return h?.key?m.name+" · "+h.name:m.name;
+  };
+  const unavailable=hosts.filter(h=>h.enabled && h.error).length;
   const [confirmRestart,askRestart]=useState(false);
   const [attempted,markAttempt]=useState(false);
   const [error,setError]=useState("");
@@ -48,12 +58,19 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
   const single=shown.find(m=>m.id===focus);
   const cards=single?[single]:shown;
   const hidden=machines.filter(m=>view.hidden.includes(m.id));
-  const cols=Math.min(cards.length,view.columns||(cards.length>4?3:2))||1;
+  const area=useRef<HTMLElement>(null);
+  const [width,resize]=useState(0);
+  useEffect(()=>{
+    const observer=new ResizeObserver(([entry])=>resize(entry.contentRect.width));
+    if(area.current)observer.observe(area.current);
+    return ()=>observer.disconnect();
+  },[]);
+  const cols=gridColumns(cards.length,width,view.columns);
   const split=cols===2 && cards.length===2;
   useEffect(()=>{
     take(id=>machines.some(m=>m.id===id&&m.state==="running")?id:"");
     zoom(id=>machines.some(m=>m.id===id)?id:"");
-    if(fleet){askRestart(false);markAttempt(false);}
+    if(hosts[0].fleet){askRestart(false);markAttempt(false);}
   },[fleet,root]);
   useEffect(()=>{choose(ws.activeWorktreePath??"");},[root,ws.activeWorktreePath]);
   useEffect(()=>type(""),[control]);
@@ -68,10 +85,11 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
         if(op==="input"){type("");return;}
         if(op==="create"||op==="clone"){zoom("");setTask("");share(false);connect(false);}
       }
-      await load();
-    }catch(e){setError(String(e));await load();}finally{setBusy("");}
+      void load();
+    }catch(e){setError(String(e));void load();}finally{setBusy("");}
   };
-  const open=(next:Dialog)=>{
+  const open=(next:Dialog,host?:string)=>{
+    if(next.op==="create"){setTarget(host??hosts.find(h=>h.fleet?.ready)?.key??"");approve(false);}
     take("");setError("");
     rename(next.op==="clone"?next.m.name.slice(0,30)+t(" copy"," 사본"):"");
     show(next);
@@ -81,18 +99,19 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
     if(request){setPending(request);consumed();}
   },[request]);
   useEffect(()=>{
-    if (!pending || !fleet || busy) return;
+    if (!pending || !fleet || busy || manage || dialog) return;
     if (pending.op==="create") {
       if (!fleet.ready) return;
       choose(pending.path);
       open({op:"create"});
     } else {
       const m=machines.find(v=>v.id===pending.id && v.path===pending.path);
+      if(!m && hosts.some(h=>h.enabled&&!h.error&&!h.fleet))return;
       if (m?.state==="running") open({op:"review",m,file:pending.file});
       else setError(t("Start the original computer to resume review.","검토를 계속하려면 원래 컴퓨터를 시작하세요."));
     }
     setPending(undefined);
-  },[pending,fleet,busy]);
+  },[pending,fleet,busy,manage,dialog]);
   const visited=dialog?.op==="review"?[...(dialog.visited ?? []),dialog.m.id]:[];
   const peer=dialog?.op==="review"?nextDesktop(shown,dialog.m.path,visited):undefined;
   const create=t("New computer","컴퓨터 만들기");
@@ -103,7 +122,7 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
   const suggestedName=names[agent]+" "+(machines.filter(m=>m.agent===agent).length+1);
   const appOptions=apps.map(a=><option key={a} value={a}>{names[a]}</option>);
   const button=<button className="mc-primary" disabled={!!busy} onClick={()=>open({op:"create"})}><Plus size={15}/>{create}</button>;
-  return <main className="mc">
+  return <main ref={area} className="mc">
     <header>
       <MonitorPlay size={20}/><h1>{basic?t("Computers","독립 컴퓨터"):t("Live view","라이브 뷰")}</h1>
       {fleet && <span className="mc-count" role="status">{t("Running","실행 중")} {machines.filter(m=>m.state==="running").length} / {machines.length}</span>}
@@ -121,13 +140,20 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
       </select>}
       <button title={t("Refresh","새로고침")} disabled={!!busy} onClick={()=>act("list")}><RefreshCw size={14}/>{t("Refresh","새로고침")}</button>
       {!basic && <button onClick={editor}>{t("Open IDE","IDE 열기")}<ArrowUpRight size={14}/></button>}
+      <button disabled={!!busy} onClick={()=>{take("");setManage(true);}}>
+        <MonitorPlay size={14}/>{hosts.length===1?t("Connect PC or server","PC·서버 연결"):t("Computers","연결 관리")+" · "+hosts.filter(h=>h.fleet).length+"/"+hosts.length}
+        {!!unavailable&&hosts.length>1&&<b className="mc-warning">{t("Offline ","연결 실패 ")+unavailable}</b>}
+      </button>
       {fleet?.ready && button}
     </header>
-    {!dialog && !starting && (error||connection) && (fleet ? <p role="alert">{error||connection}</p> :
+    {!dialog && !starting && (error||(!fleet&&connection)) && (fleet ? <p role="alert">{error||connection}</p> :
       <details><summary>{t("Docker connection details","Docker 연결 정보")}</summary><pre>{error||connection}</pre></details>)}
     {!dialog && busy && !starting && busy!=="input" && <span role="status">{waiting}</span>}
-    {fleet&&!fleet.ready&&<div className="mc-row"><button className="mc-primary" disabled={!!busy} onClick={()=>act("prepare")}>{t("Prepare Linux image","Linux 이미지 준비")}</button>
+    {hosts[0].fleet&&!hosts[0].fleet.ready&&<div className="mc-row"><button className="mc-primary" disabled={!!busy} onClick={()=>act("prepare")}>{t("Prepare Linux image","Linux 이미지 준비")}</button>
       {t("Downloads the desktop and three AI CLIs using Docker.","Docker로 데스크톱과 AI 도구 3종을 다운로드합니다.")}</div>}
+    {!fleet?.ready && hosts.some(h=>h.key&&h.fleet&&!h.fleet.ready)&&<div className="mc-row">
+      <button className="mc-primary" onClick={()=>setManage(true)}>{t("Prepare a remote desktop","연결한 컴퓨터에서 이미지 준비")}</button>
+    </div>}
     {!cards.length?<div className="mc-empty">
       <MonitorPlay size={36}/>
       <h2>{starting?waiting:!fleet?(connection?t("Docker is offline","Docker에 연결할 수 없어요"):t("Connecting to Docker…","Docker 연결 중…")):
@@ -148,6 +174,7 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
       <div className="mc-grid" style={{gridTemplateColumns:split?view.split+"fr "+(100-view.split)+"fr":"repeat("+cols+", minmax(340px, 1fr))",gridTemplateRows:"repeat("+Math.ceil(cards.length/cols)+", minmax(305px, 1fr))"}}>
         {cards.map(m=>{
           const {id,state}=m;
+          const host=hosts.find(h=>h.key===m.host);
           const running=state==="running",paused=state==="paused",active=control===id&&running;
           const enlarge=()=>{take("");zoom(single?"":id);};
           return <article key={id} data-active={active} onDragOver={e=>e.preventDefault()} onDrop={e=>{
@@ -162,6 +189,7 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
             <div className="mc-row">
               <span draggable onDragStart={e=>{drag.current=id;e.dataTransfer.setData("text/plain",m.name);}} onDragEnd={()=>drag.current=""} title={t("Drag to reorder","끌어서 순서 변경")}><GripVertical size={15}/></span>
               <strong title={m.path+" · "+m.head}>{m.name}</strong>
+              {host && hosts.length>1 && <span className="mc-origin" title={hostName(host,ko)}>{host.key?hostName(host,ko):t("Virtual","가상")}</span>}
               <small data-live={running}>● {status[state]??state}</small>
               {running&&<button aria-pressed={active} disabled={!!busy} onClick={()=>take(active?"":id)}><MousePointer2 size={14}/>{active?t("Release","제어 해제"):t("Control","직접 제어")}</button>}
               <button title={t("Toggle focus","확대·축소")} onClick={enlarge}>{single?<Minimize2 size={15}/>:<Maximize2 size={15}/>}</button>
@@ -194,18 +222,26 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
       <small>{control?t("Shift + Esc to release. Agent processes keep running during control.","Shift + Esc로 제어 해제 · 직접 제어 중에도 에이전트는 계속 실행됩니다."):
         t("Double-click to enlarge. Hiding screens or leaving Manta keeps computers running.","더블클릭으로 확대 · 화면을 숨기거나 만타를 닫아도 컴퓨터는 계속 실행됩니다.")}</small>
     </>}
-    {dialog&&(dialog.op==="review"?<DesktopReview key={dialog.m.id} m={dialog.m} initialFile={dialog.file} ko={ko} close={()=>show(undefined)}
-      next={peer && {name:peer.name,open:()=>open({op:"review",m:peer,visited})}}/>:<Sheet title={actions[dialog.op]} locked={!!busy} close={()=>{if(!busy)show(undefined);}}>
-      {dialog.op!=="create"&&<strong>{dialog.m.name}</strong>}
+    {manage&&<Hosts ko={ko} state={fleetState} close={()=>setManage(false)} create={key=>{setManage(false);open({op:"create"},key);}}/>}
+    {dialog&&(dialog.op==="review"?<DesktopReview key={dialog.m.id} m={{...dialog.m,name:machineLabel(dialog.m)}} initialFile={dialog.file} ko={ko} close={()=>show(undefined)}
+      next={peer && {name:machineLabel(peer),open:()=>open({op:"review",m:peer,visited})}}/>:<Sheet title={actions[dialog.op]} locked={!!busy} close={()=>{if(!busy)show(undefined);}}>
+      {dialog.op==="create" && hosts.length>1&&<label className="mc-field">{t("Run on","작업할 컴퓨터")}
+        <select value={target} onChange={e=>{setTarget(e.target.value);approve(false);}}>
+          {hosts.map(h=><option key={h.key} value={h.key} disabled={!h.fleet?.ready}>{hostName(h,ko)}{!h.fleet?.ready?t(" · Unavailable"," · 준비 필요"):""}</option>)}
+        </select>
+      </label>}
+      {dialog.op!=="create"&&<strong>{machineLabel(dialog.m)}</strong>}
       {(dialog.op==="create"||dialog.op==="clone")&&<label className="mc-field">{t("Computer name","컴퓨터 이름")}<input value={name} autoFocus maxLength={40} placeholder={dialog.op==="create"?suggestedName:t("Computer name","컴퓨터 이름")} onChange={e=>rename(e.target.value)}/></label>}
       {dialog.op==="create"&&<>
         <label className="mc-field">{t("Git worktree","Git 작업본")}
-          <select value={path} onChange={e=>{choose(e.target.value);share(false);}}>
+          <select value={path} onChange={e=>{choose(e.target.value);share(false);approve(false);}}>
             {!project&&<option value={path}>{t("Choose a Git project","Git 프로젝트를 선택하세요")}</option>}
             {trees.map(w=><option key={w.path} value={w.path}>{w.repo} · {w.branch} · {w.path}</option>)}
           </select>
         </label>
-        <p>{t("Copies the latest commit to the current Docker engine, including any committed secrets. Excludes uncommitted files and host login sessions.","현재 Docker 엔진에 마지막 커밋을 복사합니다. 커밋된 비밀 정보도 포함됩니다. 미커밋 파일과 이 PC의 로그인 세션은 가져오지 않습니다.")}</p>
+        {target ? <label className="mc-consent"><input type="checkbox" checked={approved} onChange={e=>approve(e.target.checked)}/>
+          {t("Send the latest Git snapshot (including committed secrets) and assignment to ","커밋된 비밀 정보까지 포함한 마지막 Git 작업본과 지시문을 다음 장비로 전송합니다 · ")}
+          <b>{selected?.alias}</b></label> : <p>{t("Copies the latest commit to the current Docker engine, including any committed secrets. Excludes uncommitted files and host login sessions.","현재 Docker 엔진에 마지막 커밋을 복사합니다. 커밋된 비밀 정보도 포함됩니다. 미커밋 파일과 이 PC의 로그인 세션은 가져오지 않습니다.")}</p>}
         <div className="desk-options">
           <select aria-label={t("Start app","시작 앱")} value={agent} onChange={e=>setAgent(e.target.value as AppId)}>{appOptions}</select>
           <select aria-label="CPU" value={cpu} onChange={e=>cores(Number(e.target.value))}>{[1,2,4,8].map(n=><option key={n} value={n}>{n} CPU</option>)}</select>
@@ -222,8 +258,8 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
       {dialog.op==="remove"&&<p>{t("Permanently delete this computer and its files?","컴퓨터와 내부 파일을 영구 삭제하시겠습니까?")}</p>}
       {dialog.op==="clone"&&<p>{t("Copies saved files including guest logins and network settings. Processes and temporary files are excluded.","게스트 로그인 정보와 네트워크 설정까지 복제합니다. 실행 중인 프로세스와 임시 파일은 제외합니다.")}</p>}
       {error&&<p role="alert">{error}</p>}
-      <button className="preset-btn primary" disabled={!!busy||(dialog.op==="create"&&!project)||(dialog.op==="clone"&&!name.trim())}
-        onClick={()=>act(dialog.op,dialog.op==="create"?{path,agent,name:name.trim() || suggestedName,online,cpu,memory,task:ai?[brief&&context,task].filter(Boolean).join("\n\n"):""}:{id:dialog.m.id,name:name.trim()})}>{busy?waiting:actions[dialog.op]}</button>
+      <button className="preset-btn primary" disabled={!!busy||(dialog.op==="create"&&(!project||!selected?.fleet?.ready||!!target&&!approved))||(dialog.op==="clone"&&!name.trim())}
+        onClick={()=>act(dialog.op,dialog.op==="create"?{host:target,path,agent,name:name.trim() || suggestedName,online,cpu,memory,task:ai?[brief&&context,task].filter(Boolean).join("\n\n"):""}:{id:dialog.m.id,name:name.trim()})}>{busy?waiting:actions[dialog.op]}</button>
     </Sheet>)}
   </main>;
 }

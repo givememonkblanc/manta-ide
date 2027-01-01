@@ -1,5 +1,5 @@
 //! A single ordered request stream per visible desktop. No VNC port or guest listener.
-use super::{docker, Json};
+use super::Json;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, Stdio};
 use std::sync::mpsc::{sync_channel, Receiver};
@@ -17,8 +17,8 @@ impl Drop for Channel {
 }
 
 impl Channel {
-    pub fn open(id: &str) -> Result<Self, String> {
-        let mut child = docker()
+    pub fn open(mut docker: std::process::Command, id: &str) -> Result<Self, String> {
+        let mut child = docker
             .args([
                 "exec",
                 "-i",

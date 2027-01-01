@@ -159,6 +159,26 @@ powershell -File .\scripts\install-win.ps1
 
 컨테이너마다 화면과 프로세스, 파일, 클립보드가 분리됩니다. Linux 커널은 공유합니다. 신뢰하는 Docker 엔진과 프로젝트로 사용하세요. 호스트 폴더와 Docker 소켓을 마운트하거나 게스트 포트를 공개하지 않습니다. 기존 세션을 자동으로 옮기지는 않습니다.
 
+### 다른 PC와 서버에서 실행하기
+
+1. 신뢰하는 PC 또는 서버에 SSH 키 로그인과 Linux 컨테이너용 Docker를 준비하세요. 이 PC에는 Docker CLI와 OpenSSH가 필요합니다. 원격 사용자는 해당 Docker 엔진을 사용할 권한이 필요합니다. 물리 장비의 전체 화면 대신 해당 장비에서 만든 만타 작업 공간이 열립니다.
+2. 아래 예시처럼 이 PC의 `~/.ssh/config`에 장비 별칭을 등록합니다. 먼저 호스트 키를 별도 경로로 확인하고 등록하세요. 터미널에서 `ssh office-pc docker info`와 `docker --host ssh://office-pc info`가 비밀번호 입력 없이 작동하는지 확인하세요. [Docker SSH 연결 가이드](https://docs.docker.com/engine/security/protect-access/)
+3. **라이브 → PC·서버 연결**에서 별도 PC 또는 원격 서버를 선택하고 별칭을 입력하세요. **확인 후 연결**을 누르고 필요하면 해당 장비의 이미지를 준비하세요. **여기서 작업 시작**으로 프로젝트와 앱을 선택합니다.
+4. 전송을 확인하면 최신 커밋의 파일과 지시문이 SSH를 통해 선택한 장비로 복사됩니다. 커밋된 비밀 정보도 포함되므로 내용을 먼저 확인하세요. 다른 장비의 변경을 같은 프로젝트로 가져오려면 **변경 검토**에서 선택하고 검사하세요.
+5. **연결 관리**에서 연결을 해제하면 해당 장비의 모니터링만 중지됩니다. 작업은 계속 실행됩니다. 같은 만타 프로필로 다시 연결하세요. 등록을 삭제하려면 먼저 변경을 가져오고 해당 장비의 작업 공간을 종료·삭제해야 합니다.
+
+```sshconfig
+Host office-pc
+    HostName pc.example.org
+    User developer
+    Port 22
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+    BatchMode yes
+    StrictHostKeyChecking yes
+    ForwardAgent no
+```
+
 ### 두 에이전트가 같은 파일을 편집했다면
 
 **변경 검토**와 작업본 **선택 병합**은 공통 시작본, 현재 파일, 가져올 파일을 비교합니다. 라이브 뷰에서는 컴퓨터를 만들 때 복사한 프로젝트가 시작본입니다. Git 작업본끼리는 두 HEAD의 공통 조상 커밋을 사용합니다. 공통 시작본을 확인할 수 없으면 병합을 중단합니다.

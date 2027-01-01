@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { arrange, coordinates, defaultView, keyName, safeFile, type Machine } from "../src/renderer/features/computers/model";
+import { combineHosts, gridColumns, localHost, arrange, coordinates, defaultView, keyName, safeFile, type Machine } from "../src/renderer/features/computers/model";
 import { compareText, combine } from "../src/shared/selectiveMerge";
 
 test("control matches the visible desktop and ignores letterbox padding",()=>{
@@ -29,4 +29,20 @@ test("review rejects special names and preserves Windows line endings",()=>{
   expect(safeFile("src/테스트.ts")).toBeTrue();
   const review=compareText("dawn\r\nred\r\n","dusk\nblue\n")!;
   expect(combine(review,new Set([0]))).toBe("dusk\r\nred\r\n");
+});
+
+test("three machines fit on one line without overriding manual splits",()=>{
+  expect(gridColumns(3,1300,0)).toBe(3);
+  expect(gridColumns(3,900,0)).toBe(2);
+  expect(gridColumns(3,600,0)).toBe(1);
+  expect(gridColumns(3,1300,2)).toBe(2);
+  expect(gridColumns(4,1300,0)).toBe(2);
+});
+test("disabled and unavailable hosts never hide another device's machines",()=>{
+  const remote={...localHost,key:"pc",kind:"pc" as const};
+  const fleet={ready:true,machines:[{id:"pc:1"} as Machine]};
+  const merged=combineHosts([{...localHost,error:"offline"},{...remote,fleet},
+    {...remote,key:"server",enabled:false,fleet}]);
+  expect(merged).toEqual({ready:true,machines:[{...fleet.machines[0],host:"pc"}]});
+  expect(combineHosts([{...localHost,error:"offline"}])).toBeUndefined();
 });
