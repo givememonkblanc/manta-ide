@@ -109,6 +109,8 @@ export type SplitDirection = "horizontal" | "vertical";
 /** No prompts, check output or credentials in the on-disk work index. */
 export interface WorkCopy {
   root:string; path:string; branch:string; base:string; start:string;
+  flow?: { id:string; plan:string; build:string; verify:string; auto:boolean; stage:"plan"|"build"|"verify";
+    stamp?:string; fixes:number; updated:number; checked?:boolean; paused?:boolean };
   time:number; label:string; applied?:number; restored?:number; undo?:UndoMergeParams;
   check?:{head:string;passed:boolean;duration:number;time:number};
 }

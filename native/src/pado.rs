@@ -172,8 +172,27 @@ pub fn foreground(
     if !valid(id) {
         return Err("Invalid Pado task".into());
     }
-    if action == "stop" {
-        return Json::parse(&cli(cwd, &["control", "stop", id])?);
+    if action == "snapshot" {
+        return crate::chat::work_snapshot(Path::new(cwd));
+    }
+    if action == "history" {
+        let raw = cli(cwd, &["session", "history", id])?;
+        let rows = raw.lines().map(|line| {
+            let Json::Obj(mut row) = Json::parse(line)? else {
+                return Err("Invalid Pado journal".to_string());
+            };
+            row.retain(|k, _| matches!(k.as_str(), "number" | "engine" | "request" | "reply" | "succeeded" | "review"));
+            Ok(Json::Obj(row))
+        }).collect::<Result<Vec<_>, String>>()?;
+        return Ok(Json::Arr(rows));
+    }
+    if matches!(action, "status" | "evidence" | "stop") {
+        return Json::parse(&cli(cwd, &["control", action, id])?);
+    }
+    let node = action == "verify-node";
+    let action = if node { "verify" } else { action };
+    if node && access != "read" {
+        return Err("Review is read-only".into());
     }
     let mut cmd = Command::new(resolve_pado_bin());
     if !matches!(action, "start" | "resume" | "switch" | "verify")
@@ -185,6 +204,9 @@ pub fn foreground(
         return Err("Invalid Pado request".into());
     }
     cmd.args(["--cwd", cwd, "control", action, id, "--engine", agent]);
+    if node {
+        cmd.args(["--check", "node-test"]);
+    }
     if access == "write" {
         cmd.arg("--write");
     }

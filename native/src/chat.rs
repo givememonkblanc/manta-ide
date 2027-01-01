@@ -5,6 +5,7 @@
 //! `tool_call` / `tool_call_update` cards, and cleanly disposes child processes on cancel/delete/exit.
 
 mod team;
+pub(crate) use team::{review_copy, work_snapshot};
 pub(crate) use team::team_sources;
 
 use std::collections::BTreeMap;

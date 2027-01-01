@@ -45,12 +45,14 @@ import { WorkContext } from "./features/studio/Work";
 import { invalidateCheck, lastCommand, recordCheck } from "./features/studio/checkHistory";
 import { useFleet } from "./features/computers/useFleet";
 import { Computers, type DesktopRequest } from "./features/computers/Computers";
+import { CommandDesk } from "./features/command/CommandDesk";
 import { AgentHub } from "./features/agents/AgentHub";
 import { useAgents } from "./features/agents/useAgents";
 import { sharedContext, type Tree } from "./features/agents/model";
 import { SelectiveMerge } from "./features/fanout/SelectiveMerge";
 
 export function App() {
+  const [commandDesk, showDesk] = useState(()=>!!window.ide.padoForeground);
   const [fixDraft,setFixDraft]=useState<{path:string;text:string}>();
   useEffect(()=>{if(fixDraft)setFixDraft(undefined);},[fixDraft]);
   const [helpRequest,requestHelp]=useState<{path:string;direct?:()=>void;page:"protect"|"checks"|"overview"|"guide"|"report"}>();
@@ -248,7 +250,7 @@ export function App() {
     if(hub || canLeave()){setLive(false);setOverview(true);setHistoryOpen(history);}
   };
   const fleetState=useFleet(hub && !!window.ide.computer && (!basic || live),live);
-  const agents = useAgents(ws,chat.threads,hub);
+  const agents = useAgents(ws,chat.threads,hub||commandDesk);
   useEffect(()=>window.ide.onChatEvent(e=>{
     if (e.type==="turn-done" && e.thread?.mode==="build") invalidateCheck(e.thread.worktreePath);
   }),[]);
@@ -504,12 +506,25 @@ export function App() {
       },
       finish:path=>ws.setLedger(l=>({...l,handoffs:l.handoffs?.filter(i=>i.path!==path || i.space!==space.id)})),
     }}>
-    <div className="ide-shell">
+    {window.ide.padoForeground && <CommandDesk ws={ws} data={agents} ko={ko} visible={commandDesk} blocked={scheduled}
+      spaces={book.spaces.map(s=>s.name)} space={space.name}
+      switchSpace={name=>{const s=book.spaces.find(v=>v.name===name);if(s){setBook(b=>({...b,id:s.id}));if(s.layout)arrange(s.layout)}}}
+      classic={(path,a,view)=>{
+        setPage("work");showDesk(false);
+        if(path)ws.setActiveWorktreePath(path);
+        if(a||view==="editor"){
+          editor();
+          if(a?.kind==="terminal"){ws.selectSession(a.id,a.path);setStageMode("terminal")}
+          else if(a){chat.selectThread(a.id,a.path);setStageMode("chat")}
+        }else{setHistoryOpen(false);setOverview(true);setLive(view==="live");if(view==="settings")setEnvOpen(true)}
+      }}/>}
+    <div className="ide-shell" style={commandDesk?{display:"none"}:undefined}>
       {showRail && <Rail page={page} lang={lang} badge={padoBadge} onPage={setPage} />}
       {hasPado && page !== "work" && (
         <Portal page={page} lang={lang} canOrder={ordersFirst} orderSignal={orderSignal} onPage={setPage} />
       )}
       <div className={"studio-shell" + (basic ? " basic" : "")} style={{ display: page === "work" ? "flex" : "none" }}>
+      {window.ide.padoForeground&&<button type="button" style={{alignSelf:"flex-start",margin:"4px 12px",fontSize:12}} onClick={()=>{if(canLeave())showDesk(true)}}>← {ko?"총괄 대시보드":"Dashboard"}</button>}
       <Studio portal={hasPado && !showRail ? ()=>setPage("home") : undefined} live={live&&hub} toggleLive={toggleLive} hub={hub&&!live} toggleHub={basic?()=>showWork():toggleHub} history={hub&&!live&&historyOpen} showHistory={()=>showWork(true)} editor={editor} flowSignal={flowSignal}
         attention={agents.inbox.length+agents.risks.length} brief={brief} request={helpRequest} threads={chat.threads}
         env={()=>setEnvOpen(true)}

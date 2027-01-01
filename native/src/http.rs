@@ -215,6 +215,18 @@ fn handle_connection(mut stream: TcpStream, state: Arc<AppState>, bound_port: u1
         return;
     }
 
+    // The only embeddable document is a fixed sandbox, with no desktop bridge.
+    if method == "GET" && path == "/manta-preview.html" {
+        let body = include_bytes!("preview.html");
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nContent-Security-Policy: frame-ancestors 'self'; sandbox allow-scripts\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.write_all(body);
+        return;
+    }
+
     // Static React renderer SPA with injected window.ide bridge
     if method == "GET" {
         serve_static(&mut stream, path, &state);
@@ -513,7 +525,12 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
         "chatList" => Ok(st.chat.list(opt_s(0))),
         "padoForeground" => {
             require_worktree(st, s(0))?;
-            crate::pado::foreground(s(0), s(1), s(2), s(3), s(4), s(5))
+            if s(1) == "verify-copy" {
+                let storage = st.store.lock().unwrap().folder_storage();
+                crate::chat::review_copy(Path::new(s(0)), &storage, s(2), s(3))
+            } else {
+                crate::pado::foreground(s(0), s(1), s(2), s(3), s(4), s(5))
+            }
         }
         "padoCommands" => crate::pado::help_index(s(0)),
         "teamSources" => crate::chat::team_sources(s(0)),

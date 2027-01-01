@@ -190,7 +190,7 @@ export interface IdeApi {
   // Modern Web-Style Structured Agent Chat
   chatList(worktreePath?: string): Promise<ChatThread[]>;
   padoCommands?(name?:string): Promise<PadoWorker[] | {agent:string;matches:string[];source:string}>;
-  padoForeground?(cwd:string,action:"list"|"start"|"resume"|"switch"|"verify"|"stop",id?:string,agent?:string,access?:"read"|"write",message?:string):Promise<unknown>;
+  padoForeground?(cwd:string,action:"list"|"start"|"resume"|"switch"|"verify"|"stop"|"history"|"evidence"|"status"|"snapshot"|"verify-copy",id?:string,agent?:string,access?:"read"|"write",message?:string):Promise<unknown>;
   teamSources?(worktreePath: string): Promise<Array<{link:string; label:string; preview:string}>>;
   chatCreate(worktreePath: string, backend?: ChatBackendId, mode?: ChatMode, padoSource?: string): Promise<ChatThread>;
   chatSetMode(threadId: string, mode: ChatMode): Promise<ChatThread | null>;

@@ -149,6 +149,57 @@ fn check_command(root: &Path) -> Result<Option<&'static str>, String> {
     })
 }
 
+/// Fresh identity and test command for a Pado work copy. No model output
+/// participates in choosing the check or deciding whether an approval is stale.
+pub(crate) fn work_snapshot(root: &Path) -> Result<Json, String> {
+    let copy = Copy::open(root)?;
+    let mut data = Json::obj();
+    data.insert("stamp".into(), Json::from(format!("{}:{:016x}", copy.head.trim(), copy.snapshot()?)));
+    data.insert("branch".into(), Json::from(copy.branch.trim()));
+    data.insert("command".into(), Json::from(check_command(root)?.or_else(|| new_tests(root)).unwrap_or("")));
+    Ok(Json::Obj(data))
+}
+
+/// A plain folder uses the same private Git work copy and approval file
+/// as native team tasks. Never trust a stamp returned by the renderer.
+pub(crate) fn review_copy(root: &Path, storage: &Path, id: &str, engine: &str) -> Result<Json, String> {
+    let copy = Copy::open(root)?;
+    let cwd = root.to_str().ok_or("Invalid copy path")?;
+    let before = copy.snapshot()?;
+    let folder = crate::git::folder::directory(storage, root);
+    if let Some(dir) = &folder {
+        write_private_file(&dir.join("verified"), "")?;
+    }
+    let command = check_command(root)?.or_else(|| new_tests(root));
+    let node = command == Some("node --test");
+    let passed = match command {
+        None => false,
+        Some("node --test") => true, // Pado gates the verdict on the actual runner.
+        Some(name) => {
+            let check = crate::check::run_check(cwd, name, Duration::from_secs(300))?;
+            !check.timed_out && check.exit_code == Some(0)
+        }
+    };
+    if copy.snapshot()? != before {
+        return Err("Files changed during tests".into());
+    }
+    let action = if node { "verify-node" } else { "verify" };
+    let result = crate::pado::foreground(cwd, action, id, engine, "read", "")?;
+    if copy.snapshot()? != before {
+        return Err("Files changed during independent review".into());
+    }
+    if !passed {
+        return Err(if command.is_none() { "No test suite" } else { "Tests failed" }.into());
+    }
+    if let Some(dir) = folder {
+        write_private_file(
+            &dir.join("verified"),
+            &format!("{}:{}", copy.head.trim(), before),
+        )?;
+    }
+    Ok(result)
+}
+
 struct Copy<'a> {
     root: &'a Path,
     branch: String,
@@ -863,11 +914,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(new_tests(work), Some("node --test"));
+        let snapshot = work_snapshot(work).unwrap();
+        assert_eq!(snapshot.get("command").and_then(Json::as_str), Some("node --test"));
+        assert!(work_snapshot(&root).is_err());
         assert!(verified(work, &storage).is_err());
         let stamp = format!("{}:{}", copy.head.trim(), copy.snapshot().unwrap());
         write_private_file(&work.parent().unwrap().join("verified"), &stamp).unwrap();
         verified(work, &storage).unwrap();
         std::fs::write(work.join("main.test.cjs"), "changed").unwrap();
+        assert_ne!(work_snapshot(work).unwrap(), snapshot);
         assert!(verified(work, &storage).is_err());
         let _ = std::fs::remove_dir_all(demo);
     }
