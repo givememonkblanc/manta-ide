@@ -50,8 +50,8 @@ export function useAgents(ws: ReturnType<typeof useWorkspaceState>, threads:Chat
   },[key,refresh,visible]);
 
   const agents = useMemo(()=>[
-    ...threads.filter(t=>paths.has(t.worktreePath)).map(conversation),
-    ...sessions.map(s=>terminal(s,pulses.current.get(s.id),now))
+    ...threads.filter(t=>paths.has(t.worktreePath) && (t.busy || t.messages.length)).map(conversation),
+    ...sessions.filter(s=>paths.has(s.worktreePath)).map(s=>terminal(s,pulses.current.get(s.id),now))
   ].sort((a,b)=>b.created-a.created),[threads,paths,sessions,now]);
   const current = useMemo(()=>scans.filter(s=>paths.has(s.tree.path)),[scans,paths]);
   const risks = useMemo(()=>overlaps(current),[current]);

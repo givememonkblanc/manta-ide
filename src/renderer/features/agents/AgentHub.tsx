@@ -13,8 +13,9 @@ import { ContinueWork, useWork } from "../studio/Work";
 import { Sheet } from "../desk/DeskRail";
 import "../../styles/agents.css";
 
-type Props = {
-  expanded:boolean; setExpanded:(v:boolean)=>void;
+export type HubProps = {
+  page:"work"|"live"|"history"; env:()=>void; home:()=>void;
+  computers:React.ReactNode; requested:boolean; blocked:boolean;
   desktop:(request:DesktopRequest)=>void; toggleLive:()=>void; ko:boolean; ws:ReturnType<typeof useWorkspaceState>; data:ReturnType<typeof useAgents>;
   current:RepoState; open:(path:string,agent?:Agent,changes?:boolean)=>void;
   parallel:()=>void; newChat:()=>void; editor:()=>void; launch:(id:AgentPresetId)=>void;
@@ -22,10 +23,10 @@ type Props = {
   pick:(tree:Tree,target?:string,file?:string)=>void; ordersFirst:boolean;
 };
 
-export function AgentHub({expanded,setExpanded,desktop,toggleLive,ko,ws,data,current,open,parallel,newChat,editor,launch,workflow,groups,compare,pick,ordersFirst}:Props) {
+export function AgentHub({page,env,home,computers,requested,blocked,desktop,toggleLive,ko,ws,data,current,open,parallel,newChat,editor,launch,workflow,groups,compare,pick,ordersFirst}:HubProps) {
   const t = (en:string,kr:string)=>ko ? kr : en;
   const work=useWork();
-  const simple=work.basic && !expanded;
+  const simple=work.basic;
   const [reload,reloadFleet]=useState(0);
   const [machines,setMachines]=useState<Machine[]>([]);
   useEffect(()=>{
@@ -125,9 +126,9 @@ export function AgentHub({expanded,setExpanded,desktop,toggleLive,ko,ws,data,cur
   return <section className="agent-hub">
     {simple ? <>
       {ws.bannerError && <button className="error-banner" onClick={()=>ws.setBannerError(null)}>{ws.bannerError} ×</button>}
-      <Home {...{ko,data,desktops,labels,open,pick}} start={()=>setDialog("launch")}
-        review={m=>desktop({op:"review",id:m.id,path:m.path})}
-        manage={issues=>{setQuery("");setTab(issues?"changes":"all");setExpanded(true);}}/>
+      <Home {...{ko,data,desktops,labels,open,pick,ws,current,page,env,home,computers,requested,blocked,ordersFirst,parallel,groups,compare,editBrief,toggleLive}}
+        stop={setConfirm} review={m=>desktop({op:"review",id:m.id,path:m.path})}/>
+      {error && <p role="alert">{error}</p>}
     </> : <div className="ah-inner">
       <header>
         <div className="ah-lead"><h1>{t("Agent overview","에이전트 관리")}</h1>
@@ -225,17 +226,14 @@ export function AgentHub({expanded,setExpanded,desktop,toggleLive,ko,ws,data,cur
         {!usage.length && <p>{t("No reported usage.","보고된 사용량이 없습니다.")}</p>}
       </>}
     </div>}
-    {dialog==="launch" && <Sheet title={simple?t("New task","새 작업"):t("New agent","새 에이전트")} close={()=>setDialog(null)}>
-      {simple ? <select aria-label={t("Work in","작업 위치")} value={ws.activeWorktreePath ?? ""}
-        onChange={e=>ws.setActiveWorktreePath(e.target.value)}>
-        {trees.map(w=><option key={w.path} value={w.path}>{branch(w.path)}</option>)}
-      </select> : <p>{branch(ws.activeWorktreePath!)}</p>}
+    {dialog==="launch" && <Sheet title={t("New agent","새 에이전트")} close={()=>setDialog(null)}>
+      <p>{branch(ws.activeWorktreePath!)}</p>
       {!ordersFirst && <button className="desk-item" onClick={()=>{setDialog(null);newChat();}}>
-        {simple && <MessageSquare size={16}/>}{simple?t("Chat with one AI","AI와 대화하기"):t("New chat · Choose an engine before sending","새 채팅 · 보내기 전에 엔진 선택")}</button>}
-      {(current.isGit || ordersFirst) && <button className="desk-item" onClick={()=>{setDialog(null);parallel();}}>{simple && <GitBranch size={16}/>}{ordersFirst ? t("New order","새 주문") : simple?t("Divide work among multiple AIs","여러 AI에게 나눠 맡기기"):t("Parallel agents in isolated worktrees","병렬 실행 · 작업본 분리")}</button>}
+        {t("New chat · Choose an engine before sending","새 채팅 · 보내기 전에 엔진 선택")}</button>}
+      {(current.isGit || ordersFirst) && <button className="desk-item" onClick={()=>{setDialog(null);parallel();}}>{ordersFirst ? t("New order","새 주문") : t("Parallel agents in isolated worktrees","병렬 실행 · 작업본 분리")}</button>}
       {window.ide.computer && current.isGit && <button className="desk-item" onClick={()=>desktop({op:"create",path:ws.activeWorktreePath!})}>
-        <MonitorPlay size={16}/>{simple?t("Use a separate computer","독립 컴퓨터에서 작업하기"):t("Live view · Separate Linux computers","라이브 뷰 · 독립된 Linux 컴퓨터에서 작업")}</button>}
-      <details className="home-terminal" open={!simple}>
+        <MonitorPlay size={16}/>{t("Live view · Separate Linux computers","라이브 뷰 · 독립된 Linux 컴퓨터에서 작업")}</button>}
+      <details className="home-terminal" open>
       <summary>{t("Open a terminal","터미널 열기")}</summary>
       <small>{t("Start a terminal here. Sessions in the same folder share files.","현재 폴더에서 터미널을 시작합니다. 같은 폴더의 세션은 파일을 공유합니다.")}</small>
       {AGENT_PRESETS.filter(p=>!ordersFirst || p.id==="shell").map(p=><button key={p.id} className="desk-item" onClick={()=>launch(p.id)}>{p.label}</button>)}

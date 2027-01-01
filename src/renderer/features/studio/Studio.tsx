@@ -16,10 +16,12 @@ import { templates } from "./guided";
 import type { Graph } from "./graph";
 
 type Book = { id: string; spaces: Space[] };
+import { History, Code2 } from "lucide-react";
+
 type Panel = "tools" | "safe" | "visual" | "templates" | "spaces" | "monitor" | "flow" | "layout" | "compare";
 interface Props {
   portal?:()=>void;
-  live:boolean; toggleLive:()=>void; hub:boolean; toggleHub:()=>void; editor:()=>void; attention:number; flowSignal:number; brief:string;
+  history:boolean; showHistory:()=>void; live:boolean; toggleLive:()=>void; hub:boolean; toggleHub:()=>void; editor:()=>void; attention:number; flowSignal:number; brief:string;
   request?:{path:string;direct?:()=>void;page:"protect"|"checks"|"overview"|"guide"|"report"};
   threads:import("../../../shared/types").ChatThread[];
   ask:(text:string,context:string)=>Promise<void>; env:()=>void; resume:(id:string)=>void; preview:(url:string)=>void;
@@ -31,7 +33,7 @@ interface Props {
   compare: (g: FanoutGroup) => void; resetTarget: (url?: string) => void;
 }
 
-export function Studio({ portal,live,toggleLive,hub,toggleHub,editor,attention,flowSignal,brief,request,threads,ask,env,resume,preview,basic, toggleMode, chatting, book, setBook, space, change, ws, ko, layout, arrange, groups, statuses,
+export function Studio({ portal,history,showHistory,live,toggleLive,hub,toggleHub,editor,attention,flowSignal,brief,request,threads,ask,env,resume,preview,basic, toggleMode, chatting, book, setBook, space, change, ws, ko, layout, arrange, groups, statuses,
   ordersFirst, create, add, compare, resetTarget, scheduled }: Props) {
   const t = (en: string, kr: string) => ko ? kr : en;
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -136,11 +138,12 @@ export function Studio({ portal,live,toggleLive,hub,toggleHub,editor,attention,f
       </button>
       {basic ? <>
         {active && <>
-          <button className="ah-toggle" aria-pressed={hub} onClick={toggleHub}>
+          <button className="ah-toggle" aria-pressed={hub&&!history} onClick={toggleHub}>
             <PanelsTopLeft size={15}/>{t("My work","내 작업")}</button>
-          {window.ide.computer && <button className="ah-toggle" aria-pressed={live} onClick={()=>{if(!live)toggleLive();}}>
-            <MonitorPlay size={15}/>{t("Live view","라이브 뷰")}</button>}
-          <button className="ah-toggle" aria-pressed={!hub&&!live} onClick={editor}>IDE</button>
+          <button className="ah-toggle" aria-pressed={live} onClick={()=>{if(!live)toggleLive();}}>
+            <MonitorPlay size={15}/>{t("Live","라이브")}</button>
+          <button className="ah-toggle" aria-pressed={history} onClick={showHistory}>
+            <History size={15}/>{t("History","기록")}</button>
         </>}
         <div className="studio-spacer"/>
         <button onClick={()=>setPanel("tools")}>{t("Tools","도구")}<ChevronDown size={13}/></button>
@@ -205,8 +208,7 @@ export function Studio({ portal,live,toggleLive,hub,toggleHub,editor,attention,f
           <button className="desk-item" onClick={showSafe}><ShieldCheck size={16}/>{trial?.undo?t("Restore","복원"):inCopy?t("Verify & apply","검사·적용"):titles.safe}</button>
           <button className="desk-item" onClick={()=>setPanel("visual")}><Columns2 size={16}/>{titles.visual}</button>
           <button className="desk-item" onClick={()=>setPanel("templates")}><Workflow size={16}/>{titles.templates}</button>
-          <button className="desk-item" onClick={()=>{setGraphMode(true);setPanel("flow");}}><GitBranch size={16}/>{titles.flow}</button>
-          <button className="desk-item" onClick={()=>setPanel("monitor")}><Activity size={16}/>{t("Worktrees and sessions","작업본과 세션")}</button>
+          <button className="desk-item" onClick={()=>{close();editor();}}><Code2 size={16}/>{t("Open IDE","코드 열기 · IDE")}</button>
         </>}
       </>}
       {panel==="safe" && active && (active.repo.isGit ?

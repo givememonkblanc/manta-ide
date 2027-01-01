@@ -106,7 +106,7 @@ export function Computers({request,consumed,ws,space,ko,editor}:Props){
   const button=<button className="mc-primary" disabled={!!busy} onClick={()=>open({op:"create"})}><Plus size={15}/>{create}</button>;
   return <main className="mc">
     <header>
-      <MonitorPlay size={20}/><h1>{t("Live view","라이브 뷰")}</h1>
+      <MonitorPlay size={20}/><h1>{basic?t("Computers","독립 컴퓨터"):t("Live view","라이브 뷰")}</h1>
       <span>{t("Running","실행 중")} {machines.filter(m=>m.state==="running").length} / {machines.length}</span>
       <ContinueWork ko={ko} repos={ws.repos} active={ws.activeWorktreePath} disabled={!!busy}/>
       <div className="mc-space"/>
@@ -124,13 +124,14 @@ export function Computers({request,consumed,ws,space,ko,editor}:Props){
       {!basic && <button onClick={editor}>{t("Open IDE","IDE 열기")}<ArrowUpRight size={14}/></button>}
       {fleet?.ready && button}
     </header>
-    {!dialog && (error||connection) && <p role="alert">{error||connection}</p>}
+    {!dialog && (error||connection) && (fleet ? <p role="alert">{error||connection}</p> :
+      <details><summary>{t("Docker connection details","Docker 연결 정보")}</summary><pre>{error||connection}</pre></details>)}
     {!dialog && busy && busy!=="input" && <span role="status">{waiting}</span>}
     {fleet&&!fleet.ready&&<div className="mc-row"><button className="mc-primary" disabled={!!busy} onClick={()=>act("prepare")}>{t("Prepare Linux image","Linux 이미지 준비")}</button>
       {t("Downloads the desktop and three AI CLIs using Docker.","Docker로 데스크톱과 AI 도구 3종을 다운로드합니다.")}</div>}
     {!cards.length?<div className="mc-empty">
       <MonitorPlay size={36}/>
-      <h2>{!fleet?(error||connection?t("Start Docker in Linux mode, then refresh.","Docker를 Linux 모드로 실행한 뒤 새로고침하세요."):t("Connecting to Docker…","Docker 연결 중…")):
+      <h2>{!fleet?(error||connection?t("Start Docker in Linux mode, then refresh.","독립 컴퓨터를 쓰려면 Docker를 Linux 모드로 실행한 뒤 새로고침하세요. 로컬 AI는 그대로 사용할 수 있어요."):t("Connecting to Docker…","Docker 연결 중…")):
         hidden.length?t("All screens hidden","모든 화면이 숨겨졌습니다"):t("One desktop per agent","에이전트마다 독립된 데스크톱")}</h2>
       <p>{t("Start from a Git commit. Watch agents side by side, take control and review edits before applying them locally.","Git 커밋에서 시작하세요. 여러 화면을 나란히 보면서 직접 조작하고, 검토한 변경만 이 PC에 가져올 수 있습니다.")}</p>
       {!!hidden.length&&<button onClick={()=>layout({hidden:[]})}>{t("Show all","모두 표시")}</button>}

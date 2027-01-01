@@ -1,24 +1,31 @@
 import { test, expect } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { WorkContext } from "../src/renderer/features/studio/Work";
-import { Home } from "../src/renderer/features/agents/Home";
+import { Home, type DeskProps } from "../src/renderer/features/agents/Home";
 import type { Agent } from "../src/renderer/features/agents/model";
 
-function render(agents:Agent[],inbox:Agent[]) {
+function render(agents:Agent[],inbox:Agent[],page:DeskProps["page"]="work") {
+  const repo={name:"Sample",path:"/one",isGit:true,worktrees:[{branch:"main",head:"abc",path:"/one",isMain:true}]};
   const noop=()=>{};
   const work={basic:true,items:[],inspect:()=>true,applied:noop,finish:noop,resume:()=>true};
   return renderToStaticMarkup(<WorkContext.Provider value={work}>
-    <Home ko start={noop} manage={noop} open={noop} review={noop} pick={noop}
-      data={{agents,inbox,risks:[],trees:[]}} desktops={[]}
+    <Home {...({
+      page,ko:true,open:noop,review:noop,pick:noop,groups:[],current:repo,
+      ws:{repos:[repo],ledger:{briefs:{},history:[]}},
+      data:{agents,inbox,risks:[],trees:repo.worktrees.map(w=>({...w,repo})),scans:[]},desktops:[]
+    } as unknown as DeskProps)}
       labels={{idle:"Idle",closed:"Closed",running:"Running",error:"Failed",approval:"Approval",question:"Question",review:"Review"}}/>
   </WorkContext.Provider>);
 }
 
-test("the empty home has a single launch action and a way to open full management",()=>{
+test("start inline in a project without the management detour",()=>{
   const html=render([],[]);
-  expect(html.match(/<button\b/g)?.length).toBe(2);
-  expect(html).toContain("전체 에이전트 관리");
-  expect(html).not.toContain("사용량");
+  expect(html).toContain("무엇을 만들어 볼까요?");
+  expect(html).toContain("별도 Git 작업본");
+  expect(html).toContain("Sample");
+  expect(html).not.toContain("전체 에이전트 관리");
+  expect(render([],[],"history")).toContain("작업·AI·파일 검색");
+  expect(render([],[],"live")).toContain("실행 중인 로컬 AI가 없어요");
 });
 
 test("the home list prioritizes an unanswered session once and limits recent activity",()=>{

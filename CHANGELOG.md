@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.4.0]
+
+- Basic mode now opens on My work, Live and History. Assign a shared task and optional roles directly to available agents. Each starts from a committed Git snapshot in a separate worktree.
+- Review, verify and apply locally, then restore from History while the original is unchanged. File comparison opens on the relevant edits and suggests a project check.
+- Bundles Manta CLI 0.3.2 for project-scoped acceptance history. Docker remains optional for local agents.
+
 ## [0.3.0]
 
 ### Changed

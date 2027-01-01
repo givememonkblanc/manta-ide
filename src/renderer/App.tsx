@@ -53,7 +53,7 @@ export function App() {
   const [helpRequest,requestHelp]=useState<{path:string;direct?:()=>void;page:"protect"|"checks"|"overview"|"guide"|"report"}>();
   const [basic, setBasic] = useState(() => loadPreference("mode") !== "advanced");
   useEffect(()=>{ if(helpRequest) requestHelp(undefined); },[helpRequest]);
-  const [expanded,setExpanded]=useState(false);
+  const [historyOpen,setHistoryOpen]=useState(false);
   const [overview,setOverview] = useState(basic);
   const [flowSignal,setFlowSignal] = useState(0);
   const [selection,setSelection] = useState<{tree:Tree;target?:string;file?:string}>();
@@ -61,7 +61,7 @@ export function App() {
   const [pickCommand,setPickCommand] = useState("");
   const [desktopRequest,requestDesktop]=useState<DesktopRequest>();
   const [live,setLive]=useState(false);
-  const editor = ()=>{setLive(false);setOverview(false);};
+  const editor = ()=>{setHistoryOpen(false);setLive(false);setOverview(false);};
   const [book, setBook] = useState(readBook);
   const space = book.spaces.find(s => s.id === book.id)!;
   const [dockLeft, setDockLeft] = useState(space.layout?.dockLeft ?? false);
@@ -218,7 +218,10 @@ export function App() {
   const chat = useChatState(ws.activeWorktreePath);
   const hub = overview && !!ws.activeWorktreePath;
   const emptyHome = basic && overview && !ws.activeWorktreePath;
-  useEffect(()=>setExpanded(false),[hub,live,space.id,basic]);
+  useEffect(()=>setHistoryOpen(false),[space.id,basic]);
+  const showWork=(history=false)=>{
+    if(hub || canLeave()){setLive(false);setOverview(true);setHistoryOpen(history);}
+  };
   const agents = useAgents(ws,chat.threads,hub);
   useEffect(()=>window.ide.onChatEvent(e=>{
     if (e.type==="turn-done" && e.thread?.mode==="build") invalidateCheck(e.thread.worktreePath);
@@ -471,7 +474,7 @@ export function App() {
         <Portal page={page} lang={lang} canOrder={ordersFirst} orderSignal={orderSignal} onPage={setPage} />
       )}
       <div className={"studio-shell" + (basic ? " basic" : "")} style={{ display: page === "work" ? "flex" : "none" }}>
-      <Studio portal={hasPado && !showRail ? ()=>setPage("home") : undefined} live={live&&hub} toggleLive={toggleLive} hub={hub&&!live} toggleHub={basic && hub && !live?()=>setExpanded(false):toggleHub} editor={editor} flowSignal={flowSignal}
+      <Studio portal={hasPado && !showRail ? ()=>setPage("home") : undefined} live={live&&hub} toggleLive={toggleLive} hub={hub&&!live} toggleHub={basic?()=>showWork():toggleHub} history={hub&&!live&&historyOpen} showHistory={()=>showWork(true)} editor={editor} flowSignal={flowSignal}
         attention={agents.inbox.length+agents.risks.length} brief={brief} request={helpRequest} threads={chat.threads}
         env={()=>setEnvOpen(true)}
         preview={url=>{editor();setPreviewUrl(url);setInspectorOpen(true);setInspectorTab("preview");}}
@@ -497,8 +500,11 @@ export function App() {
           {ws.bannerError && <p role="alert">{ws.bannerError}</p>}
         </div>
       </div></section>}
-      {hub && live && currentRepo && <Computers request={desktopRequest} consumed={()=>requestDesktop(undefined)} key={"live:"+space.id} space={space.id} {...{ws,ko,editor}}/>}
-      {hub && !live && currentRepo && <AgentHub {...{expanded,setExpanded}} desktop={startDesktop} toggleLive={toggleLive} key={"agents:"+space.id} {...{ko,ws,ordersFirst,editor}} data={agents} current={currentRepo}
+      {hub && live && !basic && currentRepo && <Computers request={desktopRequest} consumed={()=>requestDesktop(undefined)} key={"live:"+space.id} space={space.id} {...{ws,ko,editor}}/>}
+      {hub && (!live || basic) && currentRepo && <AgentHub
+        page={live?"live":historyOpen?"history":"work"} env={()=>setEnvOpen(true)} home={()=>showWork()}
+        computers={live && window.ide.computer ? <Computers request={desktopRequest} consumed={()=>requestDesktop(undefined)} key={"live:"+space.id} space={space.id} {...{ws,ko,editor}}/> : null}
+        requested={!!desktopRequest} blocked={scheduled} desktop={startDesktop} toggleLive={toggleLive} key={"agents:"+space.id} {...{ko,ws,ordersFirst,editor}} data={agents} current={currentRepo}
         groups={fanoutGroups} parallel={()=>parallel()} compare={setCompareKey} pick={(tree,target,file)=>{setPickCommand(target?lastCommand(target):"");setSelection({tree,target,file});}}
         workflow={()=>setFlowSignal(n=>n+1)}
         newChat={()=>{editor();setStageMode("chat");void chat.createThread().catch(e=>ws.setBannerError(String(e)));}}

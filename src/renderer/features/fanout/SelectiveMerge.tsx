@@ -3,7 +3,7 @@ import type { FanoutGroup } from "../../../shared/fanout";
 import { applySelection, combine, readable } from "../../../shared/selectiveMerge";
 import { threeWay, toggleSafe, type MergeReview } from "../../../shared/threeWay";
 import { useWork } from "../studio/Work";
-import { invalidateCheck } from "../studio/checkHistory";
+import { invalidateCheck, lastCommand } from "../studio/checkHistory";
 import { MergeConflict } from "./MergeConflict";
 import { useLang } from "../../i18n";
 
@@ -95,6 +95,20 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
     } finally { setBusy(false); }
   };
 
+  useEffect(()=>{
+    if(path && source!==target) void inspect();
+  },[path]);
+  useEffect(()=>{
+    if(!target || command || !preview) return;
+    let live=true;
+    void window.ide.listTasks(target).then(tasks=>{
+      const choice=tasks.find(o=>/^(?:(?:cargo|make) )?test$/i.test(o.name)) ??
+        tasks.find(o=>/^(?:(?:cargo|make) )?(check|build)$/i.test(o.name));
+      if(live && choice) onCommand(choice.command);
+    }).catch(()=>{});
+    return ()=>{live=false;};
+  },[target,preview,command]);
+
   const save = async (verify = false) => {
     if (!review || busy) return;
     setBusy(true);
@@ -145,7 +159,7 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
       if (ok) {
         applied();
         onVerified(target);
-        setNotice(t("Saved without staging. ", "스테이징 없이 저장했습니다. ") + path);
+        setNotice(targetName+" · "+path+t(" saved locally, without staging.", "에 선택한 변경을 저장했습니다. 아직 커밋하지 않았습니다."));
         onChanged();
       } else setNotice(t("Files changed or nothing to apply. Compare again.", "파일이 바뀌었거나 적용할 내용이 없습니다. 다시 비교하세요."));
     } catch (e) {
@@ -165,12 +179,12 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
         <label>{t("Take from", "가져올 작업본")}
           <select disabled={busy} value={source} onChange={e => {
             clear();
-            if (e.target.value === target) setTarget(source);
+            if (e.target.value === target) {setTarget(source);onCommand(lastCommand(source));}
             setSource(e.target.value);
           }}>{choices.map(c => <option key={c.path} value={c.path}>{c.name}</option>)}</select>
         </label>
         <label>{t("Write to", "저장할 작업본")}
-          <select disabled={busy} value={target} onChange={e => { clear(); setTarget(e.target.value); }}>
+          <select disabled={busy} value={target} onChange={e => { clear(); setTarget(e.target.value); onCommand(lastCommand(e.target.value)); }}>
             {choices.filter(c => c.path !== source).map(c => <option key={c.path} value={c.path}>{c.name}</option>)}
           </select>
         </label>
@@ -194,8 +208,16 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
           <summary>{t("Original before merge", "병합 전 원본")}</summary>
           <pre>{recovery}</pre>
         </details>}
-        {!review && !notice && <p>{paths.length ? t("Choose a file present in both worktrees.", "두 작업본에 공통으로 있는 파일을 선택하세요.") : t("No changed files available.", "비교할 변경 파일이 없습니다.")}</p>}
-        {review && (preview ? <pre>{combine(review, selected) || t("(empty file)", "(빈 파일)")}</pre> :
+        {!review && !notice && <p>{busy?t("Comparing…","비교 중…"):paths.length ? t("Choose a file present in both worktrees.", "두 작업본에 공통으로 있는 파일을 선택하세요.") : t("No changed files available.", "비교할 변경 파일이 없습니다.")}</p>}
+        {review && (preview ? <>
+          {review.edits.map((edit,i)=>selected.has(i) && <div className="pick-edit" key={i}>
+            <span>✓</span><span>L{edit.at+1}</span>
+            <pre>{edit.before.join("") || t("(insert)","(추가)")}</pre>
+            <pre>{edit.after.join("") || t("(delete)","(삭제)")}</pre>
+          </div>)}
+          <details><summary>{t("Full result","전체 파일 보기")}</summary>
+            <pre>{combine(review, selected) || t("(empty file)", "(빈 파일)")}</pre></details>
+        </> :
           review.edits.map((edit, i) => edit.conflict !== undefined ?
             <MergeConflict key={i} edit={edit} disabled={busy} ko={ko} incoming={selected.has(i)}
               choose={incoming => {

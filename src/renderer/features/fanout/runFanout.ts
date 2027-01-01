@@ -36,6 +36,7 @@ export interface FanoutOptions {
   schedule?: (fn: () => void, ms: number) => void;
   /** Timer pair, injectable for tests. Defaults to setTimeout/clearTimeout. */
   timers?: { set: (fn: () => void, ms: number) => unknown; clear: (handle: unknown) => void };
+  onSendError?: (agent:FanoutAgent,error:unknown)=>void;
   onProgress?: (done: number, total: number) => void;
 }
 
@@ -132,7 +133,7 @@ export async function runFanout(
       if (agent.kind === "chat") {
         const thread = await api.chatCreate(createdPath, agent.target as ChatBackendId, "build");
         // Not awaited to completion: the turn streams while the next agent is being set up.
-        void api.chatSend(thread.id,prompt,[],req.brief).catch(() => {});
+        void api.chatSend(thread.id,prompt,[],req.brief).catch(e=>opts.onSendError?.(agent,e));
       } else {
         const session = await api.spawnTerminal(createdPath, agent.target as AgentPresetId, 110, 32);
         const input = terminalPromptInput([req.brief,prompt].filter(Boolean).join("\n\n"));

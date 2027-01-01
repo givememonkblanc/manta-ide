@@ -14,12 +14,12 @@ export function getTrial(repo:RepoState):Trial | undefined {
   } catch { /* Unavailable profile. */ }
 }
 type Props = {
-  repo:RepoState; trial?:Trial; ko:boolean; blocked:boolean; busy:boolean;
+  guided?:boolean; repo:RepoState; trial?:Trial; ko:boolean; blocked:boolean; busy:boolean;
   lock:(v:boolean)=>void; refresh:()=>Promise<void>; open:(path:string)=>void;
   close:()=>void; record:(s:Trial)=>void; visual:()=>void;
 };
 
-export function SafePanel({close,repo,trial,ko,blocked,busy,lock,refresh,open,record,visual}:Props) {
+export function SafePanel({guided,close,repo,trial,ko,blocked,busy,lock,refresh,open,record,visual}:Props) {
   const t=(en:string,kr:string)=>ko?kr:en;
   const work=useWork();
   const base=repo.worktrees.find(w=>w.isMain);
@@ -32,7 +32,8 @@ export function SafePanel({close,repo,trial,ko,blocked,busy,lock,refresh,open,re
   const [files,setFiles]=useState<string[]>([]);
   const [ready,setReady]=useState(false);
   const [diff,setDiff]=useState("");
-  const [message,setMessage]=useState("");
+  const [pending,setPending]=useState("");
+  const [message,setMessage]=useState(guided?"Update "+trial?.branch:"");
   const stale=t("The original or copy changed. Check the latest version.","원본 또는 작업본이 변경되었습니다. 최신 상태를 확인하세요.");
   const missing=t("A clean, committed original is required.","원본의 변경 사항을 먼저 커밋하세요. 저장하지 않은 파일은 복사되지 않습니다.");
   const api=window.ide;
@@ -53,6 +54,7 @@ export function SafePanel({close,repo,trial,ko,blocked,busy,lock,refresh,open,re
     if (!copy || trial?.undo) return;
     const [changes,available,patch]=await Promise.all([api.gitStatus(copy.path),api.listTasks(copy.path),
       api.gitBranchDiff(copy.path,undefined,trial?.base)]);
+    if(guided && changes.length) setPending((await api.gitDiff(copy.path)).slice(0,64000));
     setFiles(changes.map(c=>c.path));
     setTasks(available.filter(o=>/^(?:(?:cargo|make) )?(?:test|check|build|lint|typecheck|clippy)$/i.test(o.name))
       .sort((a,b)=>Number(/test$/i.test(b.name))-Number(/test$/i.test(a.name))));
@@ -60,7 +62,7 @@ export function SafePanel({close,repo,trial,ko,blocked,busy,lock,refresh,open,re
     setDiff(patch.length>64000 ? patch.slice(0,64000)+t("\n… truncated","\n… 이후 생략") : patch);
     setReady(true);
   };
-  useEffect(()=>{ void load().catch(e=>setError(String(e))); },[copy?.path,trial?.undo]);
+  useEffect(()=>{ void load().catch(e=>setError(String(e))); },[copy?.path,copy?.head,!!trial?.undo]);
   const perform=async(action:()=>Promise<void>)=>{
     if (busy) return;
     lock(true); setError(""); setLog("");
@@ -71,7 +73,7 @@ export function SafePanel({close,repo,trial,ko,blocked,busy,lock,refresh,open,re
         /new commits/i.test(detail) ? t("Newer commits are protected.","더 최근에 저장한 변경이 있어 복원하지 않았습니다.") : detail);
       setTested("");
     }
-    finally { await refresh(); lock(false); }
+    finally { try{await refresh();}finally{lock(false);} }
   };
   const start=async()=>{
     if (!base || !base.head || !base.branch || base.branch==="HEAD" ||
@@ -135,7 +137,7 @@ export function SafePanel({close,repo,trial,ko,blocked,busy,lock,refresh,open,re
   const changed=!!copy && !!trial && copy.head!==trial.start;
   return <section className="safe-panel">
     <strong>{repo.name} · {base?.branch} · {base?.head}</strong>
-    <p>{t("Create a copy → edit → verify → apply locally. No push.","작업본 만들기 → 수정 → 검사 → 원본에 적용. 원격에는 푸시하지 않습니다.")}</p>
+    <p>{guided?t("Review → save to copy → verify → apply locally","변경 확인 → 작업본에 저장 → 검사 → 로컬 원본에 적용"):t("Create a copy → edit → verify → apply locally. No push.","작업본 만들기 → 수정 → 검사 → 원본에 적용. 원격에는 푸시하지 않습니다.")}</p>
     {base && (!base.head || !base.branch || base.branch==="HEAD") && <p>{missing}</p>}
     {document.querySelector<HTMLTextAreaElement>(".chat-textarea")?.value &&
       <p>{t("Your draft will follow you to the copy. Send it there when ready.","작성 중인 초안은 작업본으로 가져갑니다. 이동한 뒤 직접 보내세요.")}</p>}
@@ -152,6 +154,8 @@ export function SafePanel({close,repo,trial,ko,blocked,busy,lock,refresh,open,re
         {ready && files.length>0 && <>
           <p>{t("Save all listed changes to the copy. For individual files use Changes.","아래 파일 전체를 작업본에 기록합니다. 일부만 저장하려면 변경사항에서 선택하세요.")}</p>
           <pre>{files.join("\n")}</pre>
+          {guided && <details open><summary>{t("Tracked changes (up to 64k characters)","추적 파일 변경 미리보기 · 최대 6.4만 자")}</summary>
+            <pre>{pending}</pre><button onClick={()=>open(copy.path)}>{t("Inspect all files","새 파일 포함 전체 확인")}</button></details>}
           <input className="compare-check-input" value={message} onChange={e=>setMessage(e.target.value)}
             placeholder={t("Describe this change","변경 내용을 한 줄로 입력하세요")}/>
           <button disabled={!message.trim()} onClick={()=>void perform(save)}>{t("Save to copy","작업본에 저장")} ({files.length})</button>
@@ -168,9 +172,9 @@ export function SafePanel({close,repo,trial,ko,blocked,busy,lock,refresh,open,re
               {t("Apply verified changes to","검증한 변경 적용")} · {trial.base}</button>
           </> : <p>{t("Add a test or build task to verify this project.","검증을 위해 프로젝트에 test 또는 build 작업을 추가하세요.")}</p>}
         </>}
-        <button onClick={visual}>{t("Compare screens","변경 전후 화면 비교")}</button>
+        {!guided && <button onClick={visual}>{t("Compare screens","변경 전후 화면 비교")}</button>}
       </>}
-      {base && (!copy || trial?.undo || trial?.start!==base.head) && <>
+      {!guided && base && (!copy || trial?.undo || trial?.start!==base.head) && <>
         {!!base.dirtyCount && <p>{missing}</p>}
         <button disabled={!!base.dirtyCount || !base.head || !base.branch || base.branch==="HEAD"} onClick={()=>void perform(start)}>{t("Create safe copy","안전 작업본 만들기")}</button>
         {trial && <p>{t("Starting over replaces this shortcut. Existing copies stay on disk.","새로 시작하면 현재 복원·작업본 바로가지를 교체합니다. 기존 작업본은 유지됩니다.")}</p>}

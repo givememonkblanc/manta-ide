@@ -1,85 +1,120 @@
-import { Bot, ChevronRight, GitMerge, GitCompareArrows, MonitorPlay, Plus, MessageSquare, TerminalSquare } from "lucide-react";
-import { nextAction, type Handoff } from "../../../shared/handoff";
-import { useLastCheck } from "../studio/checkHistory";
-import { useWork } from "../studio/Work";
+import { useEffect, useState } from "react";
+import { ChevronRight, GitCompareArrows, MonitorPlay, MessageSquare, TerminalSquare } from "lucide-react";
+import { Compose } from "./Compose";
+import { Records } from "./Records";
+import type { Agent, State, Overlap } from "./model";
 import type { Machine } from "../computers/model";
-import type { Agent, State, Tree, Overlap } from "./model";
+import type { HubProps } from "./AgentHub";
+import { Sheet } from "../desk/DeskRail";
+import { useWork } from "../studio/Work";
+import { SafePanel } from "../studio/SafePanel";
+import { readCopy, resolved, saveCopy, type WorkCopy } from "./workPlan";
 
-type Props={
-  ko:boolean; data:{agents:Agent[]; inbox:Agent[]; risks:Overlap[]; trees:Tree[]}; desktops:Machine[];
-  labels:Record<State,string>; start:()=>void; manage:(issues:boolean)=>void;
-  open:(path:string,agent?:Agent,changes?:boolean)=>void;
-  review:(m:Machine)=>void;
-  pick:(tree:Tree,target?:string,file?:string)=>void;
+export type DeskProps=Omit<HubProps,"desktop"|"workflow"|"launch"|"editor"|"newChat"> & {
+  desktops:Machine[]; labels:Record<State,string>; editBrief:()=>void;
+  stop:(a:Agent)=>void;review:(m:Machine)=>void;
 };
 
-function Resume({tree,ko,item}:{tree:Tree;ko:boolean;item:Handoff}) {
-  const {inspect}=useWork();
-  const files=[...new Set(item.recent.map(e=>e.file))];
-  const sources=[...new Set(item.recent.map(e=>e.source.name))].join(", ");
-  const step=nextAction(tree.head,useLastCheck(tree.path));
-  const action=ko?{check:"검사하기",fix:"실패 확인",finish:"마무리"}:{check:"Check changes",fix:"Review failure",finish:"Finish"};
-  return <button className="home-row" onClick={()=>inspect(tree.path,step==="check"?"checks":"report")}>
-    <GitMerge size={18}/><span><strong title={files.join(", ")}>{files[0]}{files.length>1 && " +"+(files.length-1)}</strong>
-      <small title={tree.path}>{tree.repo.name} / {tree.branch || tree.head} · {sources}</small></span>
-    <b>{action[step]}</b><ChevronRight size={15}/>
-  </button>;
-}
-
-export function Home({ko,data,desktops,labels,start,manage,open,review,pick}:Props) {
+export function Home(props:DeskProps){
+  const {ko,page,home,ws,current,data,open,labels,stop,desktops,review,requested,computers,pick,compare,groups,blocked,ordersFirst}=props;
   const t=(en:string,kr:string)=>ko?kr:en;
-  const {items}=useWork();
-  const {inbox,agents,risks,trees}=data;
-  const byPath=new Map(trees.map(w=>[w.path,w]));
-  const location=(path:string)=>{
-    const w=byPath.get(path);
-    return w?w.repo.name+" / "+(w.branch || w.head):path;
-  };
-  const urgent=inbox.filter(a=>a.state!=="review");
-  const seen=new Set(urgent.map(a=>a.key));
-  const row=(a:Agent)=>{
+  const {items,inspect}=useWork();
+  const [focus,select]=useState("");
+  const [busy,lock]=useState(false);
+  const [more,expand]=useState(false);
+  const [remote,show]=useState(false);
+  const [hidden,hide]=useState<Overlap[]>([]);
+  const {agents,inbox,risks,trees}=data;
+  const project=trees.filter(w=>w.repo.path===current.path);
+  const paths=new Set(project.map(w=>w.path));
+  const copies=project.flatMap(w=>readCopy(current.path,w.path,w.branch)??[]);
+  const byPath=(path:string)=>copies.find(c=>c.path===path);
+  const trial=byPath(focus);
+  const [query,search]=useState("");
+  const local=agents.filter(a=>paths.has(a.path));
+  const active=local.filter(a=>["running","question","approval"].includes(a.state) || (a.kind==="terminal" && a.state==="idle"));
+  const live=page==="live";
+  const history=page==="history";
+  useEffect(()=>{if(requested)show(true);},[requested]);
+  useEffect(()=>{expand(false);search("");select("");},[current.path,page]);
+  const signature=JSON.stringify(items);
+  useEffect(()=>{
+    let mounted=true;
+    async function check(){
+      const done:Overlap[]=[];
+      for(const risk of risks.slice(0,24)){
+        if(!mounted)return;
+        if(await resolved(risk,items,window.ide)) done.push(risk);
+      }
+      if(mounted)hide(done);
+    }
+    void check();
+    return ()=>{mounted=false;};
+  },[risks,signature]);
+  const urgent=inbox.filter(a=>paths.has(a.path) && a.state!=="review");
+  const rows=[...urgent,...local.filter(a=>!urgent.includes(a) && a.state!=="closed" && !byPath(a.path)?.undo)
+    .sort((a,b)=>Number(active.includes(b))-Number(active.includes(a)) || b.time-a.time)];
+  const session=(a:Agent)=>{
     const Icon=a.kind==="chat"?MessageSquare:TerminalSquare;
-    const needsReply=a.state==="question" || a.state==="approval";
-    return <button key={a.key} className="home-row" onClick={()=>open(a.path,a)}>
-      <Icon size={18}/><span><strong title={a.title}>{a.title || a.engine}</strong>
-        <small title={a.path}>{a.engine} · {location(a.path)}</small></span>
-      <span data-state={a.state}>{a.engine==="shell" && a.state==="running"?t("Open","연결됨"):labels[a.state]}</span>
-      <b>{needsReply?t("View","확인"):t("Open","열기")}</b><ChevronRight size={15}/>
-    </button>;
+    const copy=byPath(a.path);
+    return <div key={a.key} className="work-session">
+      <button className="home-row" onClick={()=>open(a.path,a)}>
+        <Icon size={17}/><span><strong title={a.title}>{a.title || a.engine}</strong>
+          <small title={a.path}>{copy?.label || a.engine} · {live?a.detail:copy?new Date(copy.time).toLocaleString():project.find(w=>w.path===a.path)?.branch}</small></span>
+        <span data-state={a.state}>{labels[a.state]}</span><ChevronRight size={15}/>
+      </button>
+      {live?<button onClick={()=>stop(a)}>{t("Stop","중지")}</button>:
+        copy && !active.includes(a)?<button onClick={()=>select(a.path)}>{t("Review","검토·적용")}</button>:null}
+      {!live && urgent.includes(a) && <button onClick={()=>data.acknowledge(a)}>{t("Seen","읽음")}</button>}
+    </div>;
   };
-  const compare=()=>{
-    const [{trees:affected,file}]=risks;
-    if(risks.length===1 && affected.length===2) pick(affected[0],affected[1].path,file);
-    else manage(true);
-  };
-  const tasks=[
-    ...urgent.map(row),
-    ...(risks.length?[<button key="overlaps" className="home-row" onClick={compare}>
-      <GitCompareArrows size={18}/><span><strong>{t("Files changed in multiple copies","여러 작업본에서 바뀐 파일")} · {risks.length}</strong>
-      <small>{risks[0].trees[0].repo.name} / {risks[0].file}</small></span>
-      <b>{t("Compare","비교")}</b><ChevronRight size={15}/></button>]:[]),
-    ...items.flatMap(item=>{
-      const tree=byPath.get(item.path);
-      return tree?[<Resume key={"review:"+item.path} item={item} tree={tree} ko={ko}/>]:[];
-    }),
-    ...desktops.filter(m=>m.state==="running").map(m=><button key={m.id} className="home-row" onClick={()=>review(m)}>
-      <MonitorPlay size={18}/><span><strong>{m.name}</strong><small title={m.path}>{location(m.path)}</small></span>
-      <span data-state="running">{t("Desktop on","컴퓨터 실행 중")}</span>
-      <b>{t("Review","변경 검토")}</b><ChevronRight size={15}/></button>),
-    ...agents.filter(a=>!seen.has(a.key) && a.state!=="closed")
-      .sort((a,b)=>Number(b.state==="running")-Number(a.state==="running") || b.time-a.time).map(row),
-  ];
-  return <div className="ah-inner home">
-    <header>
-      <h1>{t("My work","내 작업")}</h1>
-      <button className="ah-primary" onClick={start}><Plus size={16}/>{t("New task","새 작업")}</button>
-    </header>
-    {tasks.length ? <section className="home-list">{tasks.slice(0,6)}</section> :
-      <section className="home-empty"><Bot size={30}/>
-        <h2>{t("What would you like to build?","어떤 작업을 맡길까요?")}</h2>
-        <p>{t("Start a new task to work with one AI or split it across several.","새 작업에서 한 AI와 대화하거나 여러 AI에게 나눠 맡길 수 있어요.")}</p>
-      </section>}
-    <footer><button onClick={()=>manage(false)}>{t("Manage all agents","전체 에이전트 관리")}
-      {tasks.length>6 && " · +"+(tasks.length-6)}<ChevronRight size={14}/></button></footer>
-  </div>;
+  const changed=project.filter(w=>!w.isMain && !byPath(w.path)?.undo &&
+    (data.scans.some(s=>s.tree.path===w.path && s.files.length) || (byPath(w.path) && !local.some(a=>a.path===w.path))));
+  const overlaps=risks.filter(r=>paths.has(r.trees[0].path) && !hidden.includes(r));
+  const record=(copy:WorkCopy)=>saveCopy(current.path,copy);
+  const grid=live && (requested || remote) && computers;
+  return <>
+    <div className={"ah-inner home work-desk"+(grid?" with-grid":"")}>
+      <header>
+        <h1>{history?t("History","기록"):live?t("Live","라이브"):t("My work","내 작업")}</h1>
+        <select title={current.path} aria-label={t("Project","프로젝트")} value={current.path} disabled={busy}
+          onChange={e=>ws.setActiveWorktreePath(ws.repos.find(r=>r.path===e.target.value)?.worktrees.find(w=>w.isMain)?.path ?? e.target.value)}>
+          {ws.repos.map(r=><option key={r.path} value={r.path}>{r.name}</option>)}
+        </select>
+        {live && computers && <button aria-pressed={!!grid} onClick={()=>show(!remote)}><MonitorPlay size={15}/>{t("Computers","독립 컴퓨터")} · {desktops.filter(m=>paths.has(m.path)).length}</button>}
+        {history && <input type="search" value={query} onChange={e=>search(e.target.value)} placeholder={t("Search history","작업·AI·파일 검색")}/>}
+      </header>
+      <div hidden={page!=="work"}><Compose key={current.path} {...props}/></div>
+      {history?<Records key={current.path} {...props} copies={copies} query={query} select={select}/>:
+        live?<>
+          {!!active.length && <section className="home-list">{active.map(session)}</section>}
+          {!active.length && !grid && <section className="home-empty"><h2>{t("No local AI running","실행 중인 로컬 AI가 없어요")}</h2>
+            <button onClick={home}>{rows.length?t("Review my work","내 작업에서 결과 확인"):t("Start from My work","내 작업에서 시작하기")}</button></section>}
+          {!grid && desktops.filter(m=>paths.has(m.path)).map(m=><button key={m.id} onClick={()=>review(m)}>{m.name} · {m.state} ↗</button>)}
+        </>:<>
+          {overlaps.map(({file,trees:affected})=><div className="ah-row" key={file}>
+            <GitCompareArrows size={16}/><strong>{t("Shared file","여러 AI가 수정한 파일")} · {file}</strong>
+            <button onClick={()=>pick(affected[0],affected[1].path,file)}>{t("Compare","비교")}</button></div>)}
+          {items.filter(i=>paths.has(i.path)).map(i=><div className="ah-row" key={i.path}>
+            <strong>{i.recent[0]?.file} · {byPath(i.path)?.label || project.find(w=>w.path===i.path)?.branch}</strong>
+            <button onClick={()=>byPath(i.path)?select(i.path):inspect(i.path,"checks")}>{t("Review merge","병합 결과 확인")}</button></div>)}
+          {!!rows.length && <><h3>{t("Recent work","최근 작업")}</h3>
+            <section className="home-list">{(more?rows:rows.slice(0,6)).map(session)}</section>
+            {rows.length>6 && <button onClick={()=>expand(!more)}>{more?t("Less","접기"):"+"+(rows.length-6)+t(" more","개 더 보기")}</button>}</>}
+          {!!changed.length && <details className="work-copies"><summary>{t("Work copies","작업본")} · {changed.length}</summary>
+            {changed.map(w=><div key={w.path} className="ah-row"><strong>{w.branch}</strong>
+              <button onClick={()=>byPath(w.path)?select(w.path):open(w.path,undefined,true)}>{t("Review","변경 확인")}</button>
+              <button onClick={()=>pick(w)}>{t("Pick edits","부분 병합")}</button></div>)}
+            {groups.filter(g=>g.repoPath===current.path && g.members.length>1).map(g=><button key={g.group} onClick={()=>compare(g)}>{g.group} · {t("Compare","비교")}</button>)}
+          </details>}
+        </>}
+    </div>
+    {grid && <div className="work-grid">{grid}</div>}
+    {trial && <Sheet title={trial.label+" · "+t("Review","변경 검토")} locked={busy} close={()=>{if(!busy)select("");}}>
+      <SafePanel guided repo={current} trial={trial} ko={ko} busy={busy} lock={lock}
+        blocked={ordersFirst || blocked || active.some(a=>a.path===focus || a.path===current.path)}
+        refresh={async()=>{await ws.refreshRepos();data.refresh();}} open={path=>open(path,undefined,true)}
+        close={()=>select("")} visual={()=>{}} record={s=>record({...trial,...s,...(s.undo?{applied:Date.now(),restored:undefined}:{restored:Date.now()})})}/>
+    </Sheet>}
+  </>;
 }
