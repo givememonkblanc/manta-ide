@@ -315,7 +315,7 @@ pub fn directory(storage: &Path, work: &Path) -> Option<PathBuf> {
     Some(dir.to_owned())
 }
 
-fn file_path(root: &Path, rel: &str) -> Result<PathBuf, String> {
+pub(crate) fn file_path(root: &Path, rel: &str) -> Result<PathBuf, String> {
     if rel.is_empty() || rel.contains([':', '\\']) || rel.chars().any(char::is_control) {
         return Err("Invalid relative path".into());
     }
@@ -337,7 +337,7 @@ fn file_path(root: &Path, rel: &str) -> Result<PathBuf, String> {
     safe_resolve_inside(root, rel)
 }
 
-fn text(path: &Path) -> Result<Option<String>, String> {
+pub(crate) fn text(path: &Path) -> Result<Option<String>, String> {
     match fs::symlink_metadata(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Ok(m) if m.is_file() && !link(&m) && m.len() <= MAX_FILE => {

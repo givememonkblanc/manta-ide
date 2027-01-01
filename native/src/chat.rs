@@ -70,6 +70,7 @@ struct AcpTurn {
     process: Mutex<Option<Arc<Mutex<Child>>>>,
     stopped: std::sync::atomic::AtomicBool,
     timed_out: std::sync::atomic::AtomicBool,
+    quota: std::sync::atomic::AtomicBool,
 }
 
 impl AcpTurn {
@@ -89,7 +90,7 @@ impl AcpTurn {
 
     fn stop(&self) {
         self.stopped.store(true, std::sync::atomic::Ordering::Release);
-        if let Some(child) = self.process.lock().unwrap().take() {
+        if let Some(child) = self.process.lock().unwrap().as_ref() {
             let _ = child.lock().unwrap().kill();
         }
     }
@@ -105,6 +106,8 @@ struct AcpSession {
     next_id: i64,
     /// The agent can reopen an earlier conversation (`session/load`).
     can_load: bool,
+    quota: bool,
+    stream_quota: Arc<std::sync::atomic::AtomicBool>,
     /// True when this process reopened an earlier conversation instead of starting a new one.
     resumed: bool,
     last_used: std::time::Instant,
@@ -116,8 +119,23 @@ const ACP_IDLE_SHUTDOWN: std::time::Duration = std::time::Duration::from_secs(10
 
 impl AcpSession {
     fn spawn(turn: &AcpTurn, cmd: &str, args: &[String], cwd: &str, trace_id: &str, resume: Option<&str>) -> Result<Self, String> {
+        Self::spawn_scoped(turn, cmd, args, cwd, trace_id, resume, false)
+    }
+
+    fn spawn_scoped(turn: &AcpTurn, cmd: &str, args: &[String], cwd: &str, trace_id: &str, resume: Option<&str>, restricted: bool) -> Result<Self, String> {
         if turn.stopped() { return Err("Task stopped by user".into()); }
         let mut command = Command::new(cmd);
+        let watch_quota = args.iter().any(|a| a == "--print-logs");
+        if restricted && watch_quota {
+            let mut config = match std::env::var("OPENCODE_CONFIG_CONTENT") {
+                Ok(raw) => Json::parse(&raw)?.as_obj().cloned().ok_or("Invalid OpenCode configuration")?,
+                Err(_) => Json::obj(),
+            };
+            config.insert("permission".into(), Json::from("deny"));
+            config.insert("share".into(), Json::from("disabled"));
+            command.env("OPENCODE_CONFIG_CONTENT", Json::Obj(config).stringify())
+                .env("OPENCODE_DISABLE_PROJECT_CONFIG", "1");
+        }
         command
             .args(args)
             .current_dir(cwd)
@@ -145,9 +163,28 @@ impl AcpSession {
         let stdin = child.stdin.take().ok_or("Missing stdin")?;
         let stdout = BufReader::new(child.stdout.take().ok_or("Missing stdout")?);
         let stderr_tail = Arc::new(Mutex::new(String::new()));
-        if let Some(mut se) = child.stderr.take() {
+        let stderr = child.stderr.take();
+        let child = Arc::new(Mutex::new(child));
+        let stream_quota = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        if let Some(mut se) = stderr {
             let tail = Arc::clone(&stderr_tail);
+            let observed = stream_quota.clone();
+            let process = Arc::downgrade(&child);
             std::thread::spawn(move || {
+                if watch_quota {
+                    // Never put provider logs (which may include headers) in chat.
+                    for line in BufReader::new(se).lines().map_while(Result::ok) {
+                        if team::routing::opencode_limit(&line) {
+                            observed.store(true, std::sync::atomic::Ordering::Release);
+                            *tail.lock().unwrap() = "OpenCode provider usage limit reached".into();
+                            if let Some(process) = process.upgrade() {
+                                let _ = process.lock().unwrap().kill();
+                            }
+                            break;
+                        }
+                    }
+                    return;
+                }
                 let mut buf = [0u8; 2048];
                 while let Ok(n) = se.read(&mut buf) {
                     if n == 0 {
@@ -169,13 +206,15 @@ impl AcpSession {
         }
 
         let mut sess = Self {
-            child: Arc::new(Mutex::new(child)),
+            child,
+            stream_quota,
             stdin,
             stdout,
             stderr_tail,
             session_id: String::new(),
             next_id: 1,
             can_load: false,
+            quota: false,
             resumed: false,
             last_used: std::time::Instant::now(),
         };
@@ -325,6 +364,7 @@ impl AcpSession {
         mut on_delta: impl FnMut(&str),
         mut on_tool_call: impl FnMut(ChatToolCall),
     ) -> Result<(), String> {
+        self.quota = false;
         let req_id = self.next_id;
         self.next_id += 1;
         let mut block = Json::obj();
@@ -340,8 +380,13 @@ impl AcpSession {
             let method = msg.get("method").and_then(Json::as_str);
 
             if id == Some(req_id) {
-                if let Some(err) = msg.get("error").and_then(|e| e.get("message")).and_then(Json::as_str) {
-                    return Err(err.to_string());
+                if let Some(err) = msg.get("error") {
+                    self.quota = team::routing::limited_error(err)
+                        || err.get("data").is_some_and(team::routing::limited_error);
+                    return Err(err.get("message").and_then(Json::as_str).unwrap_or("ACP prompt failed").to_string());
+                }
+                if mode == "review" && msg.get("result").and_then(|r| r.get("stopReason")).and_then(Json::as_str).is_some_and(|s| s != "end_turn") {
+                    return Err("Incomplete read-only response".into());
                 }
                 return Ok(());
             }
@@ -368,7 +413,7 @@ impl AcpSession {
                         .and_then(Json::as_str)
                         .unwrap_or("");
                     let is_read = tool_kind == "read" || tool_kind == "search";
-                    let allow = mode != "plan" || is_read;
+                    let allow = mode != "review" && (mode != "plan" || is_read);
                     let options = msg
                         .get("params")
                         .and_then(|p| p.get("options"))
@@ -655,6 +700,7 @@ impl ChatManager {
     pub fn delete(&self, thread_id: &str) {
         self.kill_thread_process(thread_id);
         self.threads.lock().unwrap().remove(thread_id);
+        if let Some(path) = &self.store { team::forget(path, thread_id); }
         self.persist();
         let mut ev = Json::obj();
         ev.insert("type".into(), Json::from("thread-deleted"));
@@ -842,9 +888,7 @@ impl ChatManager {
             let res = if backend == team::ID {
                 let requests: Vec<String> = threads.lock().unwrap().get(&tid).into_iter()
                     .flat_map(|t| &t.messages).filter(|m| m.role == "user").map(|m| m.content.clone()).collect();
-                let storage = store.as_deref().and_then(Path::parent).map(|p| p.join("folder-teams"));
-                let folder = storage.and_then(|p| crate::git::folder::directory(&p, Path::new(&worktree)));
-                team::run(&worktree, &tid, &turn, &requests, &prompt, folder, emit_delta, emit_tool)
+                team::run(&worktree, &tid, &turn, &requests, &prompt, store.as_deref(), emit_delta, emit_tool)
             } else if backend == "manta-codex" {
                 run_codex_oneshot(&mode, &worktree, &prompt, &tid, &active_oneshot, emit_delta, emit_tool)
             } else if let Some(cli) = DirectCli::for_backend(&backend) {
@@ -878,7 +922,10 @@ impl ChatManager {
             };
 
             acp_turns.lock().unwrap().remove(&tid);
-            let res = if turn.timed_out.load(std::sync::atomic::Ordering::Acquire) {
+            // A stopped worker may have sealed a checkpoint. Keep its recovery instructions.
+            let res = if backend == team::ID && res.is_err() {
+                res
+            } else if turn.timed_out.load(std::sync::atomic::Ordering::Acquire) {
                 Err("Team timed out before verification completed".into())
             } else if turn.stopped() { Err("Task stopped by user".to_string()) } else { res };
             active_oneshot.lock().unwrap().remove(&tid);
@@ -902,6 +949,7 @@ impl ChatManager {
                 }
             };
             if let Some(path) = &store {
+                if final_snap.is_none() && backend == team::ID { team::forget(path, &tid); }
                 save_threads(path, &threads.lock().unwrap());
             }
             if let Some(s) = final_snap {
@@ -1236,7 +1284,7 @@ impl DirectCli {
     /// Arguments for one turn. The prompt is not among them: it goes to the CLI on stdin, so
     /// multi-line text and quotes survive Windows `.cmd` wrappers unchanged.
     fn args(self, mode: &str, session: Option<&str>) -> Vec<String> {
-        let plan = mode == "plan";
+        let plan = matches!(mode, "plan" | "review");
         let mut args: Vec<String> = Vec::new();
         match self {
             Self::Claude => {
@@ -1248,6 +1296,9 @@ impl DirectCli {
                     // BUILD may edit files without asking; anything else that needs approval is
                     // declined by the CLI because nobody is there to answer.
                     args.extend(["--permission-mode", if plan { "plan" } else { "acceptEdits" }].map(String::from));
+                }
+                if mode == "review" {
+                    args.extend(["--tools", "", "--strict-mcp-config", "--disable-slash-commands"].map(String::from));
                 }
                 if let Some(id) = session {
                     args.extend(["--resume".to_string(), id.to_string()]);
@@ -1477,6 +1528,11 @@ fn direct_cli_attempt(
     let mut failure: Option<String> = None;
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
         let Ok(ev) = Json::parse(line.trim()) else { continue };
+        if let Some(turn) = turn {
+            if team::routing::limited_event(cli, &ev) {
+                turn.quota.store(true, std::sync::atomic::Ordering::Release);
+            }
+        }
         for out in cli.parse(&ev) {
             match out {
                 CliEvent::Text(t) => {

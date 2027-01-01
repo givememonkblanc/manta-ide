@@ -38,6 +38,7 @@ pub fn add_desktop_tools() {
                 }
             }
         }
+        add(local.join("agy/bin/agy.exe"));
         add(local.join("Programs/Antigravity/bin/agy.cmd"));
         add(local.join("Programs/Git/cmd/git.exe"));
     }

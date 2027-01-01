@@ -1,0 +1,23 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { add, toggle, remove, filter } = require("./tasks.js");
+
+test("blank input ignored, trim and preserve duplicate titles with unique IDs", () => {
+  assert.deepEqual(add([], "   "), []);
+  const tasks = add(add([], "  회의  "), "회의");
+  assert.deepEqual(tasks.map(t => t.title), ["회의", "회의"]);
+  assert.ok(tasks[0].id && tasks[1].id && tasks[0].id !== tasks[1].id);
+  assert.ok(tasks.every(t => t.done === false));
+});
+test("update only the selected task, filter, reopen and delete", () => {
+  const tasks = add(add([], "A"), "B");
+  const [a,b] = tasks;
+  const changed = toggle(tasks, b.id);
+  assert.equal(tasks[1].done, false);
+  assert.deepEqual(filter(changed,"all"), [a, {...b,done:true}]);
+  assert.deepEqual(filter(changed,"pending"), [a]);
+  assert.deepEqual(filter(changed,"done"), [{...b,done:true}]);
+  assert.deepEqual(toggle(changed,b.id), tasks);
+  assert.deepEqual(remove(changed,b.id), [a]);
+  assert.equal(changed.length, 2);
+});
