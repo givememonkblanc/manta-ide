@@ -17,7 +17,7 @@ The paired Manta CLI 0.3.7 and Pado provide `pado-control-v1`. Desktop asks Pado
 
 In **Auto team → Find agent commands**, choose an installed agent and filter its local CLI help. Results are read-only. Help-only entries are separate from the four execution adapters. This view does not invoke provider imports, run search results, or copy account settings.
 
-The foreground CLI and Desktop have separate live sessions. Use the Desktop stop button and `/handoff` in the same thread for a running Desktop job. For foreground CLI jobs see [Pado control](https://github.com/givememonkblanc/manta/blob/5d53058b1ccb07c58346655d85b44e7b054580e5/docs/pado-control.md).
+The foreground CLI and Desktop have separate live sessions. Use the Desktop stop button and `/handoff` in the same thread for a running Desktop job. For foreground CLI jobs see [Pado control](https://github.com/givememonkblanc/manta/blob/6862c04db7ceff0a24aaff4978daf7c40c87b7b5/docs/pado-control.md).
 
 ## Continue a Pado task
 
