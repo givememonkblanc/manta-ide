@@ -247,6 +247,14 @@ fn require_worktree(st: &AppState, path: &str) -> Result<(), String> {
     if allowed { Ok(()) } else { Err("Select a registered worktree".into()) }
 }
 
+fn folder_storage(st: &AppState, root: &str) -> Result<PathBuf, String> {
+    let store = st.store.lock().unwrap();
+    if !store.repo_paths.iter().any(|p| p == root) {
+        return Err("Select an open folder".into());
+    }
+    Ok(store.folder_storage())
+}
+
 fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String> {
     let s = |i: usize| args.get(i).and_then(Json::as_str).unwrap_or("");
     let opt_s = |i: usize| args.get(i).and_then(Json::as_str).filter(|v| !v.is_empty());
@@ -270,6 +278,19 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
         }
         "addRepo" => st.store.lock().unwrap().add_repo(s(0)),
         "removeRepo" => Ok(st.store.lock().unwrap().remove_repo(s(0))),
+        "createFolderTeam" => git::folder::create(s(0), &folder_storage(st, s(0))?),
+        "reviewFolderFile" => {
+            let storage = folder_storage(st, s(0))?;
+            let expected = args.get(3).and_then(Json::as_str);
+            let verified = st.chat.require_verified_folder(s(1), &storage);
+            let ready = verified.is_ok();
+            if expected.is_some() { verified?; }
+            let mut preview = git::folder::review(&storage, s(0), s(1), s(2), expected)?;
+            if let Json::Obj(data) = &mut preview {
+                data.insert("verified".into(), Json::from(ready));
+            }
+            Ok(preview)
+        }
         "createWorktree" => {
             let p = args.first().ok_or("Missing createWorktree params")?;
             let repo_path = p.get("repoPath").and_then(Json::as_str).ok_or("Missing repoPath")?;

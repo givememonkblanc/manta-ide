@@ -593,6 +593,13 @@ impl ChatManager {
             .unwrap_or(0)
     }
 
+    pub fn require_verified_folder(&self, work: &str, storage: &Path) -> Result<(), String> {
+        if self.threads.lock().unwrap().values().any(|t| t.busy && t.worktree_path == work) {
+            return Err("Wait for the running task".into());
+        }
+        team::verified(Path::new(work), storage)
+    }
+
     pub fn list(&self, worktree_path: Option<&str>) -> Json {
         let guard = self.threads.lock().unwrap();
         let items: Vec<Json> = guard
@@ -835,7 +842,9 @@ impl ChatManager {
             let res = if backend == team::ID {
                 let requests: Vec<String> = threads.lock().unwrap().get(&tid).into_iter()
                     .flat_map(|t| &t.messages).filter(|m| m.role == "user").map(|m| m.content.clone()).collect();
-                team::run(&worktree, &tid, &turn, &requests, &prompt, emit_delta, emit_tool)
+                let storage = store.as_deref().and_then(Path::parent).map(|p| p.join("folder-teams"));
+                let folder = storage.and_then(|p| crate::git::folder::directory(&p, Path::new(&worktree)));
+                team::run(&worktree, &tid, &turn, &requests, &prompt, folder, emit_delta, emit_tool)
             } else if backend == "manta-codex" {
                 run_codex_oneshot(&mode, &worktree, &prompt, &tid, &active_oneshot, emit_delta, emit_tool)
             } else if let Some(cli) = DirectCli::for_backend(&backend) {

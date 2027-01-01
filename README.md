@@ -160,7 +160,9 @@ Switch between **Basic** and **Advanced** in the top bar. Basic simplifies proje
 
 ## Manage multiple agents
 
-For one coding goal, open a trusted, clean Git project in the native desktop app with Codex signed in and OpenCode configured. In **My work**, select **Auto team** and choose **Start team**. Codex assigns two complementary tasks. The agents take turns in one new worktree. The second sees the first agent's changes and report. Expand **Team activity** to inspect each step.
+**Plain folders** work without initializing Git in your project. Manta uses Git internally in its profile to track a separate copy. It includes selected UTF-8 source, configuration and documentation files up to 2 MiB each, 128 MiB and 10,000 files in total. Hidden files, dependencies, media, most TXT files and links are excluded. The team receives file counts including JPG/JPEG and TXT totals. Review and apply individual text files after verification. Changes to the original are protected and deletions stay manual.
+
+For one coding goal, open a trusted folder or clean Git project in the native desktop app with Codex signed in and OpenCode configured. In **My work**, select **Auto team** and choose **Start team**. Codex assigns two complementary tasks. The agents take turns in one new worktree. The second sees the first agent's changes and report. Expand **Team activity** to inspect each step.
 
 Manta runs the detected project test on this PC. A fresh read-only Codex session checks the original request, files and test evidence. The team can correct and recheck up to twice. Missing tests, unresolved failures and interrupted runs need review. A worktree separates edits but does not sandbox commands. Check the result before applying it. Use the same card for clarifications and a new card for a different goal.
 

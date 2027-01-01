@@ -1,6 +1,7 @@
 import type { AgentPresetId } from "./presets";
 
 export interface WorktreeInfo {
+  folderTeam?:boolean; copied?:number; total?:number;
   path: string;
   branch: string;
   head: string;

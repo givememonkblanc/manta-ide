@@ -12,7 +12,7 @@ export function useAgents(ws: ReturnType<typeof useWorkspaceState>, threads:Chat
   const [scanning,setScanning] = useState(false);
   const trees = useMemo(()=>repos.flatMap(repo=>repo.worktrees.map(tree=>({...tree,repo}))),[repos]);
   const paths = useMemo(()=>new Set(trees.map(t=>t.path)),[trees]);
-  const key = JSON.stringify(trees.filter(t=>t.repo.isGit).map(t=>[t.repo.path,t.path,t.branch,t.head]));
+  const key = JSON.stringify(trees.filter(t=>t.repo.isGit || t.folderTeam).map(t=>[t.repo.path,t.path,t.branch,t.head]));
   useEffect(()=>{
     const ids=new Set(sessions.map(s=>s.id));
     const timer = setInterval(()=>tick(Date.now()),visible || sessions.some(s=>s.running && s.preset!=="shell") ? 2000 : 60000);
@@ -39,7 +39,7 @@ export function useAgents(ws: ReturnType<typeof useWorkspaceState>, threads:Chat
     let timer:number;
     async function scan() {
       setScanning(true);
-      const results = await scanTrees(trees.filter(t=>t.repo.isGit),window.ide,control.signal);
+      const results = await scanTrees(trees.filter(t=>t.repo.isGit || t.folderTeam),window.ide,control.signal);
       if (control.signal.aborted) return;
       setScans(results);
       setScanning(false);

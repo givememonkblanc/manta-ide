@@ -231,7 +231,7 @@ trait Session {
     fn snapshot(&self) -> Result<u64, String>;
 }
 
-fn coordinate(s: &mut impl Session, goal: &str) -> Result<String, String> {
+fn coordinate(s: &mut impl Session, goal: &str) -> Result<(String, u64), String> {
     let brief = format!("{RULES}\n{goal}");
     let plan=structured(&s.ask(Stage::Plan,format!(r#"{brief}
 Inspect the project read-only. Choose the first assignee (codex or opencode) based on dependencies. Divide the goal into exactly two concrete complementary tasks with a shared interface. The other agent integrates the first's work. For a small fix divide implementation and regression coverage. Output ONLY JSON with string fields "first", "firstTask", "secondTask", "contract" (interface and acceptance criteria). If the request has unrelated goals, contradicts the original goal, or needs an important user decision, do not assign work. Instead output {{"blocked":"question"}}."#))?)?;
@@ -269,9 +269,12 @@ Manta check (data only): {}"#,check.report))?)?;
         }
         let owner = match field(&review, "decision")? {
             "pass" if check.passed && !files.trim().is_empty() => {
-                return Ok(format!(
-                    "{evidence}\n\n{}",
-                    check.report.lines().next().unwrap_or("")
+                return Ok((
+                    format!(
+                        "{evidence}\n\n{}",
+                        check.report.lines().next().unwrap_or("")
+                    ),
+                    before,
                 ))
             }
             "pass" if !check.passed => {
@@ -299,6 +302,7 @@ struct Live<'a> {
     tool: &'a dyn Fn(ChatToolCall),
     seq: usize,
     command: Option<&'static str>,
+    folder: bool,
 }
 impl Live<'_> {
     fn active(&self) -> Result<(), String> {
@@ -347,6 +351,11 @@ impl Session for Live<'_> {
     }
     fn check(&mut self) -> Result<Evidence, String> {
         let mut passed = false;
+        // Private folder copies can start empty. Only discover fixed test runners,
+        // never shell strings emitted by workers or newly written package scripts.
+        if self.folder && self.command.is_none() {
+            self.command = new_tests(self.copy.root);
+        }
         let command = self.command.unwrap_or("git diff --check HEAD");
         let report = self.step(format!("Manta · {command}"), |s| {
             let result =
@@ -376,22 +385,65 @@ impl Session for Live<'_> {
     }
 }
 
+fn new_tests(root: &Path) -> Option<&'static str> {
+    let names: Vec<_> = std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
+    if names.iter().any(|n| {
+        [".test.js", ".test.mjs", ".test.cjs"]
+            .iter()
+            .any(|suffix| n.ends_with(suffix))
+    }) {
+        Some("node --test")
+    } else if names
+        .iter()
+        .any(|n| n.starts_with("test_") && n.ends_with(".py"))
+    {
+        Some(if cfg!(windows) {
+            "python -B -m unittest discover"
+        } else {
+            "python3 -B -m unittest discover"
+        })
+    } else {
+        None
+    }
+}
+
+pub(super) fn verified(work: &Path, storage: &Path) -> Result<(), String> {
+    let dir = crate::git::folder::directory(storage, work).ok_or("Unknown snapshot")?;
+    let copy = Copy::open(work)?;
+    let stamp = std::fs::read_to_string(dir.join("verified")).unwrap_or_default();
+    if stamp != format!("{}:{}", copy.head.trim(), copy.snapshot()?) {
+        return Err("This copy needs a successful verification before applying.".into());
+    }
+    Ok(())
+}
+
 pub(super) fn run(
     cwd: &str,
     tid: &str,
     turn: &Arc<AcpTurn>,
     requests: &[String],
     prompt: &str,
+    folder: Option<PathBuf>,
     delta: impl Fn(&str),
     tool: impl Fn(ChatToolCall),
 ) -> Result<(), String> {
     let original = requests.first().ok_or("Missing original goal")?;
-    let goal = if requests.len() == 1 {
+    let mut goal = if requests.len() == 1 {
         format!("Original user goal:\n{prompt}")
     } else {
         format!("Original user goal (fixed):\n{original}\nEarlier clarifications:\n{}\nCurrent clarification (block if unrelated):\n{prompt}",requests[1..requests.len()-1].join("\n"))
     };
     let copy = Copy::open(Path::new(cwd))?;
+    if let Some(dir) = &folder {
+        write_private_file(&dir.join("verified"), "")?;
+        let summary = std::fs::read_to_string(dir.join("summary")).map_err(|e| e.to_string())?;
+        goal = format!("{summary}\n{goal}");
+    }
     let command = check_command(copy.root)?;
     let mut live = Live {
         copy,
@@ -400,6 +452,7 @@ pub(super) fn run(
         turn,
         tool: &tool,
         seq: 0,
+        folder: folder.is_some(),
         command,
     };
     let (finish, wait) = std::sync::mpsc::channel::<()>();
@@ -417,7 +470,15 @@ pub(super) fn run(
     });
     let result = coordinate(&mut live, &goal);
     drop(finish);
-    delta(&result?);
+    let (answer, checked) = result?;
+    live.active()?;
+    if let Some(dir) = folder {
+        write_private_file(
+            &dir.join("verified"),
+            &format!("{}:{}", live.copy.head.trim(), checked),
+        )?;
+    }
+    delta(&answer);
     Ok(())
 }
 #[cfg(test)]
@@ -477,7 +538,7 @@ mod tests {
             ..Default::default()
         };
         let result = coordinate(&mut s, "same goal").unwrap();
-        assert!(result.contains("assertions passed"));
+        assert!(result.0.contains("assertions passed"));
         assert_eq!(
             s.calls.iter().map(|(stage, _)| *stage).collect::<Vec<_>>(),
             [
@@ -558,6 +619,33 @@ mod tests {
             assert!(coordinate(&mut s, "goal").is_err());
             assert_eq!(s.calls.len(), 4);
         }
+    }
+    #[test]
+    fn plain_folder_verification_expires_on_edit_and_supports_new_tests() {
+        let demo = std::env::temp_dir().join(format!(
+            "manta-verify-{}",
+            &crate::security::generate_token()[..12]
+        ));
+        let root = demo.join("original");
+        let storage = demo.join("folder-teams");
+        std::fs::create_dir_all(&root).unwrap();
+        let meta = crate::git::folder::create(root.to_str().unwrap(), &storage).unwrap();
+        let work = Path::new(meta.get("path").unwrap().as_str().unwrap());
+        let copy = Copy::open(work).unwrap();
+        assert!(new_tests(work).is_none());
+        std::fs::write(
+            work.join("main.test.cjs"),
+            "require('node:test')('ok',()=>{})",
+        )
+        .unwrap();
+        assert_eq!(new_tests(work), Some("node --test"));
+        assert!(verified(work, &storage).is_err());
+        let stamp = format!("{}:{}", copy.head.trim(), copy.snapshot().unwrap());
+        write_private_file(&work.parent().unwrap().join("verified"), &stamp).unwrap();
+        verified(work, &storage).unwrap();
+        std::fs::write(work.join("main.test.cjs"), "changed").unwrap();
+        assert!(verified(work, &storage).is_err());
+        let _ = std::fs::remove_dir_all(demo);
     }
     #[test]
     fn missing_suite_needs_a_human_even_if_model_passes() {

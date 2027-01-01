@@ -57,8 +57,12 @@ impl WorkspaceStore {
 
     /// Reads every project's Git state. Each project is inspected on its own thread so one large
     /// repository (slow `git status`) does not hold up the whole sidebar.
+    pub fn folder_storage(&self) -> PathBuf {
+        self.state_file.parent().unwrap().join("folder-teams")
+    }
+
     pub fn list_repos(&self) -> Json {
-        let items: Vec<Json> = std::thread::scope(|scope| {
+        let mut items: Vec<Json> = std::thread::scope(|scope| {
             let handles: Vec<_> = self
                 .repo_paths
                 .iter()
@@ -69,6 +73,7 @@ impl WorkspaceStore {
                 .filter_map(|h| h.join().ok().flatten())
                 .collect()
         });
+        super::folder::attach(&self.folder_storage(), &mut items);
         Json::Arr(items)
     }
 

@@ -74,6 +74,8 @@ pub fn render_bridge_js(token: &str) -> String {
   window.ide = {{
     computer: (request) => call("computer", [request]),
     listRepos: () => call("listRepos"),
+    createFolderTeam: root => call("createFolderTeam", [root]),
+    reviewFolderFile: (root, path, rel, expected) => call("reviewFolderFile", [root,path,rel,expected]),
     pickRepoFolder: (title) => call("pickRepoFolder", [title || ""]),
     addRepo: (p) => call("addRepo", [p]),
     removeRepo: (p) => call("removeRepo", [p]),

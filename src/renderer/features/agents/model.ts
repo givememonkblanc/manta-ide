@@ -80,7 +80,7 @@ export async function scanTrees(trees:Tree[], api:Pick<IdeApi,"gitStatus"|"gitBr
       const files = new Set<string>();
       try { for (const entry of await api.gitStatus(tree.path)) files.add(entry.path); }
       catch { partial = true; }
-      if (!tree.isMain && !signal.aborted) {
+      if (!tree.isMain && !tree.folderTeam && !signal.aborted) {
         try { for (const entry of await api.gitBranchChanges(tree.path,main?.branch || undefined)) files.add(entry.path); }
         catch { partial = true; }
       }

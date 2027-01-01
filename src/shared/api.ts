@@ -89,6 +89,8 @@ export interface IdeApi {
   capabilities: IdeCapabilities;
   // Repos & Git Worktrees
   listRepos(): Promise<RepoState[]>;
+  createFolderTeam?(root:string):Promise<import("./workspace").WorktreeInfo>;
+  reviewFolderFile?(root:string,work:string,file:string,expected?:string):Promise<{before:string|null;after:string;conflict:boolean;applied:boolean;verified:boolean}>;
   /** Opens the OS folder picker next to the most recent project (or the home folder). */
   pickRepoFolder(title?: string): Promise<string | null>;
   addRepo(repoPath: string): Promise<RepoState[]>;

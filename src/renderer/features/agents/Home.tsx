@@ -1,3 +1,4 @@
+import { FolderReview } from "./FolderReview";
 import { TaskResult, teamStep } from "./TaskResult";
 import { Delivery } from "../delivery/Delivery";
 import { useEffect, useState } from "react";
@@ -32,7 +33,7 @@ export function Home(props:DeskProps){
   const {agents,inbox,risks,trees}=data;
   const project=trees.filter(w=>w.repo.path===current.path);
   const paths=new Set(project.map(w=>w.path));
-  const allCopies=trees.flatMap(w=>readCopy(ws.ledger,w.repo.path,w.path,w.branch)??[]);
+  const allCopies=trees.flatMap(w=>readCopy(ws.ledger,w.repo.path,w.path,w.branch)??(w.folderTeam?[{root:w.repo.path,path:w.path,branch:w.branch,base:"original",start:w.head,time:0,label:"Codex + OpenCode"} as WorkCopy]:[]));
   const copies=allCopies.filter(c=>c.root===current.path);
   const byPath=(path:string)=>allCopies.find(c=>c.path===path);
   const trial=byPath(focus);
@@ -155,7 +156,7 @@ export function Home(props:DeskProps){
           {!!changed.length && <details className="work-copies"><summary>{t("Work copies","작업본")} · {changed.length}</summary>
             {changed.map(w=><div key={w.path} className="ah-row"><strong>{w.branch}</strong>
               <button onClick={()=>byPath(w.path)?select(w.path):open(w.path,undefined,true)}>{t("Review","변경 확인")}</button>
-              <button onClick={()=>pick(w)}>{t("Pick edits","부분 병합")}</button></div>)}
+              {!w.folderTeam && <button onClick={()=>pick(w)}>{t("Pick edits","부분 병합")}</button>}</div>)}
             {groups.filter(g=>g.repoPath===current.path && g.members.length>1).map(g=><button key={g.group} onClick={()=>compare(g)}>{g.group} · {t("Compare","비교")}</button>)}
           </details>}
         </>}
@@ -163,11 +164,15 @@ export function Home(props:DeskProps){
     </div>
     {grid && <div className="work-grid">{grid}</div>}
     {trial && trialRepo && <Sheet title={trial.label+" · "+t("Review","변경 검토")} locked={busy} close={()=>{if(!busy)select("");}}>
+      {trees.some(w=>w.path===focus && w.folderTeam)?
+        <FolderReview key={focus} ko={ko} root={trial.root} tree={trees.find(w=>w.path===focus)!}
+          busy={busy} lock={lock} blocked={ordersFirst || blocked || agents.some(a=>a.path===focus && working(a))}
+          refresh={()=>{void ws.refreshRepos();data.refresh();}}/>:
       <SafePanel guided repo={trialRepo} trial={trial} ko={ko} busy={busy} lock={lock}
         blocked={ordersFirst || blocked || agents.some(a=>(a.path===focus || a.path===trialRepo.path) && (working(a) || a.state==="approval" || a.state==="question"))}
         checked={check=>record({...trial,check})}
         refresh={async()=>{await ws.refreshRepos();data.refresh();}} open={path=>open(path,undefined,true)}
-        close={()=>select("")} visual={()=>{}} record={s=>record({...trial,...s,...(s.undo?{applied:Date.now(),restored:undefined}:{restored:Date.now()})})}/>
+        close={()=>select("")} visual={()=>{}} record={s=>record({...trial,...s,...(s.undo?{applied:Date.now(),restored:undefined}:{restored:Date.now()})})}/> }
     </Sheet>}
   </>;
 }

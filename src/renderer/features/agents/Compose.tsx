@@ -24,8 +24,9 @@ export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,paral
   const single=separate && choices.length===1;
   if(single) choices.push({...choices[0],id:choices[0].id+"-2",label:choices[0].label+" 2"});
   const selected=choices.filter((a,i)=>ids?ids.includes(a.id):i===0);
-  const teamReady=separate && typeof window!=="undefined" && window.ide?.capabilities?.directAgents && choices.some(a=>a.id==="codex") && choices.some(a=>a.id==="opencode");
+  const teamReady=typeof window!=="undefined" && window.ide?.capabilities?.directAgents && (separate || (!current.isGit && !!window.ide.createFolderTeam)) && choices.some(a=>a.id==="codex") && choices.some(a=>a.id==="opencode");
   const team=!!teamReady && ids?.[0]==="team";
+  const folderTeam=team && !current.isGit;
   const agents=team?[{id:"team",target:"team",label:"Codex + OpenCode",kind:"chat" as const}]:separate?selected:selected.slice(0,1);
   const occupied=data.agents.some(a=>a.path===base?.path && a.engine!=="shell" &&
     (a.state==="running" || (a.kind==="terminal" && ["approval","question","idle"].includes(a.state))));
@@ -47,6 +48,15 @@ export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,paral
     lock(true);fail("");
     try{
       const api=window.ide;
+      if(folderTeam && api.createFolderTeam){
+        const tree=await api.createFolderTeam(current.path);
+        const copy={root:current.path,path:tree.path,branch:tree.branch,base:"original",start:tree.head,time:Date.now(),label:"Codex + OpenCode"};
+        ws.setLedger(prev=>saveCopy(prev,copy));
+        const thread=await api.chatCreate(tree.path,"team","build");
+        await api.chatSend(thread.id,prompt.trim(),[],sharedContext(ws.ledger,current.path));
+        started();write("");assign({});
+        return;
+      }
       if(!separate){
         if(occupied) return;
         const thread=await api.chatCreate(base.path,agents[0].target as ChatBackendId,"build");
@@ -95,11 +105,11 @@ export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,paral
         <option value="copy">{t("Separate copies","작업본에서")}</option>
         <option value="direct">{t("In place","원본에서")}</option>
       </select>}
-      <small>{team?t("Codex + OpenCode · One copy, project tests and up to 2 fixes. Use trusted projects only.","Codex + OpenCode가 작업본 하나에서 분담하고 테스트 후 최대 2회 수정합니다. 신뢰하는 프로젝트에서만 실행하세요."):separate?t("Review changes before applying.","작업본에서 진행하고 검토 후 반영합니다."):
+      <small>{folderTeam?t("Codex + OpenCode · Code and configuration only. Review before applying. Use trusted folders.","Codex + OpenCode · 코드와 설정만 복사합니다. 데이터셋은 제외하고 검토 후 반영합니다. 신뢰하는 폴더에서만 실행하세요."):team?t("Codex + OpenCode · One copy, project tests and up to 2 fixes. Use trusted projects only.","Codex + OpenCode가 작업본 하나에서 분담하고 테스트 후 최대 2회 수정합니다. 신뢰하는 프로젝트에서만 실행하세요."):separate?t("Review changes before applying.","작업본에서 진행하고 검토 후 반영합니다."):
         occupied?t("Working in this folder. Follow up below when the agent replies.","이 폴더에서 작업 중입니다. 답변이 오면 아래에서 추가 요청을 보내세요."):
         t("This agent may edit files in this folder.","선택한 AI가 이 폴더의 파일을 직접 수정할 수 있어요.")}</small>
-      <button className="ah-primary" disabled={!prompt.trim() || !agents.length || busy || (!separate && occupied)} onClick={()=>void start()}>
-        {busy?t("Starting…","준비 중…"):team?t("Start team","함께 맡기기"):agents.length>1?agents.length+t(" AIs · Start","개 AI로 시작"):t("Assign task","맡기기")}<ArrowUpRight size={15}/></button></footer>
+      <button className="ah-primary" disabled={!prompt.trim() || !agents.length || busy || (!separate && !folderTeam && occupied)} onClick={()=>void start()}>
+        {busy && folderTeam?t("Copying…","작업본 준비 중…"):busy?t("Starting…","준비 중…"):team?t("Start team","함께 맡기기"):agents.length>1?agents.length+t(" AIs · Start","개 AI로 시작"):t("Assign task","맡기기")}<ArrowUpRight size={15}/></button></footer>
     {current.isGit && !!base.dirtyCount && <button className="original-changes" onClick={()=>open(base.path,undefined,true)}>
       <GitCompare size={16}/>{t("Review original changes","원본 변경 확인")} ({base.dirtyCount})<ChevronRight size={15}/></button>}
     {current.isGit && prompt.trim() && typeof window !== "undefined" && window.ide?.deliveryPlan &&

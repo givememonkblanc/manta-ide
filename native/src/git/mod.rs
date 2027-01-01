@@ -1,5 +1,6 @@
 //! Native Rust Git worktrees, file inspector, diff/merge engine, and workspace store.
 
+pub mod folder;
 mod files;
 mod merge;
 mod ancestor;
