@@ -267,15 +267,16 @@ export function App() {
 
   useEffect(() => {
     const KEY = "manta.envChecked";
-    try {
-      if (localStorage.getItem(KEY)) return;
-    } catch {
-      return;
-    }
+    // Verify the packaged CLI after every upgrade, even for returning users.
     void window.ide
       .checkEnvironment()
       .then((report) => {
+        if (report.cliError) {
+          setEnvOpen(true);
+          return;
+        }
         try {
+          if (localStorage.getItem(KEY)) return;
           localStorage.setItem(KEY, "1");
         } catch {
           // Ignore private-mode storage failures.

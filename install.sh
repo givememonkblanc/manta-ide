@@ -4,7 +4,7 @@
 set -eu
 
 REPO="givememonkblanc/manta-ide"
-TAG="${MANTA_IDE_TAG:-v0.2.0-preview.10}"
+TAG="${MANTA_IDE_TAG:-latest}"
 OS="$(uname -s)"
 ARCH="$(uname -m)"
 
@@ -20,7 +20,12 @@ if [ "$ARCH" != "x86_64" ] && [ "$ARCH" != "amd64" ]; then
 fi
 
 ASSET="Manta-IDE-Linux-x64.tar.gz"
-BASE_URL="${MANTA_IDE_BASE_URL:-https://github.com/$REPO/releases/download/$TAG}"
+if [ "$TAG" = latest ]; then
+  URL="https://github.com/$REPO/releases/latest/download"
+else
+  URL="https://github.com/$REPO/releases/download/$TAG"
+fi
+BASE_URL="${MANTA_IDE_BASE_URL:-$URL}"
 INSTALL_DIR="${MANTA_IDE_INSTALL_DIR:-$HOME/.local/share/manta-ide}"
 BIN_DIR="${MANTA_IDE_BIN_DIR:-$HOME/.local/bin}"
 
@@ -65,7 +70,35 @@ if [ ! -x "$TMP_DIR/stage/Manta-IDE/manta-ide" ]; then
   echo "Downloaded archive is missing manta-ide binary; existing installation untouched." >&2
   exit 1
 fi
-printf '%s' "$TAG" > "$TMP_DIR/stage/Manta-IDE/.manta-ide-version"
+STAGE="$TMP_DIR/stage/Manta-IDE"
+test -f "$STAGE/resources/bin/manta-cli.lock.json" || {
+  echo "This release predates paired installation." >&2
+  exit 1
+}
+"$STAGE/manta-ide" --check-cli
+if [ "$TAG" = latest ]; then
+  VERSION="$("$STAGE/manta-ide" --version)"
+  TAG="v${VERSION#manta-ide }"
+fi
+printf '%s' "$TAG" > "$STAGE/.manta-ide-version"
+
+# Prepare every link before swapping the application. Preserve unrelated tools.
+case "$INSTALL_DIR" in /*) ;; *) echo "Use an absolute install path" >&2; exit 1 ;; esac
+LINKS="$(mktemp -d "$BIN_DIR/.manta-ide.XXXXXX")"
+trap 'rm -rf "$TMP_DIR" "$LINKS"' EXIT
+for tool in manta-ide manta pado; do
+  if [ -d "$BIN_DIR/$tool" ]; then echo "$tool is a directory" >&2; exit 1; fi
+  target="$INSTALL_DIR/resources/bin/$tool"
+  if [ "$tool" = manta-ide ]; then target="$INSTALL_DIR/manta-ide"; fi
+  ln -s "$target" "$LINKS/$tool"
+  if [ -e "$BIN_DIR/$tool" ] || [ -L "$BIN_DIR/$tool" ]; then
+    cp -P "$BIN_DIR/$tool" "$LINKS/$tool.old"
+    if [ "$(readlink "$BIN_DIR/$tool" || true)" != "$target" ]; then
+      cp -P "$BIN_DIR/$tool" "$BIN_DIR/$tool.pre-manta-ide.$$"
+      echo "Kept $BIN_DIR/$tool.pre-manta-ide.$$"
+    fi
+  fi
+done
 
 BACKUP_DIR="${INSTALL_DIR}.bak.$$"
 BACKED_UP=0
@@ -80,13 +113,26 @@ if ! mv "$TMP_DIR/stage/Manta-IDE" "$INSTALL_DIR"; then
   echo "Install failed; previous installation restored." >&2
   exit 1
 fi
+for tool in manta-ide manta pado; do
+  if ! mv -Tf "$LINKS/$tool" "$BIN_DIR/$tool"; then
+    for name in manta-ide manta pado; do
+      if [ -e "$LINKS/$name.old" ] || [ -L "$LINKS/$name.old" ]; then
+        mv -Tf "$LINKS/$name.old" "$BIN_DIR/$name"
+      elif [ ! -L "$LINKS/$name" ]; then
+        rm -f "$BIN_DIR/$name"
+      fi
+    done
+    mv "$INSTALL_DIR" "$TMP_DIR/failed"
+    if [ "$BACKED_UP" -eq 1 ]; then mv "$BACKUP_DIR" "$INSTALL_DIR"; fi
+    exit 1
+  fi
+done
 if [ "$BACKED_UP" -eq 1 ]; then
   rm -rf "$BACKUP_DIR"
 fi
-ln -sf "$INSTALL_DIR/manta-ide" "$BIN_DIR/manta-ide"
 
 echo "Manta IDE $TAG installed to $INSTALL_DIR"
-echo "Run: $BIN_DIR/manta-ide"
+echo "Run: $BIN_DIR/manta-ide, $BIN_DIR/manta or $BIN_DIR/pado"
 case ":${PATH:-}:" in
   *":$BIN_DIR:"*) ;;
   *) echo "Tip: add $BIN_DIR to your PATH to run 'manta-ide' directly." ;;

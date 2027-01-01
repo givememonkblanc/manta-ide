@@ -6,6 +6,7 @@ mod bridge_js;
 mod chat;
 mod check;
 mod clipboard;
+mod compatibility;
 mod computers;
 mod docs;
 mod env;
@@ -30,7 +31,7 @@ fn main() {
     let mut headless = false;
     let mut smoke_test = false;
 
-    if args.iter().any(|a| matches!(a.as_str(), "--help" | "-h" | "--headless" | "--smoke-test")) {
+    if args.iter().any(|a| matches!(a.as_str(), "--help" | "-h" | "--headless" | "--smoke-test" | "--check-cli" | "--version")) {
         attach_parent_console();
     }
 
@@ -57,9 +58,23 @@ fn main() {
                 smoke_test = true;
                 i += 1;
             }
+            "--version" => {
+                println!("manta-ide {}", env!("CARGO_PKG_VERSION"));
+                return;
+            }
+            "--check-cli" => {
+                match compatibility::check() {
+                    Ok(version) => println!("Manta IDE {} + Manta/Pado {version} OK", env!("CARGO_PKG_VERSION")),
+                    Err(error) => {
+                        eprintln!("{error}");
+                        std::process::exit(1);
+                    }
+                }
+                return;
+            }
             "--help" | "-h" => {
                 println!("manta-desktop — zero-dependency native Rust shell for Manta IDE");
-                println!("Usage: manta-desktop [--dist <renderer-dir>] [--config <dir>] [--port <n>] [--headless] [--smoke-test]");
+                println!("Usage: manta-desktop [--dist <renderer-dir>] [--config <dir>] [--port <n>] [--headless] [--smoke-test] [--check-cli] [--version]");
                 return;
             }
             _ => i += 1,

@@ -17,11 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Setup-x64.exe">Windows</a> ·
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Windows-x64.zip">ZIP</a> ·
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Linux-x64.tar.gz">Linux</a> ·
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.8/Manta-IDE-macOS-arm64.zip">macOS</a> ·
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/SHA256SUMS.txt">체크섬</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases">다운로드</a> ·
   <a href="#api-키-없이-체험하기">체험하기</a> ·
   <a href="#소스에서-실행">소스 빌드</a> ·
   <a href="README.md">English</a>
@@ -39,7 +35,7 @@
 
 ## API 키 없이 체험하기
 
-브라우저 경고나 관리자 권한 없이 터미널 한 줄로 SHA-256 검증 후 바로 설치할 수 있습니다.
+아래 명령은 Manta CLI와 Pado가 포함된 최신 정식 설치 파일의 SHA-256을 검증합니다. 첫 통합 버전 공개 전에는 소스에서 빌드하거나 검증된 설치 파일을 사용하세요. 특정 통합 버전을 선택하려면 `MANTA_IDE_TAG`를 설정하세요.
 
 **Windows (PowerShell):**
 ```powershell
@@ -51,7 +47,7 @@ irm https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.ps1
 curl -fsSL https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.sh | sh
 ```
 
-직접 내려받으려면 [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Setup-x64.exe) (7.6MB), [포터블 ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Windows-x64.zip) (6.7MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Linux-x64.tar.gz) (7.7MB), [macOS arm64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.8/Manta-IDE-macOS-arm64.zip) (6.5MB) 또는 Scoop(`scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`)을 사용하세요. 모든 배포본은 네이티브 Rust 셸과 Manta CLI(`manta.exe`/`manta`)를 기본 포함하며 코드 서명은 아직 없습니다. [Windows 실행 안내](docs/windows.md) · [릴리스 노트](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.2.0-preview.4)
+설치 후 새 터미널에서 `manta --version`과 `pado --version`으로 확인하세요. [릴리스 목록](https://github.com/givememonkblanc/manta-ide/releases)에서 직접 설치하거나 [Windows 설치 안내](docs/windows.md)를 참고하세요.
 
 Git이 설치된 PC에서 아래 명령으로 체험용 저장소를 만드세요. 모델이나 Node.js, Bun을 설치할 필요가 없습니다.
 

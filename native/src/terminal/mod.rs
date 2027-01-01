@@ -276,11 +276,11 @@ pub fn resolve_manta_bin() -> String {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             for rel in [
-                "manta",
-                "manta.exe",
                 "resources/bin/manta",
                 "resources/bin/manta.exe",
                 "../Resources/bin/manta",
+                "manta",
+                "manta.exe",
             ] {
                 let p = dir.join(rel);
                 if p.is_file() {

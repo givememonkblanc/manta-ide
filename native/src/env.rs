@@ -1,5 +1,4 @@
-//! "Is everything installed?" report for the first-run screen. Looks tools up on PATH without
-//! running them, so it is instant and has no side effects.
+//! "Is everything installed?" report for the first-run screen. Only the packaged CLI pair is executed.
 
 use crate::json::Json;
 use std::path::{Path, PathBuf};
@@ -79,6 +78,12 @@ pub fn check_environment() -> Json {
         .collect::<Vec<_>>();
     let mut out = Json::obj();
     out.insert("tools".into(), Json::from(tools));
+    if crate::compatibility::packaged() {
+        match crate::compatibility::check() {
+            Ok(version) => out.insert("cliVersion".into(), Json::from(version)),
+            Err(error) => out.insert("cliError".into(), Json::from(error)),
+        };
+    }
     Json::Obj(out)
 }
 

@@ -4,6 +4,11 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.4.3]
+
+- Install the matching Manta CLI and Pado with the IDE and check compatibility on startup.
+- Verify published CLI revisions before packaging and propose tested CLI updates automatically.
+
 ## [0.4.2]
 
 - Connect trusted PCs and servers via Docker over SSH. Choose the destination before copying a project and manage all desktops in one Live grid.

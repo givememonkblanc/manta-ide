@@ -45,6 +45,9 @@ export function EnvironmentModal({ onClose }: EnvironmentModalProps) {
           </button>
         </div>
         {error && <div className="error-banner">{error}</div>}
+        {report?.cliError && (
+          <div className="error-banner">{tr.envRepair}<br />{report.cliError}</div>
+        )}
         {verdict?.gitMissing && (
           <div className="error-banner">{tr.envGitMissing}</div>
         )}
@@ -56,12 +59,12 @@ export function EnvironmentModal({ onClose }: EnvironmentModalProps) {
         )}
         <ul className="env-list">
           {report?.tools.map((t) => (
-            <li key={t.id} className={t.found ? "env-row ok" : "env-row missing"}>
+            <li key={t.id} className={t.found && !(t.id === "manta" && report.cliError) ? "env-row ok" : "env-row missing"}>
               <span className="env-mark" aria-hidden>
-                {t.found ? <Check size={13} /> : <X size={13} />}
+                {t.found && !(t.id === "manta" && report.cliError) ? <Check size={13} /> : <X size={13} />}
               </span>
               <div className="env-main">
-                <strong>{t.label}</strong>
+                <strong>{t.label}{t.id === "manta" && report.cliVersion ? " + Pado " + report.cliVersion : ""}</strong>
                 <span className="env-detail" title={t.path ?? undefined}>
                   {t.found ? t.path : tr.notFound}
                 </span>

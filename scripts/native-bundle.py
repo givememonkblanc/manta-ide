@@ -166,6 +166,7 @@ def main() -> None:
                 verify_pe_x64(args.cli, "manta.exe")
                 bin_dir = stage / "resources/bin"
                 bin_dir.mkdir(parents=True, exist_ok=True)
+                (bin_dir / "manta-cli.lock.json").write_text(json.dumps(read_lock(), indent=2) + "\n", encoding="utf-8")
                 shutil.copy2(args.cli, bin_dir / "manta.exe")
                 # `pado` is built beside `manta` from the same package; the IDE's groupware pages ask it.
                 pado = args.cli.with_name("pado.exe")
@@ -191,6 +192,7 @@ def main() -> None:
             if args.cli:
                 bin_dir = stage / "resources/bin"
                 bin_dir.mkdir(parents=True, exist_ok=True)
+                (bin_dir / "manta-cli.lock.json").write_text(json.dumps(read_lock(), indent=2) + "\n", encoding="utf-8")
                 dest_cli = bin_dir / "manta"
                 shutil.copy2(args.cli, dest_cli)
                 dest_cli.chmod(0o755)
@@ -219,6 +221,7 @@ def main() -> None:
             if args.cli:
                 bin_dir = res_dir / "bin"
                 bin_dir.mkdir(parents=True, exist_ok=True)
+                (bin_dir / "manta-cli.lock.json").write_text(json.dumps(read_lock(), indent=2) + "\n", encoding="utf-8")
                 dest_cli = bin_dir / "manta"
                 shutil.copy2(args.cli, dest_cli)
                 dest_cli.chmod(0o755)

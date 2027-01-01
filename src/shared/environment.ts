@@ -10,6 +10,8 @@ export interface EnvironmentTool {
 
 export interface EnvironmentReport {
   tools: EnvironmentTool[];
+  cliVersion?: string;
+  cliError?: string;
 }
 
 /** git is required for anything useful; agents are optional but at least one is needed to do work. */
@@ -20,5 +22,5 @@ export function environmentVerdict(report: EnvironmentReport): {
 } {
   const gitMissing = !report.tools.some((t) => t.id === "git" && t.found);
   const noAgent = !report.tools.some((t) => t.id !== "git" && t.found);
-  return { gitMissing, noAgent, needsAttention: gitMissing || noAgent };
+  return { gitMissing, noAgent, needsAttention: gitMissing || noAgent || !!report.cliError };
 }

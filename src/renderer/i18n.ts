@@ -420,6 +420,7 @@ const en = {
     envGitMissing: "Git was not found. Manta IDE needs it to create worktrees.",
     envNoAgent:
       "No agent CLI found. Install at least one below, or use the plain Terminal to run anything you like.",
+    envRepair: "Manta CLI and Pado failed the compatibility check. Reinstall Manta IDE to restore both, then check again.",
     envAllGood: "Everything you need is installed. Create a worktree and launch an agent.",
     notFound: "not found",
     getIt: "Get it",
@@ -865,6 +866,7 @@ const ko: typeof en = {
     envGitMissing: "Git을 찾지 못했습니다. 워크트리를 만들려면 Git이 필요합니다.",
     envNoAgent:
       "에이전트 CLI를 찾지 못했습니다. 아래에서 하나 이상 설치하거나, 일반 터미널에서 원하는 명령을 직접 실행하세요.",
+    envRepair: "Manta CLI와 Pado 호환성 검사에 실패했습니다. Manta IDE를 다시 설치한 뒤 재검사해 주세요.",
     envAllGood: "필요한 도구가 모두 설치되어 있습니다. 워크트리를 만들고 에이전트를 실행해 보세요.",
     notFound: "찾을 수 없음",
     getIt: "받기",

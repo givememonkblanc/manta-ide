@@ -1,0 +1,68 @@
+name: Check for a new Manta CLI
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-manta-cli
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      revision: ${{ steps.candidate.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          revision=$(python3 scripts/cli_release.py --sync)
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - if: steps.candidate.outputs.revision != ''
+        run: cargo build --locked --release --manifest-path native/Cargo.toml
+      - if: steps.candidate.outputs.revision != ''
+        uses: ./.github/actions/test-cli
+
+  propose:
+    needs: verify
+    if: needs.verify.outputs.revision != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      # Never run the candidate CLI in this job with write permissions.
+      - name: Recheck the release and propose only the lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED: ${{ needs.verify.outputs.revision }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          revision=$(python3 scripts/cli_release.py --sync)
+          test "$revision" = "$VERIFIED"
+          branch="automation/manta-$revision"
+          if [[ -z "$(git ls-remote --heads origin "refs/heads/$branch")" ]]; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add manta-cli.lock.json
+            git commit -m "Pair IDE with Manta $(jq -r .version manta-cli.lock.json)"
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          if [[ "$(gh pr list --head "$branch" --state all --json number --jq length)" == 0 ]]; then
+            gh pr create --base main --head "$branch" --title "Pair IDE with Manta $(jq -r .version manta-cli.lock.json)" \
+              --body "Verified the CLI tag, protocol, Pado, and desktop integration for $revision. Review the lock before merging."
+          fi

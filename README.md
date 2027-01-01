@@ -17,11 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Setup-x64.exe">Windows</a> ·
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Windows-x64.zip">ZIP</a> ·
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Linux-x64.tar.gz">Linux</a> ·
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.8/Manta-IDE-macOS-arm64.zip">macOS</a> ·
-  <a href="https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/SHA256SUMS.txt">Checksums</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide/releases">Downloads</a> ·
   <a href="#try-it-without-an-api-key">Try it</a> ·
   <a href="#run-from-source">Build</a> ·
   <a href="README.ko.md">한국어</a>
@@ -39,7 +35,7 @@
 
 ## Try it without an API key
 
-Install in one command with SHA-256 verification (no browser warning, no admin required):
+These commands verify the latest stable IDE release with its matching Manta CLI and Pado. Before the first paired release, build from source or use a verified local installer. Set `MANTA_IDE_TAG` to select a specific paired release.
 
 **Windows (PowerShell):**
 ```powershell
@@ -51,7 +47,7 @@ irm https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.ps1
 curl -fsSL https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.sh | sh
 ```
 
-Prefer a manual download or Scoop? Grab [`Manta-IDE-Setup-x64.exe`](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Setup-x64.exe) (7.6 MB), [Portable ZIP](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Windows-x64.zip) (6.7 MB), [Linux x64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.10/Manta-IDE-Linux-x64.tar.gz) (7.7 MB), [macOS arm64](https://github.com/givememonkblanc/manta-ide/releases/download/v0.2.0-preview.8/Manta-IDE-macOS-arm64.zip) (6.5 MB), or `scoop install https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/bucket/manta-ide.json`. All bundles ship the native Rust shell + bundled Manta CLI (`manta.exe` / `manta`); previews are unsigned. [Windows setup](docs/windows.md) · [Release notes](https://github.com/givememonkblanc/manta-ide/releases/tag/v0.2.0-preview.4)
+Open a new terminal and run `manta --version` and `pado --version`. See [downloads](https://github.com/givememonkblanc/manta-ide/releases) or the [Windows guide](docs/windows.md).
 
 With Git installed, clone a disposable copy in an empty location. This exercise needs no model, Node.js or Bun.
 
@@ -302,3 +298,16 @@ Run `python scripts/cli_lock.py` to print the pinned commit. Build it with
 To upgrade, test the pair with `python <cli>/scripts/check_ide.py <desktop-binary> <cli-binary>`
 and run `python scripts/cli_lock.py --update --source <cli> --cli <cli-binary>` from the IDE checkout.
 Review the lock diff and pass CI before releasing. A CLI push does not replace installed binaries.
+
+The **Check for a new Manta CLI** workflow runs every six hours and on manual dispatch from main.
+It checks the stable release metadata against the tag commit, builds the candidate, runs the desktop
+integration suite, then proposes a lock-only PR in a separate job. Enable GitHub Actions to create
+pull requests in the IDE repository. An older release never replaces a newer pin.
+Only a reviewed lock reaches main. Publish the matching CLI tag before creating the IDE tag.
+The IDE release workflow checks that exact CLI release and includes the lock in SHA256SUMS.txt.
+Manual builds can test an unpublished pair. Stable IDE releases remain drafts until published.
+
+Run the installed desktop executable with `--check-cli` for an offline check. It validates
+the bundled lock, both versions, protocol and capabilities. The IDE repeats this check on launch.
+Windows Setup puts the bundled directory first on the user PATH. Linux links the pair into
+`~/.local/bin` and keeps a backup of unrelated binaries. Portable archives do not edit PATH.

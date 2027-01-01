@@ -1,109 +1,50 @@
-# Manta IDE Windows x64 one-line installer
-# Usage: irm https://raw.githubusercontent.com/givememonkblanc/manta-ide/main/install.ps1 | iex
+# Windows x64, per user. Use the same verified Setup as interactive installs.
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$Repo = "givememonkblanc/manta-ide"
-$Tag = if ($env:MANTA_IDE_TAG) { $env:MANTA_IDE_TAG } else { "v0.2.0-preview.10" }
-$Asset = "Manta-IDE-Windows-x64.zip"
-$BaseUrl = "https://github.com/$Repo/releases/download/$Tag"
-$InstallDir = if ($env:MANTA_IDE_INSTALL_DIR) { $env:MANTA_IDE_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "Programs\Manta IDE" }
-
-$VersionFile = Join-Path $InstallDir ".manta-ide-version"
-$ExistingVersion = if (Test-Path -LiteralPath $VersionFile) {
-    (Get-Content -LiteralPath $VersionFile -Raw).Trim()
-} elseif (Test-Path -LiteralPath (Join-Path $InstallDir "Manta IDE.exe")) {
-    "previous version"
-} else {
-    $null
-}
-
-if ($ExistingVersion) {
-    if ($ExistingVersion -eq $Tag) {
-        Write-Host "Manta IDE $Tag is already installed at $InstallDir (reinstalling safely)..." -ForegroundColor Yellow
-    } else {
-        Write-Host "Existing Manta IDE detected ($ExistingVersion). Updating safely to $Tag..." -ForegroundColor Yellow
-    }
-}
-
-$Running = Get-Process -Name "Manta IDE", "manta-desktop" -ErrorAction SilentlyContinue
-if ($Running) {
-    throw "Manta IDE is currently running. Please close Manta IDE and run the installer again so your existing installation is not disturbed."
+$Asset = "Manta-IDE-Setup-x64.exe"
+$Releases = "https://github.com/givememonkblanc/manta-ide/releases"
+$Tag = $env:MANTA_IDE_TAG
+if ($Tag -and $Tag -notmatch '^v\d+\.\d+\.\d+(-[\w.-]+)?$') { throw "Invalid MANTA_IDE_TAG" }
+$Base = if ($Tag) { "$Releases/download/$Tag" } else { "$Releases/latest/download" }
+$InstallDir = if ($env:MANTA_IDE_INSTALL_DIR) { [IO.Path]::GetFullPath($env:MANTA_IDE_INSTALL_DIR) } else { Join-Path $env:LOCALAPPDATA "Programs\Manta IDE" }
+if (Get-Process -Name "Manta IDE","manta-desktop" -ErrorAction SilentlyContinue) {
+    throw "Close Manta IDE before upgrading."
 }
 
 $TmpDir = Join-Path ([IO.Path]::GetTempPath()) ("manta-ide-install-" + [guid]::NewGuid().ToString("N"))
-New-Item -ItemType Directory -Path $TmpDir -Force | Out-Null
-
+New-Item -ItemType Directory -Path $TmpDir | Out-Null
+$Setup = Join-Path $TmpDir $Asset
+$Sums = Join-Path $TmpDir "SHA256SUMS.txt"
 try {
-    $ZipPath = Join-Path $TmpDir $Asset
-    $SumsPath = Join-Path $TmpDir "SHA256SUMS.txt"
-
-    Write-Host "Downloading Manta IDE $Tag ($Asset)..." -ForegroundColor Cyan
-    Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/SHA256SUMS.txt" -OutFile $SumsPath
-    Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/$Asset" -OutFile $ZipPath
-
-    $Expected = (Get-Content $SumsPath | Where-Object { $_ -match "\s+$Asset$" } | Select-Object -First 1)
-    if (-not $Expected) { throw "Checksum entry not found for $Asset" }
-    $ExpectedHash = ($Expected.Trim() -split "\s+")[0].ToLowerInvariant()
-    $ActualHash = (Get-FileHash -LiteralPath $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($ActualHash -ne $ExpectedHash) {
-        throw "SHA256 mismatch for $Asset (expected $ExpectedHash, got $ActualHash)"
-    }
-    Write-Host "SHA256 verified." -ForegroundColor Green
-
-    $StageDir = Join-Path $TmpDir "stage"
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [IO.Compression.ZipFile]::ExtractToDirectory($ZipPath, $StageDir)
-    if (-not (Test-Path -LiteralPath (Join-Path $StageDir "Manta IDE.exe"))) {
-        throw "Downloaded archive is missing Manta IDE.exe; existing installation untouched."
-    }
-    Set-Content -LiteralPath (Join-Path $StageDir ".manta-ide-version") -Value $Tag -NoNewline
-
-    $ParentDir = Split-Path -Parent $InstallDir
-    New-Item -ItemType Directory -Path $ParentDir -Force | Out-Null
-
-    # Atomic swap with rollback: move existing install to .bak first so any failure restores it.
-    $BackupDir = "$InstallDir.bak-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-    $BackedUp = $false
-    try {
-        if (Test-Path -LiteralPath $InstallDir) {
-            Move-Item -LiteralPath $InstallDir -Destination $BackupDir
-            $BackedUp = $true
+    if ($env:MANTA_IDE_SETUP) {
+        Copy-Item -LiteralPath $env:MANTA_IDE_SETUP -Destination $Setup
+        $Expected = $env:MANTA_IDE_SHA256
+    } else {
+        Invoke-WebRequest -UseBasicParsing -Uri "$Base/SHA256SUMS.txt" -OutFile $Sums
+        if (-not (Select-String -LiteralPath $Sums -Pattern '^[a-fA-F0-9]{64}\s+manta-cli\.lock\.json$' -Quiet)) {
+            throw "This release predates paired installation. Select a paired Manta IDE release."
         }
-        Move-Item -LiteralPath $StageDir -Destination $InstallDir
-    } catch {
-        if ($BackedUp -and -not (Test-Path -LiteralPath $InstallDir) -and (Test-Path -LiteralPath $BackupDir)) {
-            try { Move-Item -LiteralPath $BackupDir -Destination $InstallDir } catch {}
-        }
-        throw "Failed to replace $InstallDir (previous installation restored): $_"
+        $Entry = Select-String -LiteralPath $Sums -Pattern '^([a-fA-F0-9]{64})\s+Manta-IDE-Setup-x64\.exe$'
+        if (@($Entry).Count -ne 1) { throw "Missing or ambiguous Setup checksum" }
+        $Expected = $Entry.Matches[0].Groups[1].Value
+        Invoke-WebRequest -UseBasicParsing -Uri "$Base/$Asset" -OutFile $Setup
     }
-    if ($BackedUp -and (Test-Path -LiteralPath $BackupDir)) {
-        Remove-Item -LiteralPath $BackupDir -Recurse -Force -ErrorAction SilentlyContinue
+    if (!$Expected -or (Get-FileHash -LiteralPath $Setup -Algorithm SHA256).Hash -ne $Expected) {
+        throw "SHA256 mismatch or missing checksum for $Asset"
     }
-
-    $ExePath = Join-Path $InstallDir "Manta IDE.exe"
-    if (-not (Test-Path -LiteralPath $ExePath)) { throw "Manta IDE.exe missing after install" }
-
-    # Create Start Menu and Desktop shortcuts (best-effort)
-    try {
-        $Wsh = New-Object -ComObject WScript.Shell
-        $StartMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Manta IDE.lnk"
-        $Desktop = Join-Path ([Environment]::GetFolderPath("Desktop")) "Manta IDE.lnk"
-        foreach ($LnkPath in @($StartMenu, $Desktop)) {
-            $Sc = $Wsh.CreateShortcut($LnkPath)
-            $Sc.TargetPath = $ExePath
-            $Sc.WorkingDirectory = $InstallDir
-            $Sc.IconLocation = "$ExePath,0"
-            $Sc.Save()
-        }
-    } catch {
-        Write-Warning "Installed successfully, but could not create shortcuts: $_"
-    }
-
-    Write-Host ""
-    Write-Host "Manta IDE $Tag installed to: $InstallDir" -ForegroundColor Green
-    Write-Host "Launch from Start Menu, Desktop shortcut, or run: `"$ExePath`""
+    $Arguments = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NORESTARTAPPLICATIONS',('/DIR="{0}"' -f $InstallDir))
+    $Process = Start-Process -FilePath $Setup -ArgumentList $Arguments -PassThru -Wait -WindowStyle Hidden
+    if ($Process.ExitCode) { throw "Manta Setup failed ($($Process.ExitCode))" }
+    $Exe = Join-Path $InstallDir "Manta IDE.exe"
+    $Status = & $Exe --check-cli | Out-String
+    if ($LASTEXITCODE) { throw "Installed CLI failed verification. Reinstall Manta IDE." }
+    $Bin = Join-Path $InstallDir "resources\bin"
+    $env:Path = (@($Bin) + @($env:Path -split ';' | Where-Object { $_ -and $_ -ne $Bin })) -join ';'
+    Write-Host $Status.Trim() -ForegroundColor Green
+    Write-Host "Installed to $InstallDir. Run manta or pado in a new terminal."
 } finally {
-    Remove-Item -LiteralPath $TmpDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $Setup,$Sums -Force -ErrorAction SilentlyContinue
+    [IO.Directory]::Delete($TmpDir)
 }

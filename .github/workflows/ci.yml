@@ -45,6 +45,17 @@ jobs:
       - run: cargo build --release
         working-directory: native
       - uses: ./.github/actions/test-cli
+      - name: Install Linux IDE with its paired CLI twice
+        run: |
+          asset=Manta-IDE-Linux-x64.tar.gz
+          python3 scripts/native-bundle.py --platform linux-x64 --bin native/target/release/manta-desktop --cli manta-cli/target/release/manta "$asset"
+          sha256sum "$asset" manta-cli.lock.json > SHA256SUMS.txt
+          export MANTA_IDE_BASE_URL="file://$PWD" MANTA_IDE_INSTALL_DIR="$RUNNER_TEMP/app" MANTA_IDE_BIN_DIR="$RUNNER_TEMP/bin"
+          sh install.sh
+          sh install.sh
+          "$MANTA_IDE_BIN_DIR/manta-ide" --check-cli
+          python3 scripts/cli_lock.py --cli "$MANTA_IDE_BIN_DIR/manta"
+          python3 scripts/test_pair_bundle.py "$MANTA_IDE_INSTALL_DIR"
       - name: Smoke-test native Rust WebKitGTK window under Xvfb
         run: |
           sudo apt-get update -qq
@@ -78,6 +89,8 @@ jobs:
           python scripts/native-bundle.py --platform windows-x64 --bin native/target/release/manta-desktop.exe --cli manta-cli/target/release/manta.exe native-smoke.zip
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Expand-Archive native-smoke.zip stage-smoke
+          python scripts/test_pair_bundle.py stage-smoke
+          if ($LASTEXITCODE) { throw "CLI compatibility regression" }
           python manta-cli/scripts/check_ide.py "stage-smoke/Manta IDE.exe" stage-smoke/resources/bin/manta.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:MANTA_WEBVIEW_DATA_DIR = Join-Path $env:RUNNER_TEMP "manta-wv2-ci"
@@ -96,3 +109,18 @@ jobs:
           if ($proc.ExitCode -ne 0) { throw "Native Windows smoke test exited with $($proc.ExitCode)" }
           if ($outText -notmatch "MANTA_WEBVIEW=webview2") { throw "Expected embedded WebView2 (got fallback)" }
           if ($outText -notmatch "MANTA_SMOKE_OK") { throw "Missing MANTA_SMOKE_OK handshake" }
+      - name: Install the Windows pair and verify user PATH
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $src = (Resolve-Path stage-smoke).Path
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=$version" "/DSourceDir=$src" "/DOutputDir=$PWD" scripts/windows-installer.iss
+          if ($LASTEXITCODE) { throw "Setup build failed" }
+          $env:MANTA_IDE_SETUP = "$PWD\Manta-IDE-Setup-x64.exe"
+          $env:MANTA_IDE_SHA256 = (Get-FileHash $env:MANTA_IDE_SETUP).Hash
+          $env:MANTA_IDE_INSTALL_DIR = "$env:RUNNER_TEMP\Manta Test"
+          & ./install.ps1
+          if ((Get-Command manta).Source -ne "$env:MANTA_IDE_INSTALL_DIR\resources\bin\manta.exe") { throw 'CLI PATH mismatch' }
+          if ((Get-Command pado).Source -ne "$env:MANTA_IDE_INSTALL_DIR\resources\bin\pado.exe") { throw 'Pado PATH mismatch' }
