@@ -1,3 +1,5 @@
+import { useWork } from "../studio/Work";
+import { runProjectCheck } from "../studio/checkHistory";
 import { SelectiveMerge } from "./SelectiveMerge";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -38,6 +40,7 @@ export function CompareModal({
   onWorktreeMerged,
   onChanged,
 }: CompareModalProps) {
+  const work=useWork();
   const [picking, setPicking] = useState(false);
   const [mergeFor, setMergeFor] = useState<{
     member: FanoutMember;
@@ -96,7 +99,8 @@ export function CompareModal({
       if (!command.trim()) return;
       setChecks((c) => ({ ...c, [worktreePath]: { kind: "running", startedAt: Date.now() } }));
       try {
-        const result = await window.ide.runCheck(worktreePath, command);
+        const tree=group.members.find(m=>m.worktree.path===worktreePath)?.worktree;
+        const result = await runProjectCheck(worktreePath,tree?.head ?? "",command);
         setChecks((c) => ({ ...c, [worktreePath]: { kind: "done", result, finishedAt: Date.now() } }));
       } catch (e) {
         setChecks((c) => ({
@@ -105,7 +109,7 @@ export function CompareModal({
         }));
       }
     },
-    [command],
+    [command,group],
   );
 
   // One at a time: parallel test runs fight over CPU, ports and lock files.
@@ -185,6 +189,8 @@ export function CompareModal({
               <strong>{tr.fanoutAgentLabel(agentLabel(mergedAgent))}</strong>
               {tr.compareMergedAfter(others.length)}
             </span>
+            <button className="preset-btn" disabled={busy} onClick={()=>work.inspect(group.repoPath,"checks")}>
+              {ko?"병합 결과 검사":"Check merge"} →</button>
             {confirmDiscard ? (
               <span className="compare-banner-actions">
                 <button className="preset-btn danger-btn" disabled={busy} onClick={() => void discardOthers()}>

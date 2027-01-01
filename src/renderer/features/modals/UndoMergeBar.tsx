@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { Undo2, X } from "lucide-react";
 
 import type { MergeResult } from "../../../shared/types";
-import { useStrings } from "../../i18n";
+import { useWork } from "../studio/Work";
+import { invalidateCheck } from "../studio/checkHistory";
+import { useLang, useStrings } from "../../i18n";
 import { dismissMerge, useLastMerge } from "../../lib/lastMerge";
 
 interface UndoMergeBarProps {
@@ -13,6 +15,8 @@ interface UndoMergeBarProps {
 /** Floating confirmation after a merge, with a one-click undo while that is still safe. */
 export function UndoMergeBar({ onUndone }: UndoMergeBarProps) {
   const tr = useStrings();
+  const ko = useLang()==="ko";
+  const work=useWork();
   const merge = useLastMerge();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +53,7 @@ export function UndoMergeBar({ onUndone }: UndoMergeBarProps) {
         branchTip: m.branchTip,
         worktreePath: m.worktreePath,
       });
+      invalidateCheck(m.repoPath!);
       setDone(
         out.restoredWorktreePath
           ? tr.undoneWorktree(m.branch)
@@ -74,6 +79,8 @@ export function UndoMergeBar({ onUndone }: UndoMergeBarProps) {
             <code>{merge.base}</code>
             {tr.mergedNote[2]}
           </span>
+          {merge.repoPath && <button className="preset-btn" disabled={busy} onClick={()=>work.inspect(merge.repoPath!,"checks")}>
+            {ko?"병합 결과 검사":"Check merge"} →</button>}
           <button className="preset-btn" disabled={busy} onClick={() => void undo(merge)}>
             <Undo2 size={12} /> {busy ? tr.undoing : tr.undoMerge}
           </button>

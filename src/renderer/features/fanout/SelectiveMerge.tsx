@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { FanoutGroup } from "../../../shared/fanout";
 import { applySelection, combine, readable } from "../../../shared/selectiveMerge";
 import { threeWay, toggleSafe, type MergeReview } from "../../../shared/threeWay";
+import { useWork } from "../studio/Work";
+import { invalidateCheck } from "../studio/checkHistory";
 import { MergeConflict } from "./MergeConflict";
 import { useLang } from "../../i18n";
 
@@ -22,6 +24,8 @@ interface Props {
 }
 
 export function SelectiveMerge({ group, initialSource, initialTarget, initialFile, standalone, command, onCommand, onVerified, onChanged, onBack }: Props) {
+  const work=useWork();
+  const [saved,setSaved]=useState<"checks"|"report">();
   const ko = useLang() === "ko";
   const t = (en: string, kr: string) => ko ? kr : en;
   const choices = group.members.map(m => ({ path: m.worktree.path, name: m.agentId }));
@@ -41,6 +45,7 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
   const [recovery, setRecovery] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const clear = () => {
+    setSaved(undefined);
     setReport("");
     setRecovery(null);
     setReview(null);
@@ -100,6 +105,11 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
         return;
       }
       const write = (text: string) => window.ide.writeFile(target, path, text);
+      const applied=(result?:CheckResult)=>{
+        work.applied(target,{file:path,source:{kind:"tree",id:source,name:choices.find(c=>c.path===source)?.name ?? source}},
+          result?{command:command.trim(),result}:undefined);
+        setSaved(result?"report":"checks");
+      };
       if (verify) {
         setChecking(true);
         const outcome = await verifySelection({
@@ -123,6 +133,8 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
           const status = r.timedOut ? t("Time limit exceeded", "시간 초과") : "exit " + (r.exitCode ?? "?");
           setReport([status + " · " + formatDuration(r.durationMs), r.output, outcome.detail].filter(Boolean).join("\n"));
           if (outcome.kind === "changed" || outcome.kind === "restoreError") setRecovery(review.target);
+          if (outcome.kind==="passed") applied(r);
+          else invalidateCheck(target);
           onVerified(target, outcome.kind === "passed" ? r : undefined);
           onChanged();
         }
@@ -131,6 +143,7 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
       const ok = await applySelection(review, selected, read, write);
       clear();
       if (ok) {
+        applied();
         onVerified(target);
         setNotice(t("Saved without staging. ", "스테이징 없이 저장했습니다. ") + path);
         onChanged();
@@ -144,7 +157,7 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
   return (
     <div className="pick-panel">
       <div className="compare-head">
-        <button className="preset-btn" disabled={busy} onClick={onBack}>← {standalone ? t("Agent overview","에이전트 관리") : t("Results", "결과 비교")}</button>
+        <button className="preset-btn" disabled={busy} onClick={onBack}>← {standalone ? t("Back","돌아가기") : t("Results", "결과 비교")}</button>
         <h3>{t("Pick changes", "선택 병합")} · {group.group}</h3>
         <span>{selected.size} / {review?.edits.length ?? 0}</span>
       </div>
@@ -171,7 +184,10 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
         </button>
       </div>
       <small>{t("Three-way merge · Only incoming edits are shown. Conflicts keep the current version by default.", "3-way 병합 · 가져올 작업본이 바꾼 부분만 표시합니다. 충돌은 기본적으로 현재 내용을 유지합니다.")}</small>
-      {notice && <div role="status" className="compare-banner">{notice}</div>}
+      {notice && <div role="status" className="compare-banner">{notice}
+        {saved && <button className="preset-btn primary" disabled={busy} onClick={()=>work.inspect(target,saved)}>
+          {saved==="report"?t("View work report","작업 보고서 보기"):t("Check merged work","병합 결과 검사")} →</button>}
+      </div>}
       <div className="pick-scroll">
         {report && <pre className="compare-check-output">{report}</pre>}
         {recovery !== null && <details open>

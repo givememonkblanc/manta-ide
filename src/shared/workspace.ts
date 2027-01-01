@@ -105,6 +105,7 @@ export type SplitDirection = "horizontal" | "vertical";
 
 export interface UiLayoutState {
   agents?: {
+    handoffs?: import('./handoff').Handoff[];
     desktops?: Record<string,{columns:number;order:string[];hidden:string[];split:number}>;
     briefs: Record<string,{text:string; enabled:boolean}>;
     seen: string[];

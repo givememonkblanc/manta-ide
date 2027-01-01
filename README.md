@@ -128,7 +128,9 @@ Switch between **Basic** and **Advanced** in the top bar. Basic simplifies proje
 
 ## Manage multiple agents
 
-In a build from this branch, open a project in Basic mode to see **Agents**. The top bar switches between the overview and your IDE. Advanced mode starts in the IDE.
+Basic mode starts in **My work**. Choose **New task** to select a project and chat with one AI or divide work among several. Active sessions and changes to review appear in one list. Find safe development and automation under **Tools**.
+
+Open **Manage all agents** for search, history and usage. Advanced mode starts in the IDE.
 
 - Choose a worktree for a new chat or terminal. **Run in parallel** creates separate Git worktrees with a shared goal and optional individual assignments. Sessions in the same worktree share files.
 - **Inbox** shows errors, replies, possible questions, permission prompts and file overlaps. Check the original session before responding. Marking an item seen never grants permission. File counts cover the whole worktree. Line hints show local edits or committed changes for clean files.
@@ -136,6 +138,14 @@ In a build from this branch, open a project in Basic mode to see **Agents**. The
 - **Project brief** stays on this PC until you enable inclusion in chat, parallel requests and agent workflows. It is shared across worktrees of that project. Keep credentials out of it.
 - **Workflow** supports agent nodes alongside checks, branches and joins. Each directly connected agent can pass up to 4,000 characters of its reply. Edit mode requires a separate Git worktree. Run tests separately to verify the result. Exported graphs include node prompts.
 - **Timeline** keeps up to 300 recent state events locally. **Usage** reads explicit `Total tokens` and `Total cost` (USD) fields in agent terminal output when available. These are indicative and may be incomplete.
+
+### Finish a review in Basic mode
+
+1. Choose **Review changes** and apply the edits you want. Manta opens the next file or another running computer for the same worktree. You choose what to take from each computer.
+2. After the last file, check the destination and the suggested command. Click to run it. Expand the details for other commands or to revisit individual files.
+3. If a check fails, draft a follow-up in chat and review it before sending. If it passes, finish the review and inspect Git changes before committing. For a safe copy, continue in Safe development.
+
+Recent applications and their sources stay on this PC by workspace. Check results last for the session. Applying more edits clears the previous result.
 
 ## Live view for agent computers
 

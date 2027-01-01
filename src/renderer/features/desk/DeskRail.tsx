@@ -5,6 +5,7 @@ import {
   Layers3, Monitor, Moon, PanelLeft, PanelRight, Puzzle, Settings2, Sun, X,
 } from "lucide-react";
 import type { FanoutGroup } from "../../../shared/fanout";
+import { runProjectCheck } from "../studio/checkHistory";
 import { checkPassed, formatDuration } from "../../../shared/check";
 import { useLang } from "../../i18n";
 import { parsePack, type Pack, type Theme } from "./preferences";
@@ -13,6 +14,7 @@ type Panel = "groups" | "settings" | "schedule" | "packs";
 interface Props {
   groups: FanoutGroup[];
   root: string | null;
+  head?: string;
   git: boolean;
   sidebar: boolean;
   inspector: boolean;
@@ -55,7 +57,7 @@ export function DeskRail(p: Props) {
   const [error, setError] = useState("");
   const [command, setCommand] = useState("");
   const [interval, setIntervalMinutes] = useState(15);
-  const [job, setJob] = useState<{ root: string; command: string; minutes: number } | null>(null);
+  const [job, setJob] = useState<{ root: string; head:string; command: string; minutes: number } | null>(null);
   const [runs, setRuns] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const title = {
@@ -72,7 +74,7 @@ export function DeskRail(p: Props) {
       setBusy(true);
       let message;
       try {
-        const r = await window.ide.runCheck(job.root, job.command);
+        const r = await runProjectCheck(job.root, job.head, job.command);
         message = (r.timedOut ? t("Timeout", "시간 초과") : checkPassed(r) ? t("Passed", "통과") : t("Failed", "실패")) +
           " · " + formatDuration(r.durationMs) + "\n" + r.output.slice(-1500);
       } catch (e) { message = String(e); }
@@ -134,7 +136,7 @@ export function DeskRail(p: Props) {
           </select>
           {job ? <button className="preset-btn" onClick={() => { setJob(null); p.onSchedule(false); }}>{t("Stop schedule", "반복 중지")}</button>
             : <button className="preset-btn primary" disabled={!command.trim() || !p.root || busy} onClick={() => {
-              setRuns([]); setJob({ root: p.root!, command: command.trim(), minutes: interval }); p.onSchedule(true);
+              setRuns([]); setJob({ root: p.root!, head:p.head ?? "", command: command.trim(), minutes: interval }); p.onSchedule(true);
             }}>{t("Run and repeat", "실행 및 반복")}</button>}
           {busy && <span>{t("Running…", "검사 중…")}</span>}
           {runs.map((r,i) => <pre key={i}>{r}</pre>)}

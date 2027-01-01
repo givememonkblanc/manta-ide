@@ -4,14 +4,18 @@ import type { useWorkspaceState } from "../../hooks/useWorkspaceState";
 import { sharedContext } from "../agents/model";
 import { Sheet } from "../desk/DeskRail";
 import { arrange, apps, defaultView, rpc, type AppId, type Fleet, type Machine, type View } from "./model";
+import { ContinueWork, useWork } from "../studio/Work";
+import { nextDesktop } from "../../../shared/handoff";
 import { DesktopReview } from "./Review";
 import { Screen } from "./Screen";
 import "../../styles/computers.css";
 
-type Props={ws:ReturnType<typeof useWorkspaceState>; space:string; ko:boolean; editor:()=>void};
-type Dialog={op:"create"}|{op:"stop"|"clone"|"remove"|"review";m:Machine};
+export type DesktopRequest={op:"create";path:string}|{op:"review";id:string;path:string;file?:string};
+type Props={request?:DesktopRequest;consumed:()=>void;ws:ReturnType<typeof useWorkspaceState>; space:string; ko:boolean; editor:()=>void};
+type Dialog={op:"create"}|{op:"stop"|"clone"|"remove";m:Machine}|{op:"review";m:Machine;file?:string;visited?:string[]};
 
-export function Computers({ws,space,ko,editor}:Props){
+export function Computers({request,consumed,ws,space,ko,editor}:Props){
+  const {basic}=useWork();
   const t=(en:string,kr:string)=>ko?kr:en;
   const names={codex:"Codex",claude:"Claude Code",opencode:"OpenCode",shell:t("Terminal","터미널"),editor:t("Text editor","편집기"),browser:"Firefox"};
   const [fleet,setFleet]=useState<Fleet>();
@@ -75,6 +79,25 @@ export function Computers({ws,space,ko,editor}:Props){
     rename(next.op==="clone"?next.m.name.slice(0,30)+t(" copy"," 사본"):"");
     show(next);
   };
+  const [pending,setPending]=useState<DesktopRequest>();
+  useEffect(()=>{
+    if(request){setPending(request);consumed();}
+  },[request]);
+  useEffect(()=>{
+    if (!pending || !fleet || busy) return;
+    if (pending.op==="create") {
+      if (!fleet.ready) return;
+      choose(pending.path);
+      open({op:"create"});
+    } else {
+      const m=machines.find(v=>v.id===pending.id && v.path===pending.path);
+      if (m?.state==="running") open({op:"review",m,file:pending.file});
+      else setError(t("Start the original computer to resume review.","검토를 계속하려면 원래 컴퓨터를 시작하세요."));
+    }
+    setPending(undefined);
+  },[pending,fleet,busy]);
+  const visited=dialog?.op==="review"?[...(dialog.visited ?? []),dialog.m.id]:[];
+  const peer=dialog?.op==="review"?nextDesktop(shown,dialog.m.path,visited):undefined;
   const create=t("New computer","컴퓨터 만들기");
   const status:Record<string,string>={running:t("Live","실행 중"),paused:t("Paused","일시정지"),created:t("Ready","준비됨"),exited:t("Stopped","종료됨")};
   const actions={create,stop:t("Shut down","종료"),remove:t("Delete computer","컴퓨터 삭제"),clone:t("Duplicate","복제")};
@@ -85,6 +108,7 @@ export function Computers({ws,space,ko,editor}:Props){
     <header>
       <MonitorPlay size={20}/><h1>{t("Live view","라이브 뷰")}</h1>
       <span>{t("Running","실행 중")} {machines.filter(m=>m.state==="running").length} / {machines.length}</span>
+      <ContinueWork ko={ko} repos={ws.repos} active={ws.activeWorktreePath} disabled={!!busy}/>
       <div className="mc-space"/>
       {single?<button onClick={()=>{zoom("");take("");}}><Minimize2 size={14}/>{t("View all","분할 보기")}</button>:<>
         {split&&<input type="range" aria-label={t("Split ratio","분할 비율")} min="32" max="68" value={view.split} onChange={e=>layout({split:Number(e.target.value)})}/>}
@@ -97,7 +121,7 @@ export function Computers({ws,space,ko,editor}:Props){
         <option value="" disabled>{t("Hidden","숨김")} ({hidden.length})</option>{hidden.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
       </select>}
       <button title={t("Refresh","새로고침")} disabled={!!busy} onClick={()=>act("list")}><RefreshCw size={14}/></button>
-      <button onClick={editor}>{t("Open IDE","IDE 열기")}<ArrowUpRight size={14}/></button>
+      {!basic && <button onClick={editor}>{t("Open IDE","IDE 열기")}<ArrowUpRight size={14}/></button>}
       {fleet?.ready && button}
     </header>
     {!dialog && (error||connection) && <p role="alert">{error||connection}</p>}
@@ -160,7 +184,8 @@ export function Computers({ws,space,ko,editor}:Props){
       <small>{control?t("Shift + Esc to release. Agent processes keep running during control.","Shift + Esc로 제어 해제 · 직접 제어 중에도 에이전트는 계속 실행됩니다."):
         t("Double-click to enlarge. Hiding screens or leaving Manta keeps computers running.","더블클릭으로 확대 · 화면을 숨기거나 만타를 닫아도 컴퓨터는 계속 실행됩니다.")}</small>
     </>}
-    {dialog&&(dialog.op==="review"?<DesktopReview m={dialog.m} ko={ko} close={()=>show(undefined)} refresh={ws.refreshRepos}/>:<Sheet title={actions[dialog.op]} locked={!!busy} close={()=>{if(!busy)show(undefined);}}>
+    {dialog&&(dialog.op==="review"?<DesktopReview key={dialog.m.id} m={dialog.m} initialFile={dialog.file} ko={ko} close={()=>show(undefined)}
+      next={peer && {name:peer.name,open:()=>open({op:"review",m:peer,visited})}}/>:<Sheet title={actions[dialog.op]} locked={!!busy} close={()=>{if(!busy)show(undefined);}}>
       {dialog.op!=="create"&&<strong>{dialog.m.name}</strong>}
       {(dialog.op==="create"||dialog.op==="clone")&&<label className="mc-field">{t("Computer name","컴퓨터 이름")}<input value={name} autoFocus maxLength={40} placeholder={t("e.g. Aurora · UI","예시 · 오로라 UI")} onChange={e=>rename(e.target.value)}/></label>}
       {dialog.op==="create"&&<>

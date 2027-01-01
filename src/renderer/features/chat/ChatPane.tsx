@@ -21,6 +21,7 @@ import {
 import type { ThoughtMeta } from "../../hooks/useThoughts";
 
 interface ChatPaneProps {
+  fixDraft?:{path:string;text:string};
   original?:boolean;
   help?: (page:"protect"|"overview"|"checks"|"guide", direct?:()=>void)=>void;
   pack?: import("../desk/preferences").Pack | null;
@@ -88,11 +89,17 @@ export function ChatPane({
   onAddRepo,
   openingFolder = false,
   lang = "en",
-  onOpenTerminal, pack, projectName, onParallel, help, original,
+  fixDraft, onOpenTerminal, pack, projectName, onParallel, help, original,
 }: ChatPaneProps) {
   const s = getStrings(lang);
   const editor = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState("");
+  useEffect(()=>{
+    if (fixDraft && fixDraft.path===worktreePath) {
+      setDraft(previous=>previous || fixDraft.text);
+      editor.current?.focus();
+    }
+  },[fixDraft,worktreePath]);
   const [backend, setBackend] = useState<ChatBackendId>("manta-native");
   const [mode, setMode] = useState<ChatMode>("build");
   const [attachments, setAttachments] = useState<ChatImageAttachment[]>([]);

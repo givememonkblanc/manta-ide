@@ -38,21 +38,28 @@ import { getTrial } from "./features/studio/SafePanel";
 import { Studio } from "./features/studio/Studio";
 import { readBook, key, type Layout, type Space } from "./features/studio/book";
 import "./styles/studio.css";
-import { Computers } from "./features/computers/Computers";
+import { forWorkspace, recordApplication } from "../shared/handoff";
+import { WorkContext } from "./features/studio/Work";
+import { invalidateCheck, lastCommand, recordCheck } from "./features/studio/checkHistory";
+import { Computers, type DesktopRequest } from "./features/computers/Computers";
 import { AgentHub } from "./features/agents/AgentHub";
 import { useAgents } from "./features/agents/useAgents";
 import { sharedContext, type Tree } from "./features/agents/model";
 import { SelectiveMerge } from "./features/fanout/SelectiveMerge";
 
 export function App() {
-  const [helpRequest,requestHelp]=useState<{path:string;direct?:()=>void;page:"protect"|"checks"|"overview"|"guide"}>();
+  const [fixDraft,setFixDraft]=useState<{path:string;text:string}>();
+  useEffect(()=>{if(fixDraft)setFixDraft(undefined);},[fixDraft]);
+  const [helpRequest,requestHelp]=useState<{path:string;direct?:()=>void;page:"protect"|"checks"|"overview"|"guide"|"report"}>();
   const [basic, setBasic] = useState(() => loadPreference("mode") !== "advanced");
   useEffect(()=>{ if(helpRequest) requestHelp(undefined); },[helpRequest]);
+  const [expanded,setExpanded]=useState(false);
   const [overview,setOverview] = useState(basic);
   const [flowSignal,setFlowSignal] = useState(0);
   const [selection,setSelection] = useState<{tree:Tree;target?:string;file?:string}>();
   const pickTree = selection?.tree;
   const [pickCommand,setPickCommand] = useState("");
+  const [desktopRequest,requestDesktop]=useState<DesktopRequest>();
   const [live,setLive]=useState(false);
   const editor = ()=>{setLive(false);setOverview(false);};
   const [book, setBook] = useState(readBook);
@@ -212,7 +219,12 @@ export function App() {
 
   const chat = useChatState(ws.activeWorktreePath);
   const hub = overview && !!ws.activeWorktreePath;
+  const emptyHome = basic && overview && !ws.activeWorktreePath;
+  useEffect(()=>setExpanded(false),[hub,live,space.id,basic]);
   const agents = useAgents(ws,chat.threads,hub);
+  useEffect(()=>window.ide.onChatEvent(e=>{
+    if (e.type==="turn-done" && e.thread?.mode==="build") invalidateCheck(e.thread.worktreePath);
+  }),[]);
   const toggleHub = ()=>{ if(live && hub)setLive(false); else if (hub || canLeave()){setLive(false);setOverview(!hub);} };
   const toggleLive = ()=>{if(hub || canLeave()){setOverview(true);setLive(!(hub && live));}};
   const thoughts = useThoughts(ws.activeWorktreePath);
@@ -400,14 +412,68 @@ export function App() {
     else handleAddRepo();
   };
   const ko = lang === "ko";
+  const items=forWorkspace(ws.ledger.handoffs ?? [],space.id,agents.trees.map(w=>w.path));
+  const destination=(path:string)=>{
+    if (agents.trees.some(w=>w.path===path)) return true;
+    ws.setBannerError(ko?"이 작업본을 현재 작업 공간에 먼저 추가하세요.":"Add the destination to this workspace first.");
+    return false;
+  };
+  const startDesktop=(request:DesktopRequest)=>{
+    requestDesktop(request);
+    setLive(true);
+    setOverview(true);
+  };
   return (
+    <WorkContext.Provider value={{
+      basic,items,
+      applied:(path,entry,check)=>{
+        invalidateCheck(path);
+        const tree=agents.trees.find(w=>w.path===path);
+        if (check && tree) recordCheck(path,tree.head,check.command,check.result);
+        ws.setLedger(l=>({...l,handoffs:recordApplication(l.handoffs ?? [],space.id,path,entry)}));
+        agents.refresh();
+        void ws.refreshRepos();
+      },
+      inspect:(path,page)=>{
+        if (!destination(path) || (path!==ws.activeWorktreePath && !canLeave())) return false;
+        setSelection(undefined);
+        setCompareKey(null);
+        editor();
+        ws.setActiveWorktreePath(path);
+        requestHelp({path,page});
+        return true;
+      },
+      resume:(path,{source,file})=>{
+        if (!destination(path) || !canLeave()) return false;
+        if (source.kind==="desktop" && window.ide.computer) {
+          startDesktop({op:"review",id:source.id,path,file});
+          return true;
+        }
+        const tree=agents.trees.find(w=>w.path===source.id && w.repo.worktrees.some(v=>v.path===path));
+        if (!tree) {
+          ws.setBannerError(ko?"원본 작업본을 찾지 못했습니다.":"Source worktree unavailable.");
+          return false;
+        }
+        setPickCommand(lastCommand(path));
+        setSelection({tree,target:path,file});
+        return true;
+      },
+      draftFix:ordersFirst ? undefined : (path,text)=>{
+        if (path!==ws.activeWorktreePath || !canLeave()) return false;
+        editor();
+        setStageMode("chat");
+        setFixDraft({path,text});
+        return true;
+      },
+      finish:path=>ws.setLedger(l=>({...l,handoffs:l.handoffs?.filter(i=>i.path!==path || i.space!==space.id)})),
+    }}>
     <div className="ide-shell">
       {hasPado && <Rail page={page} lang={lang} badge={padoBadge} onPage={setPage} />}
       {hasPado && page !== "work" && (
         <Portal page={page} lang={lang} canOrder={ordersFirst} orderSignal={orderSignal} onPage={setPage} />
       )}
       <div className={"studio-shell" + (basic ? " basic" : "")} style={{ display: page === "work" ? "flex" : "none" }}>
-      <Studio live={live&&hub} toggleLive={toggleLive} hub={hub&&!live} toggleHub={toggleHub} editor={editor} flowSignal={flowSignal}
+      <Studio live={live&&hub} toggleLive={toggleLive} hub={hub&&!live} toggleHub={basic && hub && !live?()=>setExpanded(false):toggleHub} editor={editor} flowSignal={flowSignal}
         attention={agents.inbox.length+agents.risks.length} brief={brief} request={helpRequest} threads={chat.threads}
         env={()=>setEnvOpen(true)}
         preview={url=>{editor();setPreviewUrl(url);setInspectorOpen(true);setInspectorTab("preview");}}
@@ -424,9 +490,18 @@ export function App() {
         }} chatting={chat.threads.some(th=>th.busy)} {...{ book, setBook, space, change, layout, arrange, ws, ko, ordersFirst, scheduled }}
         statuses={wtStatus.statuses} groups={fanoutGroups} create={()=>parallel()} add={handleAddRepo}
         compare={setCompareKey} resetTarget={url => { setFileJumpTarget(null); setPreviewUrl(url ?? "http://localhost:3000/"); }} />
-      {hub && live && currentRepo && <Computers key={space.id} space={space.id} {...{ws,ko,editor}}/>}
-      {hub && !live && currentRepo && <AgentHub toggleLive={toggleLive} key={space.id} {...{ko,ws,ordersFirst,editor}} data={agents} current={currentRepo}
-        groups={fanoutGroups} parallel={()=>parallel()} compare={setCompareKey} pick={(tree,target,file)=>{setPickCommand("");setSelection({tree,target,file});}}
+      {emptyHome && <section className="agent-hub"><div className="ah-inner home">
+        <div className="home-empty">
+          <FolderOpen size={32}/>
+          <h2>{ko?"작업할 프로젝트를 여세요":"Open a project to get started"}</h2>
+          <button className="ah-primary" disabled={!ws.ready || ws.openingFolder} onClick={handleAddRepo}>
+            {ws.openingFolder ? (ko?"여는 중…":"Opening…"):strings.openFolderOrGit}</button>
+          {ws.bannerError && <p role="alert">{ws.bannerError}</p>}
+        </div>
+      </div></section>}
+      {hub && live && currentRepo && <Computers request={desktopRequest} consumed={()=>requestDesktop(undefined)} key={"live:"+space.id} space={space.id} {...{ws,ko,editor}}/>}
+      {hub && !live && currentRepo && <AgentHub {...{expanded,setExpanded}} desktop={startDesktop} toggleLive={toggleLive} key={"agents:"+space.id} {...{ko,ws,ordersFirst,editor}} data={agents} current={currentRepo}
+        groups={fanoutGroups} parallel={()=>parallel()} compare={setCompareKey} pick={(tree,target,file)=>{setPickCommand(target?lastCommand(target):"");setSelection({tree,target,file});}}
         workflow={()=>setFlowSignal(n=>n+1)}
         newChat={()=>{editor();setStageMode("chat");void chat.createThread().catch(e=>ws.setBannerError(String(e)));}}
         launch={preset=>{editor();setStageMode("terminal");void ws.spawnPreset(preset);}}
@@ -444,9 +519,9 @@ export function App() {
           onVerified={agents.refresh} onChanged={()=>{agents.refresh();void ws.refreshRepos();}}
           onBack={()=>setSelection(undefined)}/>
       </div></div>}
-      <div className={"work-area" + (dockLeft ? " dock-left" : "")} style={{ display: hub ? "none" : "flex" }}>
+      <div className={"work-area" + (dockLeft ? " dock-left" : "")} style={{ display: hub || emptyHome ? "none" : "flex" }}>
       <DeskRail
-        root={ws.activeWorktreePath} groups={fanoutGroups} git={!!currentRepo?.isGit}
+        root={ws.activeWorktreePath} head={ws.activeWorktree?.head} groups={fanoutGroups} git={!!currentRepo?.isGit}
         sidebar={sidebarOpen} inspector={inspectorOpen} showBrand={!hasPado}
         toggleSidebar={() => setSidebarOpen(v => !v)} toggleInspector={() => setInspectorOpen(v => !v)}
         openCommands={() => setPaletteOpen(true)} search={() => setQuickOpenMode("text")}
@@ -553,7 +628,7 @@ export function App() {
           </div>
         )}
         {stageMode === "chat" && (
-          <ChatPane
+          <ChatPane fixDraft={fixDraft}
             original={!!currentRepo?.isGit && ws.activeWorktree?.isMain}
             help={basic && ws.activeWorktreePath ? (page,direct)=>requestHelp({path:ws.activeWorktreePath!,page,direct}) : undefined}
             pack={pack}
@@ -693,5 +768,6 @@ export function App() {
         onRefreshRepos={() => void ws.refreshRepos()}
       />
     </div>
+    </WorkContext.Provider>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { rememberCheck } from "./Companion";
+import { useWork } from "./Work";
+import { invalidateCheck, runProjectCheck } from "./checkHistory";
 import { checkPassed } from "../../../shared/check";
 import type { RepoState, WorkspaceTask } from "../../../shared/types";
 import { spaceId } from "./book";
@@ -15,11 +16,12 @@ export function getTrial(repo:RepoState):Trial | undefined {
 type Props = {
   repo:RepoState; trial?:Trial; ko:boolean; blocked:boolean; busy:boolean;
   lock:(v:boolean)=>void; refresh:()=>Promise<void>; open:(path:string)=>void;
-  record:(s:Trial)=>void; visual:()=>void;
+  close:()=>void; record:(s:Trial)=>void; visual:()=>void;
 };
 
-export function SafePanel({repo,trial,ko,blocked,busy,lock,refresh,open,record,visual}:Props) {
+export function SafePanel({close,repo,trial,ko,blocked,busy,lock,refresh,open,record,visual}:Props) {
   const t=(en:string,kr:string)=>ko?kr:en;
+  const work=useWork();
   const base=repo.worktrees.find(w=>w.isMain);
   const copy=repo.worktrees.find(w=>w.path===trial?.path && w.branch===trial.branch);
   const [error,setError]=useState("");
@@ -89,9 +91,8 @@ export function SafePanel({repo,trial,ko,blocked,busy,lock,refresh,open,record,v
     if (!trial || !copy || !tasks[choice]) return;
     setTested(""); setLog("");
     await cleanPair(copy.head);
-    const result=await api.runCheck(copy.path,tasks[choice].command);
+    const result=await runProjectCheck(copy.path,copy.head,tasks[choice].command);
     const ok=checkPassed(result);
-    rememberCheck(copy.path,{head:copy.head,command:tasks[choice].command,passed:ok,duration:result.durationMs,time:Date.now()});
     setLog((ok?t("Passed","통과"):t("Failed","실패"))+" · "+result.durationMs+" ms\n"+result.output);
     await cleanPair(copy.head);
     if (ok) setTested(copy.head);
@@ -111,6 +112,8 @@ export function SafePanel({repo,trial,ko,blocked,busy,lock,refresh,open,record,v
     await cleanPair(tested);
     const m=await api.mergeWorktree(copy.path,"no-ff",undefined,false);
     if (!m.merged || !m.preMergeHead || !m.mergedHead) throw Error(m.conflicts.join(", ") || stale);
+    invalidateCheck(repo.path);
+    work.finish(copy.path);
     record({...trial,undo:{repoPath:repo.path,base:m.base,branch:m.branch,preMergeHead:m.preMergeHead,mergedHead:m.mergedHead}});
     setTested(""); setLog(t("Applied locally. Your copy is retained.","로컬 원본에 적용했습니다. 작업본도 그대로 남아 있습니다."));
   };
@@ -125,6 +128,7 @@ export function SafePanel({repo,trial,ko,blocked,busy,lock,refresh,open,record,v
       throw Error(t("Save pending changes before restoring.","원본에 미저장 변경이 있어 복원하지 않았습니다. 먼저 변경 내용을 저장하세요."));
     const result=await api.undoMerge({repoPath:repo.path,base:u.base,branch:u.branch,preMergeHead:u.preMergeHead,mergedHead:u.mergedHead});
     if (!result.undone) throw Error(stale);
+    invalidateCheck(original.path);
     record({...trial,undo:undefined}); setTested("");
     setLog(t("Restored the original. Your copy is retained.","적용 전 원본으로 복원했습니다. 작업본은 유지됩니다."));
   };
@@ -141,6 +145,7 @@ export function SafePanel({repo,trial,ko,blocked,busy,lock,refresh,open,record,v
     <fieldset disabled={busy || blocked}>
       {trial?.undo ? <>
         <p>{t("Undo this local merge only while the original is clean and unchanged.","원본에 새 커밋이나 미저장 변경이 없을 때만 이 로컬 병합을 취소합니다.")}</p>
+        <button onClick={()=>{if(work.inspect(repo.path,"checks"))close();}}>{t("Check original","원본에서 검사")} →</button>
         <button onClick={()=>void perform(restore)}>{t("Restore original","원클릭 복원")} · {trial.start}</button>
       </> : copy && trial && <>
         <button onClick={()=>open(copy.path)}>{t("Continue in copy","작업본에서 계속하기")} · {copy.branch}</button>

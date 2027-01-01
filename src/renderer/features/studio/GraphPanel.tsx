@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import type { RepoState, WorkspaceTask } from "../../../shared/types";
 import { handoff, handoffContext } from "../agents/handoff";
-import { rememberCheck } from "./Companion";
+import { useWork } from "./Work";
+import { invalidateCheck, runProjectCheck } from "./checkHistory";
 import { checkPassed } from "../../../shared/check";
 import { conditions, execute, example, levels, limit, node, parseGraph, removeNode,
   type Graph, type Condition, type Node, type Result } from "./graph";
 
 interface Props {
-  brief:string; ko:boolean; running:boolean; blocked:boolean; setRunning:(v:boolean)=>void;
+  close:()=>void; brief:string; ko:boolean; running:boolean; blocked:boolean; setRunning:(v:boolean)=>void;
   root:string; repo:RepoState; graph?:Graph; save:(g:Graph)=>void;
 }
 
-export function GraphPanel({ brief,ko, running, blocked, setRunning, root, repo, graph, save }: Props) {
+export function GraphPanel({ close,brief,ko, running, blocked, setRunning, root, repo, graph, save }: Props) {
   const t = (en:string,kr:string) => ko ? kr : en;
+  const work=useWork();
   const engines = ["manta-native","manta-codex","manta-agy",...(window.ide.capabilities.directAgents?["claude","codex","agy","opencode"]:[])];
   const kinds = { agent:t("Agent","에이전트"), task:t("Task","작업"), join:t("All passed?","모두 통과?"), report:t("Finish","도착") };
   const labels = { pass:t("Pass","성공"), fail:t("Fail","실패"), always:t("Either","완료"),
@@ -70,16 +72,15 @@ export function GraphPanel({ brief,ko, running, blocked, setRunning, root, repo,
       await execute(nodes,async i => {
         const n = nodes[i];
         if (n.kind==="agent") {
+          if (n.edit) invalidateCheck(targets[i]!);
           const outcome=await handoff(window.ide,targets[i]!,n.engine!,n.task,
             handoffContext(brief,n,replies),control.signal,n.edit?"build":"plan");
           if (outcome.ok) replies.set(i,outcome.log);
           return outcome;
         }
         const task = resolve(i)!;
-        const result = await window.ide.runCheck(targets[i]!, task.command);
         const target=targets[i]!;
-        rememberCheck(target,{head:repo.worktrees.find(w=>w.path===target)?.head ?? "",
-          command:task.command,passed:checkPassed(result),duration:result.durationMs,time:Date.now()});
+        const result=await runProjectCheck(target,repo.worktrees.find(w=>w.path===target)?.head ?? "",task.command);
         return { ok:checkPassed(result), log:(result.timedOut ? t("Timeout","시간 초과") : "exit " + result.exitCode) +
           " · " + result.durationMs + " ms\n" + result.output };
       },setResults,control.signal);
@@ -197,6 +198,10 @@ export function GraphPanel({ brief,ko, running, blocked, setRunning, root, repo,
       <small>{t("Execution plan · Select a task for logs","실행 계획 · 작업을 누르면 로그를 볼 수 있습니다")}</small>{nodes.map((n,i) => (n.kind === "task" || n.kind==="agent") &&
       <button key={i} title={targets[i]} onClick={()=>setSelected(i)}>#{i+1} · {branch(i)} · {n.kind==="agent" ? n.engine+" · "+(n.edit?"BUILD":"PLAN")+" · "+n.task : resolve(i)?.command ?? "?"}
         {results[i]?.start !== undefined && " · "+results[i].start+"–"+(results[i].end ?? "…")+" ms"}</button>)}</div>
+    {!running && results.length>0 && [...new Set(targets.filter((path,i)=>path && results[i]?.start!==undefined &&
+      (nodes[i].kind==="task" || nodes[i].kind==="agent")))].map(path=>path &&
+      <button key={path} className="desk-item" title={path} onClick={()=>{if(work.inspect(path,"report"))close();}}>
+        {repo.worktrees.find(w=>w.path===path)?.branch || path} · {t("Open work report","작업 보고서 열기")} →</button>)}
     {results[selected]?.log && <pre>#{selected+1} · {results[selected].log}</pre>}
   </section>;
 }

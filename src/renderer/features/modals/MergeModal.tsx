@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { useStrings } from "../../i18n";
+import { invalidateCheck } from "../studio/checkHistory";
 import { announceMerge } from "../../lib/lastMerge";
 import type { BranchSummary, MergeResult, MergeStrategy } from "../../../shared/types";
 
@@ -47,6 +48,7 @@ export function MergeModal({ worktreePath, summary, dirtyCount, onClose, onMerge
         cleanup,
       );
       if (res.merged) {
+        if (res.repoPath) invalidateCheck(res.repoPath);
         announceMerge(res);
         onMerged(res.cleaned);
       } else {

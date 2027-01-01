@@ -8,17 +8,18 @@ import { spaceId, fresh, importSpace, manifest, steps, type Layout, type Space, 
 
 import { GraphPanel } from "./GraphPanel";
 
-import { Companion, rememberCheck } from "./Companion";
+import { Companion } from "./Companion";
+import { runProjectCheck } from "./checkHistory";
 import { SafePanel, getTrial, trialKey } from "./SafePanel";
 import { VisualCompare } from "./VisualCompare";
 import { templates } from "./guided";
 import type { Graph } from "./graph";
 
 type Book = { id: string; spaces: Space[] };
-type Panel = "safe" | "visual" | "templates" | "spaces" | "monitor" | "flow" | "layout" | "compare";
+type Panel = "tools" | "safe" | "visual" | "templates" | "spaces" | "monitor" | "flow" | "layout" | "compare";
 interface Props {
   live:boolean; toggleLive:()=>void; hub:boolean; toggleHub:()=>void; editor:()=>void; attention:number; flowSignal:number; brief:string;
-  request?:{path:string;direct?:()=>void;page:"protect"|"checks"|"overview"|"guide"};
+  request?:{path:string;direct?:()=>void;page:"protect"|"checks"|"overview"|"guide"|"report"};
   threads:import("../../../shared/types").ChatThread[];
   ask:(text:string,context:string)=>Promise<void>; env:()=>void; resume:(id:string)=>void; preview:(url:string)=>void;
   basic:boolean; toggleMode:()=>void; chatting:boolean;
@@ -53,7 +54,7 @@ export function Studio({ live,toggleLive,hub,toggleHub,editor,attention,flowSign
   const trial=active && getTrial(active.repo);
   const inCopy=trial && active?.path===trial.path && active.branch===trial.branch;
   const presets=templates(ws.tasks,active?.repo.worktrees.filter(w=>w.path!==active.path && w.branch).map(w=>w.branch) ?? []);
-  const titles = { safe:t("Safe development","안전 개발"), visual:t("Compare screens","화면 비교"),
+  const titles = { tools:t("Tools","도구"), safe:t("Safe development","안전 개발"), visual:t("Compare screens","화면 비교"),
     templates:t("Automation templates","자동화 템플릿"), spaces: t("Workspaces","워크스페이스"), monitor: t("Monitor","관제"),
     flow: t("Workflow","워크플로"), layout: t("View","보기"), compare: t("Compare","비교") };
   const safe = () => {
@@ -102,8 +103,7 @@ export function Studio({ live,toggleLive,hub,toggleHub,editor,attention,flowSign
       const target = { id:space.id, path:active.path };
       setChecking(true);
       setLast({ ...target, message:t("Testing…","검사 중…") });
-      void window.ide.runCheck(active.path, test.command).then(r => {
-        rememberCheck(active.path,{head:active.head,command:test.command,passed:checkPassed(r),duration:r.durationMs,time:Date.now()});
+      void runProjectCheck(active.path,active.head,test.command).then(r => {
         const status = r.timedOut ? t("Timeout","시간 초과") : checkPassed(r) ? t("Passed","통과") : t("Failed","실패");
         setLast({ ...target, message:status + " · " + formatDuration(r.durationMs) + "\n" + r.output });
       }).catch(e => setLast({ ...target, message:String(e) })).finally(() => setChecking(false));
@@ -119,6 +119,13 @@ export function Studio({ live,toggleLive,hub,toggleHub,editor,attention,flowSign
     flow.splice(j,0,flow.splice(i,1)[0]);
     change({ flow });
   };
+  const showSafe=()=>{
+    if (document.querySelector(".code-editor")) {
+      setError(t("Finish editing first.","먼저 파일 편집을 마쳐 주세요."));
+      return;
+    }
+    setError(""); void ws.refreshRepos(); setPanel("safe");
+  };
   const rename = name.trim();
   const unique = !!rename && !book.spaces.some(s => label(s).toLowerCase() === rename.toLowerCase());
   return <>
@@ -126,6 +133,17 @@ export function Studio({ live,toggleLive,hub,toggleHub,editor,attention,flowSign
       <button className="studio-brand" disabled={!ws.ready} onClick={() => setPanel("spaces")} title={titles.spaces}>
         <Boxes size={17}/><strong>{label(space)}</strong><ChevronDown size={14}/>
       </button>
+      {basic ? <>
+        {active && <>
+          <button className="ah-toggle" aria-pressed={hub} onClick={toggleHub}>
+            <PanelsTopLeft size={15}/>{t("My work","내 작업")}</button>
+          {window.ide.computer && <button className="ah-toggle" aria-pressed={live} onClick={()=>{if(!live)toggleLive();}}>
+            <MonitorPlay size={15}/>{t("Live view","라이브 뷰")}</button>}
+          <button className="ah-toggle" aria-pressed={!hub&&!live} onClick={editor}>IDE</button>
+        </>}
+        <div className="studio-spacer"/>
+        <button onClick={()=>setPanel("tools")}>{t("Tools","도구")}<ChevronDown size={13}/></button>
+      </> : <>
       {active && <button className="ah-toggle" aria-pressed={hub} title={t("Agent overview","에이전트 관리")} onClick={toggleHub}>
         <PanelsTopLeft size={15}/>{t("Agents","에이전트")}{attention>0 && <b>{attention}</b>}</button>}
       {active && window.ide.computer && <button className="ah-toggle" aria-pressed={live} onClick={toggleLive}>
@@ -151,10 +169,7 @@ export function Studio({ live,toggleLive,hub,toggleHub,editor,attention,flowSign
         })}
         <button onClick={add} title={t("Add folder","폴더 추가")}><Plus size={16}/></button>
       </div>
-      <button aria-pressed={!!inCopy} disabled={!active} title={titles.safe} onClick={()=>{
-          if (document.querySelector(".code-editor")) { setError(t("Finish editing first.","먼저 파일 편집을 마쳐 주세요.")); return; }
-          setError(""); void ws.refreshRepos(); setPanel("safe");
-        }}>
+      <button aria-pressed={!!inCopy} disabled={!active} title={titles.safe} onClick={showSafe}>
         <ShieldCheck size={16}/>{trial?.undo?t("Restore","복원"):inCopy?t("Verify & apply","검사·적용"):titles.safe}</button>
       <button title={titles.visual} aria-label={titles.visual} onClick={()=>setPanel("visual")}><Columns2 size={15}/><span>{titles.visual}</span></button>
       <button title={titles.templates} onClick={()=>setPanel("templates")}><Workflow size={15}/>{t("Automate","자동화")}</button>
@@ -163,6 +178,7 @@ export function Studio({ live,toggleLive,hub,toggleHub,editor,attention,flowSign
         return <button key={id} aria-label={titles[id]} title={titles[id]} disabled={id === "compare" && !groups.length}
           onClick={() => setPanel(id)}><Icon size={15}/><span>{titles[id]}</span></button>;
       })}
+      </>}
       <select aria-label={t("Interface","화면 모드")} value={basic?"basic":"advanced"} onChange={toggleMode}>
         <option value="basic">{t("Basic","기본 모드")}</option>
         <option value="advanced">{t("Advanced","고급 모드")}</option>
@@ -180,8 +196,19 @@ export function Studio({ live,toggleLive,hub,toggleHub,editor,attention,flowSign
     {!panel && error && <button className="error-banner" onClick={close}>{error} ×</button>}
     {panel && <Sheet title={titles[panel]} close={() => { if (!running) close(); }} locked={running}>
       {error && <p role="alert">{error}</p>}
+      {panel==="tools" && <>
+        <button className="desk-item" onClick={()=>{close();add();}}><Plus size={16}/>{t("Open folder","폴더 열기")}</button>
+        {active && <>
+          <small>{active.repo.name} / {active.branch || active.head}</small>
+          <button className="desk-item" onClick={showSafe}><ShieldCheck size={16}/>{trial?.undo?t("Restore","복원"):inCopy?t("Verify & apply","검사·적용"):titles.safe}</button>
+          <button className="desk-item" onClick={()=>setPanel("visual")}><Columns2 size={16}/>{titles.visual}</button>
+          <button className="desk-item" onClick={()=>setPanel("templates")}><Workflow size={16}/>{titles.templates}</button>
+          <button className="desk-item" onClick={()=>{setGraphMode(true);setPanel("flow");}}><GitBranch size={16}/>{titles.flow}</button>
+          <button className="desk-item" onClick={()=>setPanel("monitor")}><Activity size={16}/>{t("Worktrees and sessions","작업본과 세션")}</button>
+        </>}
+      </>}
       {panel==="safe" && active && (active.repo.isGit ?
-        <SafePanel {...{ko,trial}} repo={active.repo} blocked={ordersFirst || chatting || scheduled} busy={running}
+        <SafePanel {...{ko,trial,close}} repo={active.repo} blocked={ordersFirst || chatting || scheduled} busy={running}
           lock={setRunning} refresh={ws.refreshRepos} visual={()=>setPanel("visual")}
           record={s=>{localStorage.setItem(trialKey(active.repo.path),JSON.stringify(s));refreshTrial(v=>v+1);}}
           open={path=>{
@@ -288,7 +315,7 @@ export function Studio({ live,toggleLive,hub,toggleHub,editor,attention,flowSign
         }
       }}>{t("Save template as workspace graph","이 구성을 워크스페이스 그래프로 저장")}</button>}
       {panel === "flow" && graphMode && (active ?
-        <GraphPanel brief={brief} key={active.path} {...{ko, running, setRunning}} blocked={ordersFirst || checking}
+        <GraphPanel close={close} brief={brief} key={active.path} {...{ko, running, setRunning}} blocked={ordersFirst || checking}
           graph={draft ?? space.graph} save={graph => draft ? setDraft(graph) : change({graph})} root={active.path} repo={active.repo}/> :
         <p>{t("Open a project first.","먼저 프로젝트를 여세요.")}</p>)}
       {panel === "flow" && !graphMode && <>

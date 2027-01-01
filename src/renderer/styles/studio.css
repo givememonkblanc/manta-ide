@@ -9,6 +9,8 @@
 .studio-bar button:hover,.studio-node button:hover { color:var(--ink); background:var(--surface-3); }
 .studio-bar .studio-brand { color:var(--primary-text); background:var(--primary-soft); gap:9px; }
 .studio-brand strong { max-width:16vw; overflow:hidden; text-overflow:ellipsis; }
+.studio-spacer { flex:1; }
+.basic .studio-bar { overflow-x:auto; scrollbar-width:thin; }
 .studio-tabs { flex:1; min-width:0; overflow:auto; scrollbar-width:thin; padding:0 8px; }
 .studio-tabs>div { border-radius:8px; gap:0; }
 .studio-tabs .chosen { background:var(--surface-3); }
@@ -98,6 +100,14 @@
 .companion.guide-strip button:last-child,.companion.guide-strip button[aria-pressed=true] { color:var(--primary-text); background:var(--primary-soft); }
 .companion.guide-strip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .companion.compact { padding-block:3px; }
+.ah-project button.work-continue,.mc button.work-continue,.companion-panel button.work-continue {
+  background:var(--primary-soft); color:var(--primary-text); border-color:var(--primary-hover);
+}
+.companion-panel details summary,.mc details summary { cursor:pointer; font-size:12px; color:var(--ink-subtle); }
+.companion-panel .work-details[open] > div { display:grid; gap:8px; margin-top:10px; grid-template-columns:minmax(0,1fr); }
+.companion-panel .work-details button { overflow-wrap:anywhere; }
+.companion-panel .work-continue { overflow-wrap:anywhere; white-space:pre-wrap; }
+.companion-panel label input.compare-check-input { box-sizing:border-box; display:block; width:100%; margin-top:6px; }
 .companion-panel { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; }
 .companion-panel button,.project-hint { font:500 13px var(--font-ui); border:1px solid var(--hairline); color:var(--ink); background:var(--surface-1); padding:10px 12px; border-radius:9px; cursor:pointer; }
 .companion-panel button:hover,.companion button:hover,.project-hint:hover { background:var(--primary-soft); border-color:var(--primary-hover); }

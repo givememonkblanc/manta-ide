@@ -1,11 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { CircleHelp, Play, ClipboardCheck } from "lucide-react";
-import type { RepoState, WorktreeInfo, WorkspaceTask, ChatThread } from "../../../shared/types";
+import type { RepoState, WorktreeInfo, ChatThread } from "../../../shared/types";
+import { nextAction } from "../../../shared/handoff";
 import { checkPassed } from "../../../shared/check";
+import { useWork } from "./Work";
+import { lastCommand, runProjectCheck, useLastCheck } from "./checkHistory";
 import type { useWorkspaceState } from "../../hooks/useWorkspaceState";
 import { Sheet } from "../desk/DeskRail";
 import { diagnosis, intent, localAddress, plainOutput, profile } from "./projectAnalysis";
 import type { Trial } from "./guided";
+
+function Extra({fold,label,children}:{fold:boolean;label:string;children:ReactNode}) {
+  return fold ? <details className="work-details"><summary>{label}</summary><div>{children}</div></details> : <>{children}</>;
+}
 
 type Page="overview"|"launch"|"report"|"guide"|"checks"|"protect";
 interface Props {
@@ -14,13 +21,6 @@ interface Props {
   act:(id:"safe"|"visual"|"templates"|"monitor"|"changes"|"env"|"parallel")=>void;
   preview:(url:string)=>void; resume:(id:string)=>void; ask:(q:string,context:string)=>Promise<void>;
   request?:{path:string;direct?:()=>void;page:Page};
-}
-type Receipt={head:string; command:string; passed:boolean; time:number; duration:number};
-export function rememberCheck(path:string,receipt:Receipt) {
-  try { sessionStorage.setItem("manta.lastCheck."+path,JSON.stringify(receipt)); } catch { /* optional history */ }
-}
-function lastCheck(path:string):Receipt|undefined {
-  try { return JSON.parse(sessionStorage.getItem("manta.lastCheck."+path) ?? "null"); } catch { return; }
 }
 async function scan(tree:WorktreeInfo,repo:RepoState) {
   const api=window.ide, path=tree.path;
@@ -42,16 +42,25 @@ async function scan(tree:WorktreeInfo,repo:RepoState) {
 
 export function Companion({repo,tree,ko,basic,blocked,trial,ws,threads,act,preview,resume,ask,request}:Props) {
   const path=tree.path;
+  const work=useWork();
+  const [draftBlocked,setDraftBlocked]=useState(false);
+  const item=work.items.find(i=>i.path===path);
   const t=(en:string,kr:string)=>ko?kr:en;
   const [direct,setDirect]=useState<(()=>void)|undefined>();
   const [page,setPage]=useState<Page>();
   const [data,setData]=useState<Awaited<ReturnType<typeof scan>>>();
   const [refresh,setRefresh]=useState(0);
   const [error,setError]=useState("");
-  const [checkLog,setCheckLog]=useState<{time:number;text:string}>();
+  const [custom,setCustom]=useState<string>();
   const [serverLog,setServerLog]=useState("");
-  const receipt=lastCheck(path);
-  const log=page==="launch"?serverLog:(checkLog && checkLog.time===receipt?.time?checkLog.text:"");
+  const receipt=useLastCheck(path);
+  const command=custom ?? lastCommand(path);
+  const suggested=lastCommand(path) || data?.tests[0]?.command || "";
+  const action=nextAction(tree.head,receipt);
+  const simple=basic && !!item;
+  const status=action==="check"?t("Check changes","변경 검사"):
+    action==="fix"?t("Review failure","실패 확인"):t("Review result","결과 확인");
+  const log=page==="launch"?serverLog:receipt?.output ?? "";
   const [busy,setBusy]=useState(false);
   const [q,setQ]=useState("");
   const [url,setUrl]=useState("");
@@ -67,7 +76,7 @@ export function Companion({repo,tree,ko,basic,blocked,trial,ws,threads,act,previ
     report:t("Work report","작업 보고서"),guide:t("Manta guide","만타 가이드"),checks:t("Run checks","검사 실행"),
     protect:t("Where should we make changes?","어디에서 수정할까요?")};
   const open=(p:Page)=>{
-    setError("");setPage(p);setRefresh(v=>v+1);
+    setDraftBlocked(false);setError("");setPage(p);setRefresh(v=>v+1);
     if(p==="report") setRecent(false);
     if(p==="report" || p==="overview" || p==="checks") void ws.refreshRepos();
   };
@@ -124,13 +133,20 @@ export function Companion({repo,tree,ko,basic,blocked,trial,ws,threads,act,previ
     const snapshot=await window.ide.listTerminals();
     if(!snapshot.find(o=>o.id===s.id)?.running) await ws.loadInitial();
   });
-  const check=(task:WorkspaceTask)=>run(async()=>{
-    setCheckLog(undefined);
-    const r=await window.ide.runCheck(path,task.command);
-    const time=Date.now();
-    rememberCheck(path,{head:tree.head,command:task.command,passed:checkPassed(r),duration:r.durationMs,time});
-    setCheckLog({time,text:r.output.slice(-4000)});setPage("report");
+  const check=(command:string)=>run(async()=>{
+    if (blocked || !command.trim()) return;
+    await runProjectCheck(path,tree.head,command.trim());
+    setCustom(undefined);
+    setPage("report");
   });
+  const finish=()=>{
+    if (document.querySelector(".code-editor")) {
+      setError(t("Finish editing first.","파일 편집을 먼저 마쳐 주세요."));
+      return;
+    }
+    work.finish(path);
+    go("changes");
+  };
   const changed=[...new Set([...(data?.dirty ?? []),...(data?.committed ?? [])].map(f=>f.path))];
   const resumeChat=current.find(th=>th.messages.length);
   const hint=!repo.isGit?t("Local folder · Git is needed for safe copies","일반 폴더입니다. 안전 작업본은 Git 프로젝트에서 만들 수 있어요.") :data?.invalid?t("Check package.json","package.json 형식을 확인하세요.") :
@@ -166,9 +182,13 @@ export function Companion({repo,tree,ko,basic,blocked,trial,ws,threads,act,previ
   return <>
     <div className={"guide-strip companion"+(basic?"":" compact")}>
       <button onClick={()=>open("overview")} title={titles.overview}>{repo.name} · {data?.stack || tree.branch}</button>
-      {basic && <span>{hint}</span>}
+      {item ? <>
+        <span title={path}>{item.recent[0].source.name} → {item.recent[0].file}</span>
+        {!basic && <button aria-pressed={!receipt} onClick={()=>open("checks")}>{receipt?t("Recheck","다시 검사"):t("Check changes","변경 검사")} →</button>}
+      </> : basic && <span>{hint}</span>}
       <button onClick={()=>open("launch")}><Play size={13}/>{active?t("Running","실행 중"):t("Run","실행하기")}</button>
-      <button aria-pressed={recent} onClick={()=>open("report")}><ClipboardCheck size={14}/>{recent?t("New report","새 보고서"):titles.report}</button>
+      <button aria-pressed={recent || simple} onClick={()=>open(simple && action==="check"?"checks":"report")}>
+        <ClipboardCheck size={14}/>{simple?status:recent?t("New report","새 보고서"):titles.report}</button>
       <button onClick={()=>open("guide")}><CircleHelp size={14}/>{titles.guide}</button>
     </div>
     {page && <Sheet title={titles[page]} locked={busy} close={close}>
@@ -176,6 +196,17 @@ export function Companion({repo,tree,ko,basic,blocked,trial,ws,threads,act,previ
         <small>{repo.name} / {tree.branch} · {tree.head}</small>
         {busy && <p role="status">{t("Working…","처리 중입니다…")}</p>}
         {error && <p role="alert">{error}<br/>{diagnosis(error+log,ko)}</p>}
+        {item && (page==="report" || page==="checks") && <Extra fold={basic}
+          label={t("Applied changes","가져온 변경")+" · "+new Set(item.recent.map(e=>e.file)).size+t(" files","개 파일")}>
+          {!basic && <strong>{t("Recently applied here","이 작업본에 가져온 변경")}</strong>}
+          {(!simple || page!=="checks") && <small>{path}</small>}
+          {item.recent.map(({source,file},i)=>
+            <button key={i} disabled={busy} onClick={()=>{
+              if(work.resume(path,{source,file}))close();
+              else setError(t("Check the source worktree and any open drafts.","원래 작업본이 있는지, 편집 중인 파일이나 초안이 남았는지 확인하세요."));
+            }}>
+              {source.name} → {file} · {t("Revisit","다시 검토")}</button>)}
+        </Extra>}
         {page==="overview" && <>
           <strong>{data?.stack || t("Project files","프로젝트 파일")}</strong>
           <p>{hint}</p>
@@ -215,27 +246,61 @@ export function Companion({repo,tree,ko,basic,blocked,trial,ws,threads,act,previ
           {!active && <button disabled={busy} onClick={()=>{setQ(t("How do I start this project?","이 프로젝트를 어떻게 실행해?"));open("guide");}}>{titles.guide}</button>}
         </>}
         {page==="checks" && <>
-          <p>{t("Select a trusted project command to run it.","신뢰하는 검사 명령을 누르면 바로 실행됩니다.")}</p>
-          {data?.tests.map((task,i)=><button disabled={busy||blocked} key={i} onClick={()=>void check(task)}>{task.command}</button>)}
-          {!data?.tests.length && <button onClick={()=>{setQ(t("How do I add regression tests?","이 프로젝트에 회귀 테스트를 어떻게 추가해?"));open("guide");}}>{t("Help me set up tests","테스트 설정 도와줘")}</button>}
+          {simple && <small>{path}</small>}
+          <p>{blocked ? t("Use the orders menu to run tasks.","주문 메뉴에서 검사를 실행하세요.") :
+            t("Only run commands you trust on this PC.","이 PC에서 실행할 명령을 확인하세요.")}</p>
+          {simple && suggested && <button className="work-continue" disabled={busy||blocked||!suggested.trim()}
+            onClick={()=>void check(suggested)}>{t("Run check","검사 실행")} · {suggested}</button>}
+          <Extra fold={simple && !!suggested} label={t("Other commands and tools","다른 명령 및 도구")}>
+          {data?.tests.filter(task=>!simple || task.command!==suggested).map((task,i)=><button disabled={busy||blocked} key={i} onClick={()=>void check(task.command)}>{task.command}</button>)}
+          <label>{t("Custom command in this worktree","이 작업본에서 직접 검사")}<input className="compare-check-input"
+            value={command} disabled={busy||blocked} spellCheck={false} placeholder="npm test"
+            onChange={e=>setCustom(e.target.value)}/></label>
+          <button className={simple && !suggested?"work-continue":""} disabled={busy||blocked||!command.trim()} onClick={()=>void check(command)}>{t("Run command","입력한 명령 실행")}</button>
+          {!data?.tests.length && <button disabled={busy} onClick={()=>{setQ(t("How do I add regression tests?","이 프로젝트에 회귀 테스트를 어떻게 추가해?"));open("guide");}}>{t("Help me set up tests","테스트 설정 도와줘")}</button>}
           <button disabled={busy} onClick={()=>go("templates")}>{t("Automation templates","자동화 템플릿")}</button>
+          </Extra>
+          {simple && <button disabled={busy} onClick={()=>open("report")}>{t("View work report","작업 보고서 보기")}</button>}
         </>}
         {page==="report" && <>
-          <strong>{t("Working changes and branch changes","미저장 변경과 원본 대비 변경")} · {changed.length}</strong>
+          {receipt ? <p>{t("Last check","마지막 검사")} · {receipt.command} · {receipt.passed?t("Passed","통과"):t("Failed","실패")} · {receipt.duration} ms
+            <br/>{new Date(receipt.time).toLocaleString()} · {receipt.head}
+            {receipt.head!==tree.head ? t(" · Commit changed. Recheck."," · 커밋이 바뀌었습니다. 다시 검사하세요.") :
+              data?.dirty?.length?t(" · Recheck if files changed since then."," · 이후 파일을 수정했다면 다시 검사하세요."):""}</p> :
+            <p>{t("No checks recorded in this session.","이번 세션에 기록된 검사가 없습니다.")}</p>}
+          {receipt && !receipt.passed && (!simple || action==="fix") && <>
+            <p>{diagnosis(log,ko)}</p>
+            {work.draftFix && <button className="work-continue" onClick={()=>{
+              const files=[...new Set(item?.recent.map(e=>e.file) ?? changed)].slice(0,8);
+              const text=[
+                t("Investigate the failed check in this worktree. Preserve existing changes and propose a minimal fix.",
+                  "현재 작업본에서 검사 실패 원인을 찾아주세요. 기존 변경을 유지하고 필요한 부분만 수정하는 방법을 제안해 주세요."),
+                t("Failed command","실패한 검사")+" · "+receipt.command,
+                files.length?t("Related files","관련 파일")+" · "+files.join(", "):"",
+              ].filter(Boolean).join("\n");
+              if (work.draftFix?.(path,text)) close();
+              else setDraftBlocked(true);
+            }}>{t("Draft a fix request in chat","채팅에 수정 요청 초안 작성")}</button>}
+            {draftBlocked && <p role="alert">{t("Finish editing or clear the current draft first.","파일 편집을 마치거나 기존 채팅 초안을 먼저 정리해 주세요.")}</p>}
+          </>}
+          {simple && action==="finish" && (copy && !trial?.undo ?
+            <button className="work-continue" onClick={()=>go("safe")}>{t("Continue in safe development","안전 작업본 적용 준비")} →</button> :
+            <button className="work-continue" onClick={finish}>{t("Finish review and open Git changes","검토 마치고 Git 변경 열기")} →</button>)}
+          {(!simple || action!=="finish") && <button onClick={()=>open("checks")}>{titles.checks}</button>}
+          <Extra fold={simple && !!receipt} label={t("Files, output and more actions","변경 파일 · 로그 · 기타 작업")}>
+          <strong>{t("Working changes and branch changes","미커밋 변경과 원본 대비 변경")} · {changed.length}</strong>
           {(!repo.isGit || !data?.dirty || !data?.committed) && <p>{t("Some Git results are unavailable.","일부 Git 정보를 확인할 수 없습니다.")}</p>}
           {data?.history[0] && <p>{t("Latest commit","최근 저장")} · {data.history[0].subject}</p>}
           {changed.length>0 && <pre>{changed.join("\n")}</pre>}
           {current.find(c=>c.messages.at(-1)?.role==="assistant")?.messages.slice(-1).map(m=>
             <p key={m.id}>{t("Latest AI response","최근 AI 응답")} · {(m.error||m.content).slice(0,450)}</p>)}
-          {receipt ? <p>{t("Last check","마지막 검사")} · {receipt.command} · {receipt.passed?t("Passed","통과"):t("Failed","실패")} · {receipt.duration} ms
-            <br/>{new Date(receipt.time).toLocaleString()} · {receipt.head}
-            {(receipt.head!==tree.head || data?.dirty?.length) ? t(" · Recheck before applying"," · 적용 전 다시 검사하세요") : ""}</p> :
-            <p>{t("No checks recorded in this session.","이번 세션에 기록된 검사가 없습니다.")}</p>}
-          {receipt && !receipt.passed && <p>{diagnosis(log,ko)}</p>}
-          <button onClick={()=>open("checks")}>{titles.checks}</button>
+          {simple && action==="finish" && <button onClick={()=>open("checks")}>{t("Recheck","다시 검사")}</button>}
+          {item && (!simple || action!=="finish" || (copy && !trial?.undo)) && <button onClick={finish}>{t("Finish review and open Git changes","검토 마치고 Git 변경 열기")}</button>}
           <button onClick={()=>go("changes")}>{t("Inspect changes","코드 변경 확인")}</button>
           <button onClick={()=>go("visual")}>{t("Compare screens","화면 비교")}</button>
           {trial && <button onClick={()=>go("safe")}>{trial.undo?t("Restore","복원 열기"):t("Verify and apply","검사·적용 열기")}</button>}
+          {log && <pre>{log}</pre>}
+          </Extra>
         </>}
         {page==="guide" && <>
           <p>{t("Get local suggestions as you type. Only Ask AI sends a question.","입력하면 바로 관련 기능을 추천합니다. AI에게 묻기를 누르면 질문, 기술 구성, 작업 이름을 보냅니다.")}</p>
@@ -253,7 +318,7 @@ export function Companion({repo,tree,ko,basic,blocked,trial,ws,threads,act,previ
           })}>{t("Ask AI in a new Plan chat","새 읽기 전용 대화에서 AI에게 묻기")}</button>
         </>}
         {page==="launch" && finished && !active && session?.exitCode!==0 && <p>{diagnosis(serverLog,ko)}</p>}
-        {log && (page==="launch" || page==="report") && <pre>{log}</pre>}
+        {log && page==="launch" && <pre>{log}</pre>}
       </div>
     </Sheet>}
   </>;
