@@ -19,7 +19,7 @@ jobs:
     outputs:
       revision: ${{ steps.candidate.outputs.revision }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - id: candidate
@@ -41,7 +41,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
       # Never run the candidate CLI in this job with write permissions.
