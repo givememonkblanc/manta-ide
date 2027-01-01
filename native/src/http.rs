@@ -511,6 +511,10 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
             Ok(Json::Null)
         }
         "chatList" => Ok(st.chat.list(opt_s(0))),
+        "padoForeground" => {
+            require_worktree(st, s(0))?;
+            crate::pado::foreground(s(0), s(1), s(2), s(3), s(4), s(5))
+        }
         "padoCommands" => crate::pado::help_index(s(0)),
         "teamSources" => crate::chat::team_sources(s(0)),
         "chatCreate" => Ok(match opt_s(3) {

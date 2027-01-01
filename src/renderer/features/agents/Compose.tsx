@@ -143,7 +143,9 @@ export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,paral
       <details><summary>{t("More options","추가 옵션")}</summary>
         <button disabled={busy} onClick={()=>plan(prompt.trim())}>{t("Use as release brief","출시 명세로 이어가기")}</button>
       </details>}
-    {team && window.ide.padoCommands && <AgentCommands ko={ko}/>}
+    {typeof window!=="undefined" && window.ide?.padoCommands &&
+      <AgentCommands key={current.path} ko={ko} cwd={current.isGit?base?.path:undefined}
+        occupied={busy || occupied} refresh={()=>{void ws.refreshRepos();data.refresh();}}/>}
     {error && <p role="alert">{error}</p>}
   </section>;
 }

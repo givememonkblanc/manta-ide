@@ -145,6 +145,7 @@ pub fn render_bridge_js(token: &str) -> String {
     onPreviewOpen: (cb) => sub("preview-open", cb),
     capabilities: {{ imagePicker: false, directAgents: true }},
     chatList: (w) => call("chatList", [w || ""]),
+    padoForeground: (...args) => call("padoForeground", args),
     padoCommands: name => call("padoCommands", [name || ""]),
     teamSources: w => call("teamSources", [w]),
     chatCreate: (w, b, m, link) => call("chatCreate", [w, b || "manta-native", m || "build", link || ""]),

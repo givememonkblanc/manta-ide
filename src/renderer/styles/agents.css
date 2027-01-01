@@ -206,3 +206,11 @@
   .work-desk button.live-shortcut { justify-content:flex-start; }
   .live-shortcut svg:last-child { margin-left:auto; }
 }
+.pado-box { display:grid; gap:8px; margin-top:10px; min-width:0; }
+.pado-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.pado-row select,.pado-row input { min-width:0; flex:1 1 145px; }
+.pado-row button { border:1px solid var(--hairline); background:var(--canvas); color:var(--ink); border-radius:8px; padding:6px 12px; }
+.pado-row button:disabled { opacity:.5; }
+.pado-box .pado-access { display:flex; align-items:center; gap:6px; font-size:12px; overflow-wrap:anywhere; }
+.pado-box .pado-access input { width:auto; flex:none; }
+.pado-answer { max-height:230px; margin:0; padding:10px; border-radius:8px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--canvas); }

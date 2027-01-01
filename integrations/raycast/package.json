@@ -1,0 +1,15 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "pado",
+  "title": "Pado",
+  "description": "Answer a text-only Pado work request with Raycast AI.",
+  "icon": "icon.png",
+  "author": "givememonkblanc",
+  "license": "MIT",
+  "platforms": ["macOS", "Windows"],
+  "categories": ["Productivity"],
+  "commands": [{ "name": "ask", "title": "Ask", "subtitle": "Pado", "description": "Answer one pending Pado prompt.", "mode": "no-view" }],
+  "dependencies": { "@raycast/api": "2.18.1" },
+  "devDependencies": { "@types/node": "^22", "typescript": "^5.9" },
+  "scripts": { "build": "ray build", "dev": "ray develop", "check": "tsc --noEmit" }
+}

@@ -189,7 +189,8 @@ export interface IdeApi {
 
   // Modern Web-Style Structured Agent Chat
   chatList(worktreePath?: string): Promise<ChatThread[]>;
-  padoCommands?(name?:string): Promise<Array<{engine:string;installed:boolean;managed:boolean}> | {agent:string;matches:string[]}>;
+  padoCommands?(name?:string): Promise<PadoWorker[] | {agent:string;matches:string[];source:string}>;
+  padoForeground?(cwd:string,action:"list"|"start"|"resume"|"switch"|"verify"|"stop",id?:string,agent?:string,access?:"read"|"write",message?:string):Promise<unknown>;
   teamSources?(worktreePath: string): Promise<Array<{link:string; label:string; preview:string}>>;
   chatCreate(worktreePath: string, backend?: ChatBackendId, mode?: ChatMode, padoSource?: string): Promise<ChatThread>;
   chatSetMode(threadId: string, mode: ChatMode): Promise<ChatThread | null>;
@@ -234,4 +235,12 @@ export interface IdeApi {
   pado?<T = unknown>(path: string, query?: Record<string, string>, body?: unknown): Promise<T>;
   /** Opens a terminal that looks in on a session pado holds. Closing it leaves the session running. */
   padoAttach?(name: string, cwd?: string, cols?: number, rows?: number): Promise<TerminalSessionInfo>;
+}
+
+export interface PadoWorker {
+  engine:string; label:string; installed:boolean; transport:string;
+  requiresWrite:boolean; canWrite:boolean; verify:boolean; pathVariable:string;
+}
+export interface PadoJob {
+  id:string; goal:string; engine:string; running:boolean; completed?:boolean; review?:boolean|null;
 }

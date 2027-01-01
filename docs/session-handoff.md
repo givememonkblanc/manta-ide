@@ -13,17 +13,19 @@ The normal team includes Codex and OpenCode. Naming Claude Code or Antigravity i
 
 ## Pado control
 
-The paired Manta CLI 0.3.7 and Pado provide `pado-control-v1`. Desktop asks Pado to choose a ready engine for each team stage. Desktop validates the proposed launch arguments against that stage's permissions and keeps ownership of the process for cancellation. Use the paired binaries on PATH when developing without the bundled app.
+The paired Manta CLI 0.3.8 and Pado provide `pado-control-v1` and `pado-harnesses-v1`. Desktop asks Pado to choose a ready engine for each team stage. Desktop validates the proposed launch arguments against that stage's permissions and keeps ownership of the process for cancellation. Use the paired binaries on PATH when developing without the bundled app.
 
-In **Auto team → Find agent commands**, choose an installed agent and filter its local CLI help. Results are read-only. Help-only entries are separate from the four execution adapters. This view does not invoke provider imports, run search results, or copy account settings.
+In **My work → Pado · Commands and handoff**, select one of 24 agents. Installed tools expose local help. Other entries show reference commands and a setup hint. Pado leaves sign-in and provider settings with each product. The current account, API key precedence, permissions and charges depend on that tool.
 
-The foreground CLI and Desktop have separate live sessions. Use the Desktop stop button and `/handoff` in the same thread for a running Desktop job. For foreground CLI jobs see [Pado control](https://github.com/givememonkblanc/manta/blob/6862c04db7ceff0a24aaff4978daf7c40c87b7b5/docs/pado-control.md).
+Choose a registered Git worktree and a new or saved Pado job. Select the same worker to resume or a different worker to hand off the goal, recent turns and access to the current files. Approving edits here applies to the original folder. An agent may modify it directly. Use the restricted review button with another supported agent to verify changes. [Raycast](../integrations/raycast/README.md) supports text only.
+
+Foreground jobs are shared with the [Pado CLI](https://github.com/givememonkblanc/manta/blob/f8bd0d4908dd20d97baa0a6fb5abb0b5465dff9e/docs/pado-control.md). Use Refresh to see CLI jobs and Stop to request cancellation. Auto team remains a separate flow using its four native transports and work copies. Use the Desktop stop button and `/handoff` in the same thread for those sessions.
 
 ## Continue a Pado task
 
 In **My work → Auto team**, choose **Continue from CLI** in a Git project. Leave the request empty to use the selected task, or add a clarification. **New task** keeps Pado disconnected. Plain folders and individual agents keep their existing behavior.
 
-Desktop uses the bundled Pado CLI to resolve the project, read its tasks and notes, and save a verification note. Pado 0.3.7 does not expose structured handover packets through its project API. Desktop reads that single matching JSON document under the CLI's private project directory. The picker offers a main handover, planned tasks and local open tasks reported clean with no unsubmitted commits. A task with a recorded submission requires that commit in the current checkout. Missing or incompatible CLI support leaves the regular team flow available.
+Desktop uses the bundled Pado CLI to resolve the project, read its tasks and notes, and save a verification note. Pado 0.3.8 does not expose structured handover packets through its project API. Desktop reads that single matching JSON document under the CLI's private project directory. The picker offers a main handover, planned tasks and local open tasks reported clean with no unsubmitted commits. A task with a recorded submission requires that commit in the current checkout. Missing or incompatible CLI support leaves the regular team flow available.
 
 Only choose a task you are comfortable sharing with enabled agents. The goal, acceptance criteria, restrictions and pending handover go to the team. Planning and implementation also receive prior work and up to three matching task-branch notes. The independent reviewer sees no prior result reports. If the selected record changes or disappears before another turn, start a new team thread with the current record. The original worktree remains available for inspection.
 

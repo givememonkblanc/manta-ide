@@ -148,3 +148,100 @@ pub fn help_index(name: &str) -> Result<Json, String> {
     };
     Json::parse(&raw)
 }
+
+/// Execute only Pado's typed foreground lifecycle. The caller validates the worktree.
+/// Prompts never pass through the terminal or shell.
+pub fn foreground(
+    cwd: &str,
+    action: &str,
+    id: &str,
+    agent: &str,
+    access: &str,
+    message: &str,
+) -> Result<Json, String> {
+    if action == "list" {
+        return Json::parse(&cli(cwd, &["control", "list"])?);
+    }
+    let valid = |s: &str| {
+        !s.is_empty()
+            && s.len() <= 100
+            && !s.starts_with('-')
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    };
+    if !valid(id) {
+        return Err("Invalid Pado task".into());
+    }
+    if action == "stop" {
+        return Json::parse(&cli(cwd, &["control", "stop", id])?);
+    }
+    let mut cmd = Command::new(resolve_pado_bin());
+    if !matches!(action, "start" | "resume" | "switch" | "verify")
+        || !valid(agent)
+        || !matches!(access, "read" | "write")
+        || (action == "verify" && access == "write")
+        || message.len() > 48000
+    {
+        return Err("Invalid Pado request".into());
+    }
+    cmd.args(["--cwd", cwd, "control", action, id, "--engine", agent]);
+    if access == "write" {
+        cmd.arg("--write");
+    }
+    if action != "verify" {
+        if message.trim().is_empty() {
+            return Err("Empty request".into());
+        }
+        cmd.arg("-").stdin(Stdio::piped());
+    } else {
+        cmd.stdin(Stdio::null());
+    }
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    hide_console_window(&mut cmd);
+    let mut child = cmd.spawn().map_err(|_| FAILED)?;
+    let message = message.to_owned();
+    if let Some(mut stdin) = child.stdin.take() {
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(message.as_bytes());
+        });
+    }
+    let out = child.wait_with_output().map_err(|_| FAILED)?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    if !out.status.success() {
+        // Agent stderr may contain account details. Do not echo it to the renderer.
+        let err = String::from_utf8_lossy(&out.stderr);
+        if action == "verify" && !text.trim().is_empty() {
+            return Err(text.chars().take(4000).collect());
+        }
+        return Err(if err.contains("turn stopped") {
+            "Pado stopped this task. Check any partial changes."
+        } else if err.contains("previous worker changed") {
+            "Task changed. Refresh and select the worker again."
+        } else if err.contains("session has a turn") {
+            "A turn is already running for this task."
+        } else if err.contains("no changes to verify") {
+            "There are no changes to verify."
+        } else {
+            "Pado could not finish. Check the agent login, CLI version and file permissions."
+        }
+        .into());
+    }
+    Ok(Json::from(text.chars().take(64000).collect::<String>()))
+}
+
+#[cfg(test)]
+mod foreground_tests {
+    use super::*;
+    #[test]
+    fn rejects_shell_options_and_unrecognized_actions() {
+        for (action, id, agent, access) in [
+            ("stop", "../bad", "", ""),
+            ("arbitrary", "work", "pi", "read"),
+            ("start", "work", "--help", "read"),
+            ("switch", "work", "pi", "unrestricted"),
+            ("verify", "work", "codex", "write"),
+        ] {
+            assert!(foreground(".", action, id, agent, access, "test").is_err());
+        }
+    }
+}
