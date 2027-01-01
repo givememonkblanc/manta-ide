@@ -35,3 +35,14 @@
 .dl-results { max-height: 270px; overflow: auto; border-top: 1px solid var(--hairline); }
 .dl-results pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--canvas); padding: 10px; }
 .delivery p { overflow-wrap: anywhere; }
+
+.dl-cloud { display:grid; gap:12px; padding:12px; border:1px solid var(--hairline); border-radius:12px; background:var(--surface-2); min-width:0; }
+.dl-cloud .dl-cloud-title { display:flex; gap:8px; flex-wrap:wrap; align-items:center; text-align:left; border:none; padding:2px; color:var(--ink); }
+.dl-cloud-title span { margin-left:auto; color:var(--primary-text); }
+.dl-cloud .dl-target { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); }
+.dl-cloud .dl-target label { min-width:0; }
+.dl-cloud .dl-target select { min-width:0; padding:8px; }
+.dl-cloud .dl-line input { flex:1; }
+.dl-cloud pre { background:var(--canvas); max-height:120px; overflow:auto; font-size:12px; padding:10px; border-radius:6px; }
+.dl-cloud p { font-size:12px; }
+.dl-cloud button { overflow-wrap:anywhere; white-space:normal; }

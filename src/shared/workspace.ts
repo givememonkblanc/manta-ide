@@ -114,6 +114,7 @@ export interface WorkCopy {
 
 export interface UiLayoutState {
   agents?: {
+    cloudTargets?: Record<string, import("./cloud").Target>;
     releases?: import("./delivery").Receipt[];
     copies?: WorkCopy[];
     acceptedFiles?: import("./handoff").Handoff[];

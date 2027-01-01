@@ -89,6 +89,9 @@ jobs:
           python scripts/native-bundle.py --platform windows-x64 --bin native/target/release/manta-desktop.exe --cli manta-cli/target/release/manta.exe native-smoke.zip
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Expand-Archive native-smoke.zip stage-smoke
+          if (-not (Test-Path "stage-smoke/resources/bin/runtime/python.exe")) { throw "Missing supervisor runtime" }
+          python manta-cli/scripts/check_cloud.py stage-smoke/resources/bin/manta.exe
+          if ($LASTEXITCODE) { throw "Background supervision regression" }
           python scripts/test_pair_bundle.py stage-smoke
           if ($LASTEXITCODE) { throw "CLI compatibility regression" }
           python manta-cli/scripts/check_ide.py "stage-smoke/Manta IDE.exe" stage-smoke/resources/bin/manta.exe

@@ -7,6 +7,7 @@ import { available, saveCopy } from "../agents/workPlan";
 import { handoff } from "../agents/handoff";
 import { invalidateCheck, runProjectCheck } from "../studio/checkHistory";
 import { session } from "./session";
+import { Cloud } from "./Cloud";
 import "./delivery.css";
 
 type Props = Pick<HubProps,"current"|"ws"|"ko"|"page"|"open"|"data"|"pick"> & {
@@ -36,7 +37,9 @@ function Journey({current,ws,ko,page,open,data,pick,intent,consumed}: Props) {
   const copy = data.trees.find(w => w.path === s.path);
   const isolated = !!tree && !tree.isMain && tree.path !== main?.path;
   const plan = s.plan;
-  const busy = s.phase === "running" || s.loading;
+  const busy = s.phase === "running" || s.loading || !!s.cloudBusy;
+  const savedCloud = ws.ledger.cloudTargets?.[s.path];
+  const cloudOpen = !!api.cloud && (s.cloudOpen ?? !!savedCloud);
   const operating = ["live","incident","restored"].includes(s.phase);
   const labels: Record<Step,string> = {
     spec:t("Acceptance criteria","명세·완료 기준"), develop:t("Implementation","개발"),
@@ -67,7 +70,7 @@ function Journey({current,ws,ko,page,open,data,pick,intent,consumed}: Props) {
     consumed?.();
     expand(true);
     requestAnimationFrame(()=>panel.current?.scrollIntoView({block:"start"}));
-    if (flow.controller || flow.state.loading || watch) return;
+    if (flow.controller || flow.state.loading || flow.state.cloudBusy || watch) return;
     if (flow.state.task && flow.state.task !== intent.draft &&
         !window.confirm(t("Replace the current brief and reset its checks?","기존 명세를 바꾸고 검사 결과를 초기화할까요?"))) return;
     if (flow.state.task !== intent.draft) flow.edit({task:intent.draft,criteria:""});
@@ -117,9 +120,14 @@ function Journey({current,ws,ko,page,open,data,pick,intent,consumed}: Props) {
     stop(false);
     flow.set({phase:"running",action,error:"",verified:undefined,entries:action==="check" || action==="develop"?[]:s.entries});
     let refresh = false;
+    let recommendation = plan.recommendation;
     try {
       const outcome = await deliver(options,action,{
-        inspect, signal:controller.signal,
+        async inspect() {
+          const actual = await inspect();
+          recommendation = actual.recommendation;
+          return actual;
+        }, signal:controller.signal,
         start:active=>flow.set({active}),
         finish(step,result,attempt,duration) {
           const item:Receipt = {step,attempt,duration,passed:result.ok,time:Date.now(),path:s.path,root,head:plan.head,snapshot:plan.snapshot};
@@ -144,7 +152,7 @@ function Journey({current,ws,ko,page,open,data,pick,intent,consumed}: Props) {
         },
       },s.verified);
       flow.set({phase:action==="health" && s.phase==="restored" && outcome.status==="live"?"restored":outcome.status,verified:outcome.snapshot,
-        plan:outcome.snapshot ? {...plan,snapshot:outcome.snapshot} : plan});
+        plan:outcome.snapshot ? {...plan,recommendation,snapshot:outcome.snapshot} : plan});
       refresh = action==="develop" && outcome.status==="draft";
       if (outcome.status==="incident") monitor(false);
     } catch(e) {
@@ -177,7 +185,7 @@ function Journey({current,ws,ko,page,open,data,pick,intent,consumed}: Props) {
       {r.passed?<Check size={14}/>:<X size={14}/>}<strong>{labels[r.step]}</strong>
       <small title={r.path}>{r.head.slice(0,8)} · {r.duration} ms · {new Date(r.time).toLocaleString()}</small>
     </div>)}</details>:null;
-  if (page==="live" && !busy && !operating && !expanded && !s.entries.length) return null;
+  if (page==="live" && !busy && !operating && !expanded && !s.entries.length && !savedCloud) return null;
   if (!main) return null;
   const newest = [...s.entries].reverse();
   const passed = gates.filter(k=>newest.find(e=>e.step===k)?.ok).length;
@@ -245,17 +253,17 @@ function Journey({current,ws,ko,page,open,data,pick,intent,consumed}: Props) {
         </fieldset>
         {!!needs.length && <p>{t("Set up","설정 필요")} · {needs.map(k=>labels[k]).join(" · ")}</p>}
         <div className="dl-line" aria-live="polite">
-          {busy?<button onClick={()=>{stop(true);flow.controller?.abort();}} disabled={stopping || !flow.controller}>
+          {s.cloudBusy ? <small>{t("Contacting destination…","배포 대상 확인 중…")}</small> : busy?<button onClick={()=>{stop(true);flow.controller?.abort();}} disabled={stopping || !flow.controller}>
             {stopping?t("Finishing current command","현재 명령 완료 대기"):t("Stop after current command","후속 작업 중지")}</button>:<>
-            {!operating && <button className={s.phase==="ready"?"":"ah-primary"} disabled={!tree || !canCheck}
+            {(!operating || cloudOpen) && <button className={s.phase==="ready"?"":"ah-primary"} disabled={!tree || !canCheck}
               onClick={()=>start("check")}>{t("Run all checks","전체 검사")}</button>}
-            {resume && <button disabled={!tree} onClick={()=>start("health")}>{t("Check previous deployment","이전 배포 상태 확인")}</button>}
-            {s.phase==="ready" && <>
+            {!cloudOpen && resume && <button disabled={!tree} onClick={()=>start("health")}>{t("Check previous deployment","이전 배포 상태 확인")}</button>}
+            {!cloudOpen && s.phase==="ready" && <>
               <button className="ah-primary" disabled={!tree || !!missing(options,"deploy").length} onClick={()=>start("deploy")}>
                 {t("Approve deployment","배포 승인")} {plan.target}</button>
               {!!missing(options,"deploy").length && <small>{t("Set a destination, deploy and health commands.","배포 대상과 배포·운영 확인 명령을 설정하세요.")}</small>}
             </>}
-            {operating && <>
+            {!cloudOpen && operating && <>
               <button disabled={!tree} onClick={()=>start("health")}>{t("Check now","지금 상태 확인")}</button>
               <button disabled={!tree || !plan.commands.rollback || watch || s.phase==="restored"} onClick={()=>start("rollback")}>{labels.rollback}</button>
               <label><input type="checkbox" disabled={!tree} checked={watch} onChange={e=>monitor(e.target.checked)}/>
@@ -264,6 +272,7 @@ function Journey({current,ws,ko,page,open,data,pick,intent,consumed}: Props) {
           </>}
           {!busy && <small>{status[s.phase]}</small>}
         </div>
+        {api.cloud && <Cloud key={s.path} {...{ws, current, ko, plan, flow, busy, cloudOpen, watch}}/>}
         {!!s.entries.length && <div className="dl-results">
           {newest.map((entry,i)=><details key={s.entries.length-i} open={!entry.ok && i===0}>
             <summary>{entry.ok?"✓":"×"} {labels[entry.step]} · {entry.attempt>1?t("Retest · ","재검사 · "):""}{entry.duration} ms</summary>

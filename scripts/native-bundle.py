@@ -64,6 +64,19 @@ def verify_pe_x64(path: Path, label: str) -> None:
             raise SystemExit(f"{label}: expected an x64 Windows PE binary ({path})")
 
 
+def bundle_local_supervisor(work: Path, bin_dir: Path) -> None:
+    # The official Windows embeddable distribution includes LICENSE.txt.
+    version = "3.14.11"
+    url = f"https://www.python.org/ftp/python/{version}/python-{version}-embed-amd64.zip"
+    archive = work / "runtime.zip"
+    urllib.request.urlretrieve(url, archive)
+    expected = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
+        raise SystemExit("Local supervisor runtime checksum mismatch")
+    with ZipFile(archive) as package:
+        package.extractall(bin_dir / "runtime")
+
+
 def fetch_webview2_loader(work: Path) -> tuple[Path, Path]:
     """Download and SHA-256-verify official WebView2Loader.dll (x64) and its BSD-3-Clause license."""
     nupkg = work / f"webview2-{WV2_VERSION}.nupkg"
@@ -167,6 +180,7 @@ def main() -> None:
                 bin_dir = stage / "resources/bin"
                 bin_dir.mkdir(parents=True, exist_ok=True)
                 (bin_dir / "manta-cli.lock.json").write_text(json.dumps(read_lock(), indent=2) + "\n", encoding="utf-8")
+                bundle_local_supervisor(work, bin_dir)
                 shutil.copy2(args.cli, bin_dir / "manta.exe")
                 # `pado` is built beside `manta` from the same package; the IDE's groupware pages ask it.
                 pado = args.cli.with_name("pado.exe")

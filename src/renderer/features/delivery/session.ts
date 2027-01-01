@@ -15,6 +15,8 @@ type State = {
   action?: Action;
   verified?: string;
   error?: string;
+  cloudOpen?: boolean;
+  cloudBusy?: boolean;
   loading: boolean;
   entries: Entry[];
 };
@@ -41,13 +43,13 @@ class Session {
     this.listeners.forEach(cb => cb());
   }
   edit(patch: Partial<State>) {
-    if (!this.controller && !this.state.loading)
+    if (!this.controller && !this.state.loading && !this.state.cloudBusy)
       this.set({verified: undefined, phase: "draft", error: "", entries: [], ...patch});
   }
   async load(path: string, keepSpec = false) {
-    if (this.controller || this.state.loading) return;
+    if (this.controller || this.state.loading || this.state.cloudBusy) return;
     const previous = this.state;
-    this.set({...initial(path), plan: undefined, loading: true, verified: undefined,
+    this.set({...initial(path), cloudOpen: undefined, plan: undefined, loading: true, verified: undefined,
       error: "", engine: previous.engine, task: keepSpec ? previous.task : "",
       criteria: keepSpec ? previous.criteria : ""});
     try {

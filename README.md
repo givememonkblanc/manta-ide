@@ -33,6 +33,12 @@
 
 ---
 
+## Managed SSH deployments
+
+Open **My work → From brief to launch → Suggested environment**. Pick a local trial or your own Linux account with Python 3.10+, verified SSH keys and processes that survive logout. Docker services also require access to the engine. Check the connection and review the file list after QA. The selected bundle and destination are pinned by digest. Windows packages include the [official Python 3.14.11 embeddable runtime](https://www.python.org/downloads/release/python-31411/) and its license for local trials.
+
+The destination supervises loopback HTTP after Manta exits. Three failures trigger a restart, with at most two restarts per five minutes before fallback to a prior healthy release where available. Read the last 20 events in Operations. Configure ingress, HTTPS and database backups separately. Host or supervisor outages require redeployment. See the [CLI guide](https://github.com/givememonkblanc/manta#supervised-deployment) for bundle limits and removal.
+
 ## From brief to launch
 
 Use **My work → From brief to launch** to set acceptance criteria, select a worktree and optionally ask an AI to implement the brief on a separate copy.

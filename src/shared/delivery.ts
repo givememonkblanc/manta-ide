@@ -4,6 +4,7 @@ export const commands = [...gates, "fix", "deploy", "health", "rollback"] as con
 export type Command = typeof commands[number];
 export type Step = Command | "spec" | "develop";
 export type Plan = {
+  recommendation?: import("./cloud").Recommendation;
   head: string;
   snapshot: string;
   spec: string;

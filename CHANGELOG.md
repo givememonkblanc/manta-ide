@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.5.1]
+
+- Suggest an environment from project files, check an existing Linux SSH destination and approve a specific bundle.
+- Monitor HTTP services independently of the IDE with bounded restarts, previous-release recovery and a server event log.
+- Bundle the Python runtime for local trials in Windows x64 packages.
+
 ## [0.5.0]
 
 - Connect a brief, isolated implementation, five verification gates, one bounded repair, approved deployment and health checks in the existing workspace.

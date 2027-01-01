@@ -219,6 +219,29 @@ fn handle_connection(mut stream: TcpStream, state: Arc<AppState>, bound_port: u1
     write_json(&mut stream, 404, &err_json("Not found"));
 }
 
+fn ssh_hosts(config: &str) -> Vec<String> {
+    let mut names = std::collections::BTreeSet::new();
+    for line in config.lines() {
+        let mut words = line.split('#').next().unwrap_or("").split_whitespace();
+        if !words.next().is_some_and(|key| key.eq_ignore_ascii_case("host")) { continue; }
+        for host in words {
+            if host.len() <= 128 && host != "local" && host.as_bytes()[0].is_ascii_alphanumeric()
+                && host.bytes().all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) {
+                names.insert(host.to_owned());
+            }
+        }
+    }
+    names.into_iter().collect()
+}
+
+fn require_worktree(st: &AppState, path: &str) -> Result<(), String> {
+    let repos = st.store.lock().unwrap().list_repos();
+    let allowed = repos.as_arr().into_iter().flatten()
+        .filter_map(|repo| repo.get("worktrees").and_then(Json::as_arr))
+        .flatten().any(|tree| tree.get("path").and_then(Json::as_str) == Some(path));
+    if allowed { Ok(()) } else { Err("Select a registered worktree".into()) }
+}
+
 fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String> {
     let s = |i: usize| args.get(i).and_then(Json::as_str).unwrap_or("");
     let opt_s = |i: usize| args.get(i).and_then(Json::as_str).filter(|v| !v.is_empty());
@@ -286,13 +309,35 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
         "listDir" => git::list_dir(s(0), s(1)),
         "listAllFiles" => Ok(Json::Arr(git::list_all_files(s(0)).into_iter().map(Json::Str).collect())),
         "searchFiles" => Ok(git::search_files(s(0), s(1))),
+        "cloudHosts" => {
+            let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+            let config = home.and_then(|h| fs::read_to_string(PathBuf::from(h).join(".ssh/config")).ok())
+                .unwrap_or_default();
+            Ok(Json::from(ssh_hosts(&config).into_iter().map(Json::from).collect::<Vec<_>>()))
+        }
         "deliveryPlan" => {
-            let repos = st.store.lock().unwrap().list_repos();
-            let allowed = repos.as_arr().into_iter().flatten()
-                .filter_map(|repo| repo.get("worktrees").and_then(Json::as_arr))
-                .flatten().any(|tree| tree.get("path").and_then(Json::as_str) == Some(s(0)));
-            if !allowed { return Err("Select a registered worktree".into()); }
+            require_worktree(st, s(0))?;
             Json::parse(&crate::docs::manta(s(0), &["delivery"])?)
+        }
+        "cloud" => {
+            require_worktree(st, s(0))?;
+            let op = s(1);
+            if !matches!(op, "doctor" | "preview" | "deploy" | "status" | "stop" | "rollback") {
+                return Err("Unsupported cloud request".into());
+            }
+            let target = args.get(2).ok_or("Missing cloud target")?;
+            let mut argv = vec!["cloud", op];
+            for (key, flag) in [("host","--host"), ("name","--name"), ("kind","--kind"),
+                ("port","--port"), ("folder","--folder"), ("probe","--probe"),
+                ("internal","--internal"), ("snapshot","--snapshot"), ("digest","--digest")] {
+                if let Some(v) = target.get(key).and_then(Json::as_str) {
+                    if v.is_empty() || v.starts_with('-') || v.len() > 512 {
+                        return Err(format!("Invalid {key}"));
+                    }
+                    argv.extend([flag, v]);
+                }
+            }
+            Json::parse(&crate::docs::manta(s(0), &argv)?)
         }
         "listTasks" => Ok(git::list_tasks(s(0))),
         "runTask" => {
@@ -602,6 +647,12 @@ fn write_bytes(stream: &mut TcpStream, status: u16, mime: &str, body: &[u8]) {
 mod bridge_parity {
     /// Every `call("x", ...)` in the injected bridge must have a matching RPC handler, so a method
     /// the renderer calls can never be silently missing in the native shell.
+    #[test]
+    fn cloud_suggests_only_explicit_aliases() {
+        assert_eq!(super::ssh_hosts("Host app staging # no\n  HostName hidden\nHost * !bad app -o\nhost qa-01"),
+                   vec!["app", "qa-01", "staging"]);
+    }
+
     #[test]
     fn every_bridge_call_has_an_rpc_handler() {
         let bridge = include_str!("bridge_js.rs");
