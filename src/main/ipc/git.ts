@@ -15,7 +15,7 @@ import {
   gitStage,
   gitUnstage,
 } from "../git/actions";
-import { getBranchChanges, getBranchDiff, getBranchSummary } from "../git/branch";
+import { getMergeBaseFile, getBranchChanges, getBranchDiff, getBranchSummary } from "../git/branch";
 import { mergeWorktree, undoMerge } from "../git/merge";
 import { listWorktreeDir, readWorktreeFile, writeWorktreeFile } from "../git/files";
 import { listAllWorktreeFiles, searchWorktreeText } from "../git/search";
@@ -68,6 +68,9 @@ export function registerGitAndFileIpc(ptyManager: PtyManager): void {
   );
   ipcMain.handle("git:branch-summary", (_ev, worktreePath: string, base?: string) =>
     getBranchSummary(worktreePath, base),
+  );
+  ipcMain.handle("git:merge-base-file", (_ev, source: string, target: string, path: string) =>
+    getMergeBaseFile(source, target, path),
   );
   ipcMain.handle("git:branch-changes", (_ev, worktreePath: string, base?: string) =>
     getBranchChanges(worktreePath, base),

@@ -356,7 +356,10 @@ impl Computers {
     pub fn handle(&self, q: &Json, repos: &[String]) -> ResultJ {
         let op = field(q, "op");
         let id = field(q, "id");
-        if matches!(op, "frame" | "open" | "input" | "files" | "read" | "detach") {
+        if matches!(
+            op,
+            "frame" | "open" | "input" | "files" | "read" | "snapshot" | "detach"
+        ) {
             if op == "detach" {
                 self.streams.lock().unwrap().remove(id);
                 return Ok(Json::Null);

@@ -320,6 +320,7 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
         "rulesStatus" => crate::docs::status(s(0)),
         "rulesApprove" => crate::docs::approve(s(0), s(1), s(2)),
         "rulesReject" => crate::docs::reject(s(0), s(1), s(2)),
+        "gitMergeBaseFile" => git::merge_base_file(s(0), s(1), s(2)),
         "gitBranchSummary" => Ok(git::branch_summary(s(0), opt_s(1))),
         "gitBranchChanges" => git::branch_changes(s(0), opt_s(1)),
         "gitBranchDiff" => git::branch_diff(s(0), opt_s(1), opt_s(2)).map(Json::from),

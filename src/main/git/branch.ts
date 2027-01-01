@@ -16,6 +16,25 @@ async function git(cwd: string, args: string[], maxBuffer = 8 * 1024 * 1024): Pr
   return stdout;
 }
 
+/** A missing path is distinct from a failed or ambiguous merge base. */
+export async function getMergeBaseFile(source: string, target: string, file: string): Promise<string | null> {
+  if (!file || /[\\:]/.test(file) || file.split("/").some(p => !p || p === "." || p === ".." || /^\.git$/i.test(p)))
+    throw new Error("Invalid file path");
+  resolveSafePath(source, file);
+  if (await resolveRepoRoot(source) !== await resolveRepoRoot(target))
+    throw new Error("Select two worktrees of the same repository");
+  const other = (await git(target, ["rev-parse", "--verify", "HEAD"])).trim();
+  const base = (await git(source, ["merge-base", "--all", "HEAD", other])).trim();
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(base)) throw new Error("No unique merge base");
+  const row = await git(source, ["--literal-pathspecs", "ls-tree", "-lz", "--full-tree", base, "--", file]);
+  if (!row) return null;
+  const match = /^100(?:644|755) blob ([a-f0-9]+) +(\d+)\t([^\0]+)\0$/.exec(row);
+  if (!match || match[3] !== file || Number(match[2]) > 262144) throw new Error("Unsupported base file");
+  const text = await git(source, ["cat-file", "blob", match[1]], 262144);
+  if (/[\0\uFFFD]/.test(text)) throw new Error("Unsupported base file encoding");
+  return text;
+}
+
 /** Rejects option-like or unresolvable refs before they reach git. */
 async function verifyRef(cwd: string, ref: string): Promise<string> {
   const clean = ref.trim();

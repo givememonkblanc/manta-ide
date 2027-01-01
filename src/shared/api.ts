@@ -136,6 +136,7 @@ export interface IdeApi {
   /** Runs a verification command in the worktree. Rejects when the command cannot be started. */
   runCheck(worktreePath: string, command: string, timeoutMs?: number): Promise<CheckResult>;
   checkEnvironment(): Promise<EnvironmentReport>;
+  gitMergeBaseFile(source: string, target: string, path: string): Promise<string | null>;
   gitBranchSummary(worktreePath: string, base?: string): Promise<BranchSummary | null>;
   gitBranchChanges(worktreePath: string, base?: string): Promise<BranchChangeEntry[]>;
   gitBranchDiff(worktreePath: string, relPath?: string, base?: string): Promise<string>;

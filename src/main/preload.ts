@@ -44,6 +44,8 @@ const api: IdeApi = {
   runCheck: (worktreePath: string, command: string, timeoutMs?: number) =>
     ipcRenderer.invoke("check:run", worktreePath, command, timeoutMs),
   checkEnvironment: () => ipcRenderer.invoke("env:check"),
+  gitMergeBaseFile: (source: string, target: string, path: string) =>
+    ipcRenderer.invoke("git:merge-base-file", source, target, path),
   gitBranchSummary: (worktreePath: string, base?: string) =>
     ipcRenderer.invoke("git:branch-summary", worktreePath, base),
   gitBranchChanges: (worktreePath: string, base?: string) =>

@@ -94,6 +94,24 @@ def target(name):
     return path
 
 
+def original(name):
+    # Use the actual imported archive, even if the agent committed on top.
+    entry = run("git", "--no-replace-objects", "--literal-pathspecs", "ls-tree",
+                "-z", "--full-tree", "refs/manta/start", "--", name)
+    if not entry:
+        return None
+    info, path = entry.rstrip(b"\0").split(b"\t", 1)
+    mode, kind, oid = info.split()
+    if path.decode() != name or mode not in (b"100644", b"100755") or kind != b"blob":
+        raise ValueError("Expected a regular file in the starting snapshot")
+    if int(run("git", "cat-file", "-s", oid)) > 262144:
+        raise ValueError("Starting file exceeds 256 KiB")
+    text = run("git", "cat-file", "blob", oid).decode()
+    if "\0" in text:
+        raise ValueError("Binary starting file")
+    return text
+
+
 def request(q, screen):
     op = q["op"]
     if op == "frame":
@@ -133,10 +151,12 @@ def request(q, screen):
     elif op == "files":
         return sorted(set(filter(None, (run("git", "diff", "--no-renames", "--diff-filter=d", "--name-only", "-z", "refs/manta/start") +
             run("git", "ls-files", "-z", "--others", "--exclude-standard")).decode().split("\0"))))[:500]
-    elif op == "read":
+    elif op in ("read", "snapshot"):
         text = target(q["file"]).read_bytes().decode()
         if "\0" in text:
             raise ValueError("Binary file")
+        if op == "snapshot":
+            return {"base": original(q["file"]), "source": text}
         return text
     else:
         raise ValueError("Invalid request")

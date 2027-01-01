@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { FanoutGroup } from "../../../shared/fanout";
-import { applySelection, combine, compareText, readable, type Review } from "../../../shared/selectiveMerge";
+import { applySelection, combine, readable } from "../../../shared/selectiveMerge";
+import { threeWay, toggleSafe, type MergeReview } from "../../../shared/threeWay";
+import { MergeConflict } from "./MergeConflict";
 import { useLang } from "../../i18n";
 
 import { verifySelection } from "../../../shared/verifiedSelection";
@@ -30,7 +32,7 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
   const [target, setTarget] = useState(initialTarget ?? choices.find(c => c.path !== source)?.path ?? "");
   const [paths, setPaths] = useState<string[]>([]);
   const [path, setPath] = useState("");
-  const [review, setReview] = useState<Review | null>(null);
+  const [review, setReview] = useState<MergeReview | null>(null);
   const [selected, setSelected] = useState(new Set<number>());
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -69,21 +71,22 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
   }, [source, target, initialFile]);
 
   const read = () => Promise.all([target, source].map(root => window.ide.readFile(root, path)));
+  const ancestor = () => window.ide.gitMergeBaseFile(source, target, path);
   const inspect = async () => {
     clear();
     setBusy(true);
     try {
-      const [a, b] = await read();
+      const [[a, b], base] = await Promise.all([read(), ancestor()]);
       if (!readable(a) || !readable(b)) {
         setNotice(t("Only complete UTF-8 text is supported.", "UTF-8 텍스트 전체를 읽을 수 있어야 합니다."));
         return;
       }
-      const result = compareText(a.content, b.content);
+      const result = threeWay(base, a.content, b.content);
       if (!result) setNotice(t("Too many differences to review safely.", "변경량이 너무 많아 비교할 수 없습니다."));
-      else if (!result.edits.length) setNotice(t("No text differences.", "내용이 같습니다."));
+      else if (!result.edits.length) setNotice(t("No incoming changes left.", "새로 가져올 변경이 없습니다."));
       else setReview(result);
     } catch (e) {
-      setNotice(t("The file must exist in both worktrees. ", "두 작업 폴더에 모두 있는 파일을 선택하세요. ") + String(e));
+      setNotice(t("Check the worktree files and common base. ", "두 작업본의 파일과 공통 시작본을 확인하세요. ") + String(e));
     } finally { setBusy(false); }
   };
 
@@ -91,6 +94,11 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
     if (!review || busy) return;
     setBusy(true);
     try {
+      if (await ancestor() !== review.base) {
+        clear();
+        setNotice(t("Merge base changed. Compare again.", "공통 시작본이 바뀌었습니다. 다시 비교하세요."));
+        return;
+      }
       const write = (text: string) => window.ide.writeFile(target, path, text);
       if (verify) {
         setChecking(true);
@@ -162,7 +170,7 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
           {t("Compare file", "파일 비교")}
         </button>
       </div>
-      <small>{t("Only checked edits replace target lines. Unchecked lines stay as they are.", "체크한 부분만 대상 파일에 반영합니다. 선택하지 않은 줄은 그대로 유지합니다.")}</small>
+      <small>{t("Three-way merge · Only incoming edits are shown. Conflicts keep the current version by default.", "3-way 병합 · 가져올 작업본이 바꾼 부분만 표시합니다. 충돌은 기본적으로 현재 내용을 유지합니다.")}</small>
       {notice && <div role="status" className="compare-banner">{notice}</div>}
       <div className="pick-scroll">
         {report && <pre className="compare-check-output">{report}</pre>}
@@ -172,9 +180,15 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
         </details>}
         {!review && !notice && <p>{paths.length ? t("Choose a file present in both worktrees.", "두 작업본에 공통으로 있는 파일을 선택하세요.") : t("No changed files available.", "비교할 변경 파일이 없습니다.")}</p>}
         {review && (preview ? <pre>{combine(review, selected) || t("(empty file)", "(빈 파일)")}</pre> :
-          review.edits.map((edit, i) => (
+          review.edits.map((edit, i) => edit.conflict !== undefined ?
+            <MergeConflict key={i} edit={edit} disabled={busy} ko={ko} incoming={selected.has(i)}
+              choose={incoming => {
+                const next = new Set(selected);
+                if (incoming) next.add(i); else next.delete(i);
+                setSelected(next);
+              }}/> : (
             <label key={i} className="pick-edit">
-              <input type="checkbox" checked={selected.has(i)} onChange={() => {
+              <input type="checkbox" disabled={busy} checked={selected.has(i)} onChange={() => {
                 const next = new Set(selected);
                 if (!next.delete(i)) next.add(i);
                 setSelected(next);
@@ -195,6 +209,10 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
           "대상에서 신뢰하는 명령만 실행하세요. 실패하면 이 파일만 복원합니다. 검사 중 추가 수정은 덮어쓰지 않습니다.")}</small>
       </>}
       {review && <div className="compare-head">
+        {!preview && review.edits.length > review.conflicts &&
+          <button className="preset-btn" disabled={busy} onClick={()=>setSelected(toggleSafe(review,selected))}>{review.edits.every((e,i)=>e.conflict!==undefined||selected.has(i))?
+            t("Deselect","선택 해제"):review.conflicts?t("Select safe","충돌 제외 선택"):t("Select all","전체 선택")}</button>}
+        {review.conflicts > 0 && <strong>{t("Conflicts","충돌")} {review.conflicts}</strong>}
         <span>{preview ? target + "/" + path : t("Left: current target → Right: incoming", "왼쪽은 현재 내용, 오른쪽은 가져올 내용입니다.")}</span>
         {preview && <button className="preset-btn" disabled={busy} onClick={() => setPreview(false)}>{t("Back", "선택 수정")}</button>}
         <button className={preview ? "preset-btn" : "preset-btn primary"} disabled={busy || !selected.size}

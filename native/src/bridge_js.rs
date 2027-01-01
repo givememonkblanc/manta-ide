@@ -94,6 +94,7 @@ pub fn render_bridge_js(token: &str) -> String {
     rulesStatus: (w) => call("rulesStatus", [w]),
     rulesApprove: (w, scope, file) => call("rulesApprove", [w, scope, file]),
     rulesReject: (w, scope, file) => call("rulesReject", [w, scope, file]),
+    gitMergeBaseFile: (source, target, path) => call("gitMergeBaseFile", [source, target, path]),
     gitBranchSummary: (w, base) => call("gitBranchSummary", [w, base || ""]),
     gitBranchChanges: (w, base) => call("gitBranchChanges", [w, base || ""]),
     gitBranchDiff: (w, rel, base) => call("gitBranchDiff", [w, rel || "", base || ""]),

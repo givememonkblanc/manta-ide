@@ -13,7 +13,7 @@ export function readable(file: Snapshot) {
 }
 
 // Keep line terminators on their lines so a final newline is itself reviewable.
-function lines(text: string) {
+export function lines(text: string) {
   return text.replace(/^\uFEFF/, "").match(/[^\n]*\n|[^\n]+$/g) ?? [];
 }
 

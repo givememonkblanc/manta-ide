@@ -208,6 +208,17 @@
   width: 100%; min-width: 0; padding: 6px; background: var(--surface-1);
   color: var(--ink); border: 1px solid var(--hairline-strong); border-radius: var(--radius-sm);
 }
+.merge-conflict {
+  margin:8px 0; padding:12px; border:1px solid var(--hairline-strong);
+  border-left:3px solid var(--amber); border-radius:var(--radius-md); overflow-wrap:anywhere;
+}
+.merge-conflict strong { color:var(--amber); }
+.merge-conflict summary { cursor:pointer; color:var(--ink-muted); margin:5px 0; }
+.merge-conflict [role=group] { display:flex; gap:6px; margin:10px 0; flex-wrap:wrap; }
+.merge-conflict button { padding:6px 10px; background:var(--surface-2); color:var(--ink); border:1px solid var(--hairline); border-radius:var(--radius-md); cursor:pointer; }
+.merge-conflict button[aria-pressed=true],.mc .merge-conflict button[aria-pressed=true] { background:var(--primary-soft); border-color:var(--primary); color:var(--primary-text); }
+.merge-conflict pre { margin:4px 0 8px; padding:8px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.merge-conflict pre[data-picked=true] { box-shadow:inset 3px 0 0 var(--primary); }
 .pick-scroll { overflow: auto; flex: 1; border-block: 1px solid var(--hairline); }
 .pick-edit {
   display: grid; grid-template-columns: 20px 56px minmax(0,1fr) minmax(0,1fr);

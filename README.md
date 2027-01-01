@@ -149,6 +149,12 @@ Open a Git project in the native app and select **Live view**. Install the Docke
 
 Each desktop has its own display, processes, filesystem and clipboard. Containers share a Linux kernel. Use trusted projects and Docker engines. Manta publishes no guest ports and mounts neither the host project nor the Docker socket. Existing sessions remain where they started.
 
+### When two agents edit the same file
+
+Live **Review** and worktree **Pick changes** compare the common base, the current destination and the incoming file. Live view uses the snapshot imported at creation. Worktrees use the unique Git merge base of their HEADs. A missing or ambiguous base stops the review.
+
+Apply one agent's edits, then open the other review. Destination-only lines stay in place and identical changes are skipped. **Select safe** leaves conflicting regions alone. Each conflict keeps the current version by default. Expand **Common base** to compare, then choose **Take incoming** only where needed. Preview before applying and run project tests to check how the changes work together.
+
 ## Workspaces
 
 Open **All projects** in the top bar. Enter a name and choose **New** for an empty space or **Duplicate** to start with the current projects. Reopen the menu to select folders in the catalog. Removing a folder from a named space leaves its files and other spaces intact.

@@ -46,6 +46,7 @@
 .mc-task { resize:vertical; flex:none; }
 .mc .desk-options select { padding:6px; flex:1; min-width:0; }
 .mc-diff { min-height:90px; overflow:auto; user-select:text; }
+.desk-sheet .mc-preview { flex:1 1 auto; max-height:35vh; }
 .mc-diff label { display:block; padding:5px 0; }
 .mc-diff .mc-minus { color:var(--danger-text); }
 .mc-diff .mc-plus { color:var(--success-text); }

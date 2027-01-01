@@ -2,6 +2,8 @@
 
 mod files;
 mod merge;
+mod ancestor;
+pub use ancestor::merge_base_file;
 mod store;
 
 pub use files::*;
