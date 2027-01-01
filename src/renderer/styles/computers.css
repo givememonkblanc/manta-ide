@@ -50,3 +50,13 @@
 .mc-diff label { display:block; padding:5px 0; }
 .mc-diff .mc-minus { color:var(--danger-text); }
 .mc-diff .mc-plus { color:var(--success-text); }
+
+.mc .mc-count { background:var(--primary-soft);color:var(--primary-text);padding:4px 10px;border-radius:12px; }
+.mc > details { padding:6px 10px; color:var(--ink-subtle); }
+.mc > details pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:120px; overflow:auto; }
+.mc > details summary { cursor:pointer; }
+.mc .mc-empty h2 { font-size:20px; }
+.mc .mc-empty p { max-width:480px; }
+.mc article footer.mc-row { row-gap:8px; }
+.mc article footer.mc-row>span { min-width:126px; }
+.mc button.mc-primary svg { color:inherit; }

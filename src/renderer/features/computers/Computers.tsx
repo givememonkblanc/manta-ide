@@ -3,7 +3,7 @@ import { ArrowUpRight, Copy, EyeOff, GripVertical, Maximize2, Minimize2, Monitor
 import type { useWorkspaceState } from "../../hooks/useWorkspaceState";
 import { sharedContext } from "../agents/model";
 import { Sheet } from "../desk/DeskRail";
-import { arrange, apps, defaultView, rpc, type AppId, type Fleet, type Machine, type View } from "./model";
+import { arrange, apps, defaultView, rpc, type AppId, type Machine, type View } from "./model";
 import { ContinueWork, useWork } from "../studio/Work";
 import { nextDesktop } from "../../../shared/handoff";
 import { DesktopReview } from "./Review";
@@ -11,15 +11,17 @@ import { Screen } from "./Screen";
 import "../../styles/computers.css";
 
 export type DesktopRequest={op:"create";path:string}|{op:"review";id:string;path:string;file?:string};
-type Props={request?:DesktopRequest;consumed:()=>void;ws:ReturnType<typeof useWorkspaceState>; space:string; ko:boolean; editor:()=>void};
+import type { FleetState } from "./useFleet";
+type Props={fleetState:FleetState;root?:string;request?:DesktopRequest;consumed:()=>void;ws:ReturnType<typeof useWorkspaceState>; space:string; ko:boolean; editor:()=>void};
 type Dialog={op:"create"}|{op:"stop"|"clone"|"remove";m:Machine}|{op:"review";m:Machine;file?:string;visited?:string[]};
 
-export function Computers({request,consumed,ws,space,ko,editor}:Props){
+export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:Props){
   const {basic}=useWork();
   const t=(en:string,kr:string)=>ko?kr:en;
   const names={codex:"Codex",claude:"Claude Code",opencode:"OpenCode",shell:t("Terminal","터미널"),editor:t("Text editor","편집기"),browser:"Firefox"};
-  const [fleet,setFleet]=useState<Fleet>();
-  const [connection,report]=useState("");
+  const {fleet,connection,refresh:load}=fleetState;
+  const [confirmRestart,askRestart]=useState(false);
+  const [attempted,markAttempt]=useState(false);
   const [error,setError]=useState("");
   const [busy,setBusy]=useState("");
   const [control,take]=useState("");
@@ -27,7 +29,7 @@ export function Computers({request,consumed,ws,space,ko,editor}:Props){
   const [dialog,show]=useState<Dialog>();
   const [name,rename]=useState("");
   const [path,choose]=useState(ws.activeWorktreePath??"");
-  const [agent,setAgent]=useState<AppId>("editor");
+  const [agent,setAgent]=useState<AppId>("codex");
   const [task,setTask]=useState("");
   const [brief,share]=useState(false);
   const [online,connect]=useState(false);
@@ -37,33 +39,28 @@ export function Computers({request,consumed,ws,space,ko,editor}:Props){
   const drag=useRef("");
   const view=ws.ledger.desktops?.[space]??defaultView;
   const layout=(patch:Partial<View>)=>ws.setLedger(l=>({...l,desktops:{...l.desktops,[space]:{...view,...patch}}}));
-  const trees=ws.repos.filter(r=>r.isGit).flatMap(r=>r.worktrees.map(w=>({...w,root:r.path,repo:r.name})));
+  const trees=ws.repos.filter(r=>r.isGit && (!root || root===r.path)).flatMap(r=>r.worktrees.map(w=>({...w,root:r.path,repo:r.name})));
   const project=trees.find(w=>w.path===path);
   const context=sharedContext(ws.ledger,project?.root);
   const ai=agent==="codex"||agent==="claude"||agent==="opencode";
-  const machines=(fleet?.machines??[]).filter(m=>space==="all" || trees.some(w=>w.path===m.path));
+  const machines=(fleet?.machines??[]).filter(m=>(!root && space==="all") || trees.some(w=>w.path===m.path));
   const shown=arrange(machines,view);
   const single=shown.find(m=>m.id===focus);
   const cards=single?[single]:shown;
   const hidden=machines.filter(m=>view.hidden.includes(m.id));
   const cols=Math.min(cards.length,view.columns||(cards.length>4?3:2))||1;
   const split=cols===2 && cards.length===2;
-  const load=async()=>{
-    const list=await rpc<Fleet>("list");
-    setFleet(list);report("");
-    take(id=>list.machines.some(m=>m.id===id&&m.state==="running")?id:"");
-    zoom(id=>list.machines.some(m=>m.id===id)?id:"");
-  };
   useEffect(()=>{
-    if(busy)return;
-    const timer=setInterval(()=>{if(!document.hidden)void load().catch(e=>report(String(e)));},12000);
-    return ()=>clearInterval(timer);
-  },[busy]);
-  useEffect(()=>{void load().catch(e=>report(String(e)));},[]);
+    take(id=>machines.some(m=>m.id===id&&m.state==="running")?id:"");
+    zoom(id=>machines.some(m=>m.id===id)?id:"");
+    if(fleet){askRestart(false);markAttempt(false);}
+  },[fleet,root]);
+  useEffect(()=>{choose(ws.activeWorktreePath??"");},[root,ws.activeWorktreePath]);
   useEffect(()=>type(""),[control]);
   const act=async(op:string,args:Record<string,unknown>={})=>{
     if(busy)return;
     setBusy(op);setError("");
+    if(op==="startDocker" || op==="restartDocker"){askRestart(false);markAttempt(true);}
     try{
       if(op!=="list"){
         await rpc(op,args);
@@ -72,7 +69,7 @@ export function Computers({request,consumed,ws,space,ko,editor}:Props){
         if(op==="create"||op==="clone"){zoom("");setTask("");share(false);connect(false);}
       }
       await load();
-    }catch(e){setError(String(e));}finally{setBusy("");}
+    }catch(e){setError(String(e));await load();}finally{setBusy("");}
   };
   const open=(next:Dialog)=>{
     take("");setError("");
@@ -101,13 +98,15 @@ export function Computers({request,consumed,ws,space,ko,editor}:Props){
   const create=t("New computer","컴퓨터 만들기");
   const status:Record<string,string>={running:t("Live","실행 중"),paused:t("Paused","일시정지"),created:t("Ready","준비됨"),exited:t("Stopped","종료됨")};
   const actions={create,stop:t("Shut down","종료"),remove:t("Delete computer","컴퓨터 삭제"),clone:t("Duplicate","복제")};
-  const waiting=busy==="prepare"?t("Building Linux image. The first download may take several minutes…","Linux 이미지를 준비합니다. 첫 다운로드에 몇 분 걸릴 수 있습니다…"):t("Working…","처리 중…");
+  const starting=busy==="startDocker"||busy==="restartDocker";
+  const waiting=starting?t("Starting Docker Desktop…","Docker Desktop을 시작하고 있어요…"):busy==="prepare"?t("Building Linux image. The first download may take several minutes…","Linux 이미지를 준비합니다. 첫 다운로드에 몇 분 걸릴 수 있습니다…"):t("Working…","처리 중…");
+  const suggestedName=names[agent]+" "+(machines.filter(m=>m.agent===agent).length+1);
   const appOptions=apps.map(a=><option key={a} value={a}>{names[a]}</option>);
   const button=<button className="mc-primary" disabled={!!busy} onClick={()=>open({op:"create"})}><Plus size={15}/>{create}</button>;
   return <main className="mc">
     <header>
       <MonitorPlay size={20}/><h1>{basic?t("Computers","독립 컴퓨터"):t("Live view","라이브 뷰")}</h1>
-      <span>{t("Running","실행 중")} {machines.filter(m=>m.state==="running").length} / {machines.length}</span>
+      {fleet && <span className="mc-count" role="status">{t("Running","실행 중")} {machines.filter(m=>m.state==="running").length} / {machines.length}</span>}
       <ContinueWork ko={ko} repos={ws.repos} active={ws.activeWorktreePath} disabled={!!busy}/>
       <div className="mc-space"/>
       {single?<button onClick={()=>{zoom("");take("");}}><Minimize2 size={14}/>{t("View all","분할 보기")}</button>:<>
@@ -120,20 +119,30 @@ export function Computers({request,consumed,ws,space,ko,editor}:Props){
       {!!hidden.length&&<select value="" onChange={e=>{layout({hidden:view.hidden.filter(id=>id!==e.target.value)});zoom("");}}>
         <option value="" disabled>{t("Hidden","숨김")} ({hidden.length})</option>{hidden.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
       </select>}
-      <button title={t("Refresh","새로고침")} disabled={!!busy} onClick={()=>act("list")}><RefreshCw size={14}/></button>
+      <button title={t("Refresh","새로고침")} disabled={!!busy} onClick={()=>act("list")}><RefreshCw size={14}/>{t("Refresh","새로고침")}</button>
       {!basic && <button onClick={editor}>{t("Open IDE","IDE 열기")}<ArrowUpRight size={14}/></button>}
       {fleet?.ready && button}
     </header>
-    {!dialog && (error||connection) && (fleet ? <p role="alert">{error||connection}</p> :
+    {!dialog && !starting && (error||connection) && (fleet ? <p role="alert">{error||connection}</p> :
       <details><summary>{t("Docker connection details","Docker 연결 정보")}</summary><pre>{error||connection}</pre></details>)}
-    {!dialog && busy && busy!=="input" && <span role="status">{waiting}</span>}
+    {!dialog && busy && !starting && busy!=="input" && <span role="status">{waiting}</span>}
     {fleet&&!fleet.ready&&<div className="mc-row"><button className="mc-primary" disabled={!!busy} onClick={()=>act("prepare")}>{t("Prepare Linux image","Linux 이미지 준비")}</button>
       {t("Downloads the desktop and three AI CLIs using Docker.","Docker로 데스크톱과 AI 도구 3종을 다운로드합니다.")}</div>}
     {!cards.length?<div className="mc-empty">
       <MonitorPlay size={36}/>
-      <h2>{!fleet?(error||connection?t("Start Docker in Linux mode, then refresh.","독립 컴퓨터를 쓰려면 Docker를 Linux 모드로 실행한 뒤 새로고침하세요. 로컬 AI는 그대로 사용할 수 있어요."):t("Connecting to Docker…","Docker 연결 중…")):
-        hidden.length?t("All screens hidden","모든 화면이 숨겨졌습니다"):t("One desktop per agent","에이전트마다 독립된 데스크톱")}</h2>
-      <p>{t("Start from a Git commit. Watch agents side by side, take control and review edits before applying them locally.","Git 커밋에서 시작하세요. 여러 화면을 나란히 보면서 직접 조작하고, 검토한 변경만 이 PC에 가져올 수 있습니다.")}</p>
+      <h2>{starting?waiting:!fleet?(connection?t("Docker is offline","Docker에 연결할 수 없어요"):t("Connecting to Docker…","Docker 연결 중…")):
+        hidden.length?t("All screens hidden","모든 화면이 숨겨졌습니다"):t("Give each AI its own computer","AI마다 독립 컴퓨터를 만들어 보세요")}</h2>
+      {starting?<p role="status">{t("Waiting for the Linux engine. This can take up to 90 seconds.","Linux 엔진에 연결되면 화면이 자동으로 열려요. 최대 90초가 걸릴 수 있어요.")}</p>:connection && !fleet ? <>
+        <p>{attempted?t("Check the Docker Desktop alert. If Windows reports insufficient resources, free up memory and retry.","Docker Desktop의 오류 창을 확인하세요. 리소스가 부족하면 사용하지 않는 앱을 닫고 다시 시작하세요."):t("Start Docker Desktop in Linux mode. Local sessions still work.","Docker Desktop을 Linux 모드로 시작하면 자동으로 다시 연결해요. 로컬 AI는 계속 쓸 수 있어요.")}</p>
+        {/ERROR_NO_SYSTEM_RESOURCES|시스템 리소스/i.test(connection+error) && <p>{t("Free up memory before retrying.","WSL을 시작할 메모리가 부족해요. 사용하지 않는 앱을 닫고 다시 시도하세요.")}</p>}
+        {!busy && <div className="mc-row">
+          <button className="mc-primary" onClick={()=>void act("startDocker")}>{t("Start Docker Desktop","Docker Desktop 시작")}</button>
+          {(attempted || /unable to start|not running/i.test(connection)) && <button onClick={()=>askRestart(true)}>{t("Restart Docker…","Docker 재시작…")}</button>}
+        </div>}
+        {confirmRestart && <div><p>{t("Restarting Docker Desktop interrupts other containers. Save your work first.","Docker Desktop을 재시작하면 다른 컨테이너도 중단될 수 있어요. 작업을 먼저 저장하세요.")}</p>
+          <button onClick={()=>askRestart(false)}>{t("Cancel","취소")}</button>
+          <button onClick={()=>void act("restartDocker")}>{t("Restart Docker","Docker 재시작")}</button></div>}
+      </> : fleet && <p>{t("Start from a Git commit, watch both screens and review changes before merging.","마지막 커밋을 복사해 따로 작업하고, 이 화면에서 변경한 파일을 골라 병합하세요.")}</p>}
       {!!hidden.length&&<button onClick={()=>layout({hidden:[]})}>{t("Show all","모두 표시")}</button>}
     </div>:<>
       <div className="mc-grid" style={{gridTemplateColumns:split?view.split+"fr "+(100-view.split)+"fr":"repeat("+cols+", minmax(340px, 1fr))",gridTemplateRows:"repeat("+Math.ceil(cards.length/cols)+", minmax(305px, 1fr))"}}>
@@ -170,9 +179,9 @@ export function Computers({request,consumed,ws,space,ko,editor}:Props){
                 <select disabled={!!busy} value="" onChange={e=>act("open",{id,app:e.target.value})}>
                   <option value="" disabled>+ {t("App","앱")}</option>{appOptions}
                 </select>
-                <button disabled={!!busy} onClick={()=>open({op:"review",m})}>{t("Review","변경 검토")}</button>
-                <button disabled={!!busy} title={t("Pause all processes","전체 프로세스 일시정지")} onClick={()=>{take("");void act("pause",{id});}}><Pause size={14}/></button>
-                <button disabled={!!busy} title={actions.stop} onClick={()=>open({op:"stop",m})}><Square size={13}/></button>
+                <ReviewButton {...{m,ko}} busy={!!busy} review={()=>open({op:"review",m})}/>
+                <button disabled={!!busy} title={t("Pause all processes","전체 프로세스 일시정지")} onClick={()=>{take("");void act("pause",{id});}}><Pause size={14}/>{t("Pause","일시정지")}</button>
+                <button disabled={!!busy} title={actions.stop} onClick={()=>open({op:"stop",m})}><Square size={13}/>{actions.stop}</button>
               </>}
               {!running&&!paused&&<>
                 <button disabled={!!busy} onClick={()=>open({op:"clone",m})}><Copy size={13}/>{actions.clone}</button>
@@ -188,7 +197,7 @@ export function Computers({request,consumed,ws,space,ko,editor}:Props){
     {dialog&&(dialog.op==="review"?<DesktopReview key={dialog.m.id} m={dialog.m} initialFile={dialog.file} ko={ko} close={()=>show(undefined)}
       next={peer && {name:peer.name,open:()=>open({op:"review",m:peer,visited})}}/>:<Sheet title={actions[dialog.op]} locked={!!busy} close={()=>{if(!busy)show(undefined);}}>
       {dialog.op!=="create"&&<strong>{dialog.m.name}</strong>}
-      {(dialog.op==="create"||dialog.op==="clone")&&<label className="mc-field">{t("Computer name","컴퓨터 이름")}<input value={name} autoFocus maxLength={40} placeholder={t("e.g. Aurora · UI","예시 · 오로라 UI")} onChange={e=>rename(e.target.value)}/></label>}
+      {(dialog.op==="create"||dialog.op==="clone")&&<label className="mc-field">{t("Computer name","컴퓨터 이름")}<input value={name} autoFocus maxLength={40} placeholder={dialog.op==="create"?suggestedName:t("Computer name","컴퓨터 이름")} onChange={e=>rename(e.target.value)}/></label>}
       {dialog.op==="create"&&<>
         <label className="mc-field">{t("Git worktree","Git 작업본")}
           <select value={path} onChange={e=>{choose(e.target.value);share(false);}}>
@@ -213,8 +222,31 @@ export function Computers({request,consumed,ws,space,ko,editor}:Props){
       {dialog.op==="remove"&&<p>{t("Permanently delete this computer and its files?","컴퓨터와 내부 파일을 영구 삭제하시겠습니까?")}</p>}
       {dialog.op==="clone"&&<p>{t("Copies saved files including guest logins and network settings. Processes and temporary files are excluded.","게스트 로그인 정보와 네트워크 설정까지 복제합니다. 실행 중인 프로세스와 임시 파일은 제외합니다.")}</p>}
       {error&&<p role="alert">{error}</p>}
-      <button className="preset-btn primary" disabled={!!busy||(dialog.op==="create"&&!project)||(["create","clone"].includes(dialog.op)&&!name.trim())}
-        onClick={()=>act(dialog.op,dialog.op==="create"?{path,agent,name:name.trim(),online,cpu,memory,task:ai?[brief&&context,task].filter(Boolean).join("\n\n"):""}:{id:dialog.m.id,name:name.trim()})}>{busy?waiting:actions[dialog.op]}</button>
+      <button className="preset-btn primary" disabled={!!busy||(dialog.op==="create"&&!project)||(dialog.op==="clone"&&!name.trim())}
+        onClick={()=>act(dialog.op,dialog.op==="create"?{path,agent,name:name.trim() || suggestedName,online,cpu,memory,task:ai?[brief&&context,task].filter(Boolean).join("\n\n"):""}:{id:dialog.m.id,name:name.trim()})}>{busy?waiting:actions[dialog.op]}</button>
     </Sheet>)}
   </main>;
+}
+
+function ReviewButton({m,ko,busy,review}:{m:Machine;ko:boolean;busy:boolean;review:()=>void}){
+  const [count,setCount]=useState<number>();
+  useEffect(()=>{
+    let mounted=true;
+    let timer:ReturnType<typeof setTimeout>;
+    async function update(){
+      if(!document.hidden){
+        try{
+          const files=await rpc<string[]>("files",{id:m.id});
+          if(mounted)setCount(files.length);
+        }catch{if(mounted)setCount(undefined);}
+      }
+      if(mounted)timer=setTimeout(update,6000);
+    }
+    void update();
+    return ()=>{mounted=false;clearTimeout(timer);};
+  },[m.id]);
+  return <button className={count?"mc-primary":""} disabled={busy} onClick={review}>
+    {count?(ko?"변경 검토 · "+count+"개 파일":"Review · "+count+" files"):
+      count===0?(ko?"변경 없음":"No changes"):(ko?"변경 검토":"Review")}
+  </button>;
 }

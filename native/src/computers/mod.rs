@@ -381,6 +381,31 @@ impl Computers {
         let _lock = self.lifecycle.lock().unwrap();
         match op {
             "list" => return self.list(),
+            // Only on explicit user action. Never restart a daemon from a poll.
+            "startDocker" | "restartDocker" => {
+                if op == "restartDocker" && call(&["info", "--format", "{{.ServerVersion}}"], None).is_ok() {
+                    return self.list();
+                }
+                let action = if op == "startDocker" { "start" } else { "restart" };
+                // Docker Desktop outlives its CLI. Piped output inherited by
+                // the GUI can keep wait_with_output waiting after the CLI exits.
+                let mut child = docker().args(["desktop", action, "--timeout", "85"])
+                    .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+                    .spawn().map_err(|e| format!("Docker Desktop: {e}"))?;
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(90);
+                loop {
+                    if child.try_wait().map_err(|e| e.to_string())?.is_some() {
+                        break;
+                    }
+                    if std::time::Instant::now() >= deadline {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return Err("Docker Desktop startup timed out".into());
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                }
+                return self.list();
+            }
             "prepare" => {
                 call(&["build", "-t", IMAGE, "-"], Some(BUILD))?;
                 return self.list();

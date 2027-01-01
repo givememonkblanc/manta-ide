@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.4.1]
+
+- Live opens the selected project's desktops directly and shares one fleet snapshot with the overview. Running counts, per-computer changed files and review actions update without reopening the app.
+- Start Docker Desktop from the disconnected state. Restart requires a separate confirmation.
+- Native task discovery checks the host PATH and respects the project package manager. Simple standalone Node tests and syntax checks can run without npm.
+
 ## [0.4.0]
 
 - Basic mode now opens on My work, Live and History. Assign a shared task and optional roles directly to available agents. Each starts from a committed Git snapshot in a separate worktree.

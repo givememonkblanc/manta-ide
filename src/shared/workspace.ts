@@ -87,6 +87,8 @@ export interface SearchMatch {
 }
 
 export interface WorkspaceTask {
+  /** Command chosen using the execution host PATH. */
+  resolved?: boolean;
   name: string;
   command: string;
   source: "manta" | "package.json" | "cargo" | "Makefile";

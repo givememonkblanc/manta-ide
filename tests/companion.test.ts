@@ -47,3 +47,11 @@ test("the AI guide supplies context to a plan turn without replacing the user's 
   expect(answer.messages[0].content).toBe("How do I run?");
   expect(answer.messages[1].content).toBe("Open Run");
 });
+
+test("a runnable check selected on the host survives project profiling",()=>{
+  const one={source:"package.json" as const,name:"test",resolved:true,command:"node --test board.test.cjs"};
+  const result=profile(["package.json"],'{"dependencies":{"one":"1"}}',[one]);
+  expect(result.tests[0].command).toBe(one.command);
+  expect(result.install).toBe("");
+  expect(profile(["package.json"],"{}",[{...one,command:"bun run test"}]).tests[0].command).toBe("bun run test");
+});

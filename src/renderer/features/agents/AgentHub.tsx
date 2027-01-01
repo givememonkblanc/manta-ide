@@ -7,7 +7,7 @@ import type { Agent, State, Tree } from "./model";
 import type { useAgents } from "./useAgents";
 import { changedLines } from "./ranges";
 import type { DesktopRequest } from "../computers/Computers";
-import { rpc, type Fleet, type Machine } from "../computers/model";
+import type { FleetState } from "../computers/useFleet";
 import { Home } from "./Home";
 import { ContinueWork, useWork } from "../studio/Work";
 import { Sheet } from "../desk/DeskRail";
@@ -15,7 +15,7 @@ import "../../styles/agents.css";
 
 export type HubProps = {
   page:"work"|"live"|"history"; env:()=>void; home:()=>void;
-  computers:React.ReactNode; requested:boolean; blocked:boolean;
+  fleetState:FleetState; computers:React.ReactNode; blocked:boolean;
   desktop:(request:DesktopRequest)=>void; toggleLive:()=>void; ko:boolean; ws:ReturnType<typeof useWorkspaceState>; data:ReturnType<typeof useAgents>;
   current:RepoState; open:(path:string,agent?:Agent,changes?:boolean)=>void;
   parallel:()=>void; newChat:()=>void; editor:()=>void; launch:(id:AgentPresetId)=>void;
@@ -23,27 +23,11 @@ export type HubProps = {
   pick:(tree:Tree,target?:string,file?:string)=>void; ordersFirst:boolean;
 };
 
-export function AgentHub({page,env,home,computers,requested,blocked,desktop,toggleLive,ko,ws,data,current,open,parallel,newChat,editor,launch,workflow,groups,compare,pick,ordersFirst}:HubProps) {
+export function AgentHub({fleetState,page,env,home,computers,blocked,desktop,toggleLive,ko,ws,data,current,open,parallel,newChat,editor,launch,workflow,groups,compare,pick,ordersFirst}:HubProps) {
   const t = (en:string,kr:string)=>ko ? kr : en;
   const work=useWork();
   const simple=work.basic;
-  const [reload,reloadFleet]=useState(0);
-  const [machines,setMachines]=useState<Machine[]>([]);
-  useEffect(()=>{
-    if (!window.ide.computer) return;
-    let live=true;
-    let timer:ReturnType<typeof setTimeout>;
-    async function load() {
-      try {
-        const fleet=await rpc<Fleet>("list");
-        if (!live) return;
-        setMachines(fleet.machines);
-        if (fleet.machines.length) timer=setTimeout(load,15000);
-      } catch { if (live) setMachines([]); } // Live view handles optional Docker setup.
-    }
-    void load();
-    return ()=>{live=false;clearTimeout(timer);};
-  },[reload]);
+  const machines=fleetState.fleet?.machines ?? [];
   const {agents,inbox,trees,risks,scans,now} = data;
   const [tab,setTab] = useState<"all"|"inbox"|"changes"|"history"|"usage">("all");
   const [query,setQuery] = useState("");
@@ -126,8 +110,8 @@ export function AgentHub({page,env,home,computers,requested,blocked,desktop,togg
   return <section className="agent-hub">
     {simple ? <>
       {ws.bannerError && <button className="error-banner" onClick={()=>ws.setBannerError(null)}>{ws.bannerError} ×</button>}
-      <Home {...{ko,data,desktops,labels,open,pick,ws,current,page,env,home,computers,requested,blocked,ordersFirst,parallel,groups,compare,editBrief,toggleLive}}
-        stop={setConfirm} review={m=>desktop({op:"review",id:m.id,path:m.path})}/>
+      <Home {...{fleetState,ko,data,labels,open,pick,ws,current,page,env,home,computers,blocked,ordersFirst,parallel,groups,compare,editBrief,toggleLive}}
+        stop={setConfirm}/>
       {error && <p role="alert">{error}</p>}
     </> : <div className="ah-inner">
       <header>
@@ -146,7 +130,7 @@ export function AgentHub({page,env,home,computers,requested,blocked,desktop,togg
         <ContinueWork ko={ko} repos={ws.repos} active={ws.activeWorktreePath}/>
         <button onClick={editBrief}>{t("Project brief","프로젝트 지침")} {ws.ledger.briefs[current.path]?.enabled ? " · ON" : ""}</button>
         <button onClick={()=>parallel()} disabled={!current.isGit && !ordersFirst}>{t("Run in parallel","병렬 실행")}</button>
-        <button title={t("Refresh changes","변경 새로고침")} disabled={data.scanning} onClick={()=>{data.refresh();reloadFleet(n=>n+1);}}><RefreshCw size={14}/></button>
+        <button title={t("Refresh changes","변경 새로고침")} disabled={data.scanning} onClick={()=>{data.refresh();void fleetState.refresh();}}><RefreshCw size={14}/></button>
       </div>
       <nav>{([["all",t("Sessions","세션")+" "+(agents.length+desktops.length)],["inbox",t("Inbox","확인 필요")+" "+count],
         ["changes",t("Review & merge","변경·병합")],["history",t("Timeline","이력")],["usage",t("Usage","사용량")]] as const)

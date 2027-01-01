@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FanoutGroup } from "../../../shared/fanout";
 import { applySelection, combine, readable } from "../../../shared/selectiveMerge";
 import { threeWay, toggleSafe, type MergeReview } from "../../../shared/threeWay";
@@ -43,6 +43,7 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
   const [notice, setNotice] = useState("");
   const [report, setReport] = useState("");
   const [recovery, setRecovery] = useState<string | null>(null);
+  const commandEdited=useRef(false);
   const [checking, setChecking] = useState(false);
   const clear = () => {
     setSaved(undefined);
@@ -99,15 +100,16 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
     if(path && source!==target) void inspect();
   },[path]);
   useEffect(()=>{
-    if(!target || command || !preview) return;
+    if(!target || !preview) return;
+    commandEdited.current=false;
     let live=true;
     void window.ide.listTasks(target).then(tasks=>{
       const choice=tasks.find(o=>/^(?:(?:cargo|make) )?test$/i.test(o.name)) ??
         tasks.find(o=>/^(?:(?:cargo|make) )?(check|build)$/i.test(o.name));
-      if(live && choice) onCommand(choice.command);
+      if(live && !commandEdited.current && (!command || (/^(npm|bun|pnpm|yarn) run [a-z0-9:_-]+$/i.test(command) && !tasks.some(o=>o.command===command)))) onCommand(choice?.command ?? "");
     }).catch(()=>{});
     return ()=>{live=false;};
-  },[target,preview,command]);
+  },[target,preview]);
 
   const save = async (verify = false) => {
     if (!review || busy) return;
@@ -241,7 +243,7 @@ export function SelectiveMerge({ group, initialSource, initialTarget, initialFil
         <label className="compare-check-bar">
           {t("Check command", "검사 명령")}
           <input className="compare-check-input" value={command} disabled={busy}
-            spellCheck={false} onChange={e => onCommand(e.target.value)} />
+            spellCheck={false} onChange={e => {commandEdited.current=true;onCommand(e.target.value);}} />
         </label>
         <small>{t("Run a trusted command in the target. Failure restores only this file, unless it changed during the check.",
           "대상에서 신뢰하는 명령만 실행하세요. 실패하면 이 파일만 복원합니다. 검사 중 추가 수정은 덮어쓰지 않습니다.")}</small>

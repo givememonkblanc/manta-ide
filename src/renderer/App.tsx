@@ -41,6 +41,7 @@ import "./styles/studio.css";
 import { forWorkspace, recordApplication } from "../shared/handoff";
 import { WorkContext } from "./features/studio/Work";
 import { invalidateCheck, lastCommand, recordCheck } from "./features/studio/checkHistory";
+import { useFleet } from "./features/computers/useFleet";
 import { Computers, type DesktopRequest } from "./features/computers/Computers";
 import { AgentHub } from "./features/agents/AgentHub";
 import { useAgents } from "./features/agents/useAgents";
@@ -222,6 +223,7 @@ export function App() {
   const showWork=(history=false)=>{
     if(hub || canLeave()){setLive(false);setOverview(true);setHistoryOpen(history);}
   };
+  const fleetState=useFleet(hub && !!window.ide.computer,live);
   const agents = useAgents(ws,chat.threads,hub);
   useEffect(()=>window.ide.onChatEvent(e=>{
     if (e.type==="turn-done" && e.thread?.mode==="build") invalidateCheck(e.thread.worktreePath);
@@ -505,11 +507,11 @@ export function App() {
           {ws.bannerError && <p role="alert">{ws.bannerError}</p>}
         </div>
       </div></section>}
-      {hub && live && !basic && currentRepo && <Computers request={desktopRequest} consumed={()=>requestDesktop(undefined)} key={"live:"+space.id} space={space.id} {...{ws,ko,editor}}/>}
-      {hub && (!live || basic) && currentRepo && <AgentHub
+      {hub && live && !basic && currentRepo && <Computers fleetState={fleetState} request={desktopRequest} consumed={()=>requestDesktop(undefined)} key={"live:"+space.id} space={space.id} {...{ws,ko,editor}}/>}
+      {hub && (!live || basic) && currentRepo && <AgentHub fleetState={fleetState}
         page={live?"live":historyOpen?"history":"work"} env={()=>setEnvOpen(true)} home={()=>showWork()}
-        computers={live && window.ide.computer ? <Computers request={desktopRequest} consumed={()=>requestDesktop(undefined)} key={"live:"+space.id} space={space.id} {...{ws,ko,editor}}/> : null}
-        requested={!!desktopRequest} blocked={scheduled} desktop={startDesktop} toggleLive={toggleLive} key={"agents:"+space.id} {...{ko,ws,ordersFirst,editor}} data={agents} current={currentRepo}
+        computers={live && window.ide.computer ? <Computers fleetState={fleetState} root={currentRepo.path} request={desktopRequest} consumed={()=>requestDesktop(undefined)} key={"live:"+space.id} space={space.id} {...{ws,ko,editor}}/> : null}
+        blocked={scheduled} desktop={startDesktop} toggleLive={toggleLive} key={"agents:"+space.id} {...{ko,ws,ordersFirst,editor}} data={agents} current={currentRepo}
         groups={fanoutGroups} parallel={()=>parallel()} compare={setCompareKey} pick={(tree,target,file)=>{setPickCommand(target?lastCommand(target):"");setSelection({tree,target,file});}}
         workflow={()=>setFlowSignal(n=>n+1)}
         newChat={()=>{editor();setStageMode("chat");void chat.createThread().catch(e=>ws.setBannerError(String(e)));}}

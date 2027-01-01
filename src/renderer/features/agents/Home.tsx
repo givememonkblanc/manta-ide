@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { ChevronRight, GitCompareArrows, MonitorPlay, MessageSquare, TerminalSquare } from "lucide-react";
+import { ChevronRight, GitCompareArrows, MessageSquare, TerminalSquare } from "lucide-react";
 import { Compose } from "./Compose";
 import { Records } from "./Records";
 import type { Agent, State, Overlap } from "./model";
-import type { Machine } from "../computers/model";
 import type { HubProps } from "./AgentHub";
 import { Sheet } from "../desk/DeskRail";
 import { useWork } from "../studio/Work";
@@ -11,18 +10,18 @@ import { SafePanel } from "../studio/SafePanel";
 import { readCopy, resolved, saveCopy, type WorkCopy } from "./workPlan";
 
 export type DeskProps=Omit<HubProps,"desktop"|"workflow"|"launch"|"editor"|"newChat"> & {
-  desktops:Machine[]; labels:Record<State,string>; editBrief:()=>void;
-  stop:(a:Agent)=>void;review:(m:Machine)=>void;
+  labels:Record<State,string>; editBrief:()=>void;
+  stop:(a:Agent)=>void;
 };
 
 export function Home(props:DeskProps){
-  const {ko,page,home,ws,current,data,open,labels,stop,desktops,review,requested,computers,pick,compare,groups,blocked,ordersFirst}=props;
+  const {ko,page,home,ws,current,data,open,labels,stop,computers,pick,compare,groups,blocked,ordersFirst}=props;
   const t=(en:string,kr:string)=>ko?kr:en;
   const {items,acceptedFiles,inspect}=useWork();
   const [focus,select]=useState("");
   const [busy,lock]=useState(false);
   const [more,expand]=useState(false);
-  const [remote,show]=useState(false);
+
   const [hidden,hide]=useState<Overlap[]>([]);
   const {agents,inbox,risks,trees}=data;
   const project=trees.filter(w=>w.repo.path===current.path);
@@ -35,7 +34,7 @@ export function Home(props:DeskProps){
   const active=local.filter(a=>["running","question","approval"].includes(a.state) || (a.kind==="terminal" && a.state==="idle"));
   const live=page==="live";
   const history=page==="history";
-  useEffect(()=>{if(requested)show(true);},[requested]);
+
   useEffect(()=>{expand(false);search("");select("");},[current.path,page]);
   // Finishing a check clears its next action. A later restore can bring
   // the same two branches back into the scan without undoing a file pick.
@@ -75,7 +74,7 @@ export function Home(props:DeskProps){
     (data.scans.some(s=>s.tree.path===w.path && s.files.length) || (byPath(w.path) && !local.some(a=>a.path===w.path))));
   const overlaps=risks.filter(r=>paths.has(r.trees[0].path) && !hidden.includes(r));
   const record=(copy:WorkCopy)=>ws.setLedger(prev=>saveCopy(prev,copy));
-  const grid=live && (requested || remote) && computers;
+  const grid=live && computers;
   return <>
     <div className={"ah-inner home work-desk"+(grid?" with-grid":"")}>
       <header>
@@ -84,7 +83,7 @@ export function Home(props:DeskProps){
           onChange={e=>ws.setActiveWorktreePath(ws.repos.find(r=>r.path===e.target.value)?.worktrees.find(w=>w.isMain)?.path ?? e.target.value)}>
           {ws.repos.map(r=><option key={r.path} value={r.path}>{r.name}</option>)}
         </select>
-        {live && computers && <button aria-pressed={!!grid} onClick={()=>show(!remote)}><MonitorPlay size={15}/>{t("Computers","독립 컴퓨터")} · {desktops.filter(m=>paths.has(m.path)).length}</button>}
+        {live && !!active.length && <small>{t("Local sessions","로컬 세션")} · {active.length}</small>}
         {history && <input type="search" value={query} onChange={e=>search(e.target.value)} placeholder={t("Search history","작업·AI·파일 검색")}/>}
       </header>
       <div hidden={page!=="work"}><Compose key={current.path} {...props}/></div>
@@ -93,7 +92,6 @@ export function Home(props:DeskProps){
           {!!active.length && <section className="home-list">{active.map(session)}</section>}
           {!active.length && !grid && <section className="home-empty"><h2>{t("No local AI running","실행 중인 로컬 AI가 없어요")}</h2>
             <button onClick={home}>{rows.length?t("Review my work","내 작업에서 결과 확인"):t("Start from My work","내 작업에서 시작하기")}</button></section>}
-          {!grid && desktops.filter(m=>paths.has(m.path)).map(m=><button key={m.id} onClick={()=>review(m)}>{m.name} · {m.state} ↗</button>)}
         </>:<>
           {overlaps.map(({file,trees:affected})=><div className="ah-row" key={file}>
             <GitCompareArrows size={16}/><strong>{t("Shared file","여러 AI가 수정한 파일")} · {file}</strong>

@@ -137,9 +137,45 @@ pub fn write_file_safe(wt: &str, rel: &str, content: &str) -> Result<(), String>
     fs::write(&path, content).map_err(|e| e.to_string())
 }
 
+fn package_runner(root: &Path, package: &Json, available: impl Fn(&str) -> bool) -> Option<&'static str> {
+    let managers = ["npm", "bun", "pnpm", "yarn"];
+    let declared = package.get("packageManager").and_then(Json::as_str)
+        .and_then(|v| v.split_once('@')).map(|(name, _)| name);
+    let pinned = managers.into_iter().find(|m| Some(*m) == declared).or_else(|| {
+        [("bun.lock","bun"),("bun.lockb","bun"),("pnpm-lock.yaml","pnpm"),
+         ("yarn.lock","yarn"),("package-lock.json","npm"),("npm-shrinkwrap.json","npm")]
+            .into_iter().find(|(file,_)| root.join(file).is_file()).map(|(_,m)| m)
+    });
+    match pinned {
+        Some(m) => available(m).then_some(m),
+        // Do not opt an unpinned project into pnpm/yarn: some versions
+        // install dependencies and write a lockfile before running a check.
+        None => ["npm", "bun"].into_iter().find(|m| available(m)),
+    }
+}
+
+// Only a literal, dependency-free Node check can bypass the package manager.
+// Never expand shell syntax or silently skip lifecycle hooks.
+fn node_check(package: &Json, name: &str, script: &str) -> bool {
+    if !matches!(name, "test" | "check" | "build") { return false; }
+    let Some(scripts) = package.get("scripts") else { return false };
+    if ["pre", "post"].iter().any(|p| scripts.get(&format!("{p}{name}")).is_some()) {
+        return false;
+    }
+    if script == "node --test" { return true; }
+    let Some(file) = script.strip_prefix("node --test ").or_else(|| script.strip_prefix("node --check ")) else {
+        return false;
+    };
+    file.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && file.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        && [".js",".cjs",".mjs"].iter().any(|ext| file.ends_with(ext))
+}
+
 pub fn list_tasks(wt: &str) -> Json {
     let root = Path::new(wt);
     let mut tasks = Vec::new();
+    let path = std::env::var("PATH").unwrap_or_default();
+    let available = |name: &str| crate::env::find_in_path(name, &path).is_some();
     if let Ok(raw) = fs::read_to_string(root.join("manta.json")) {
         if let Ok(parsed) = Json::parse(&raw) {
             if let Some(arr) = parsed.get("tasks").and_then(Json::as_arr) {
@@ -161,11 +197,22 @@ pub fn list_tasks(wt: &str) -> Json {
     if let Ok(raw) = fs::read_to_string(root.join("package.json")) {
         if let Ok(parsed) = Json::parse(&raw) {
             if let Some(scripts) = parsed.get("scripts").and_then(Json::as_obj) {
+                let runner = package_runner(root, &parsed, available);
+                let node = runner.is_none() && available("node");
                 for (name, val) in scripts {
                     if let Some(cmd) = val.as_str() {
                         let mut m = Json::obj();
                         m.insert("name".into(), Json::from(name.as_str()));
-                        m.insert("command".into(), Json::from(format!("bun run {name}")));
+                        if name.is_empty() || name.starts_with('-') || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b":._-".contains(&b)) {
+                            continue;
+                        }
+                        let command = match runner {
+                            Some(tool) => format!("{tool} run {name}"),
+                            None if node && node_check(&parsed, name, cmd) => cmd.to_owned(),
+                            None => continue,
+                        };
+                        m.insert("resolved".into(), Json::Bool(true));
+                        m.insert("command".into(), Json::from(command));
                         m.insert("source".into(), Json::from("package.json"));
                         m.insert("detail".into(), Json::from(cmd));
                         tasks.push(Json::Obj(m));
@@ -174,7 +221,7 @@ pub fn list_tasks(wt: &str) -> Json {
             }
         }
     }
-    if root.join("Cargo.toml").exists() {
+    if root.join("Cargo.toml").exists() && available("cargo") {
         for (name, cmd) in [("cargo check", "cargo check"), ("cargo test", "cargo test"), ("cargo build", "cargo build --release")] {
             let mut m = Json::obj();
             m.insert("name".into(), Json::from(name));
@@ -184,4 +231,29 @@ pub fn list_tasks(wt: &str) -> Json {
         }
     }
     Json::Arr(tasks)
+}
+
+#[cfg(test)]
+mod runner_tests {
+    use super::*;
+
+    #[test]
+    fn respects_project_manager_and_does_not_require_npm() {
+        let pkg = Json::parse(r#"{"packageManager":"pnpm@10"}"#).unwrap();
+        let root = Path::new("no-such-package-dir");
+        assert_eq!(package_runner(root, &pkg, |s| s=="bun"),None);
+        assert_eq!(package_runner(root, &pkg, |_| true),Some("pnpm"));
+        assert_eq!(package_runner(root, &Json::Null, |s| s=="bun"),Some("bun"));
+        assert_eq!(package_runner(root, &Json::Null, |_| false),None);
+        assert_eq!(package_runner(root, &Json::Null, |s| s=="pnpm"),None);
+    }
+
+    #[test]
+    fn standalone_node_check_preserves_hooks_and_rejects_shell_input() {
+        let pkg = Json::parse(r#"{"scripts":{"test":"node --test","prebuild":"echo before"}}"#).unwrap();
+        assert!(node_check(&pkg,"test","node --test board.test.cjs"));
+        assert!(!node_check(&pkg,"build","node --check board.cjs"));
+        assert!(!node_check(&pkg,"test","node --test a.js & echo file.js"));
+        assert!(!node_check(&pkg,"test","node --test ../other.js"));
+    }
 }

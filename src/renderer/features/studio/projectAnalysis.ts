@@ -19,14 +19,16 @@ export function profile(files:string[], manifest:string, tasks:WorkspaceTask[]) 
   const manager=typeof pkg.packageManager==="string" && /^(npm|bun|yarn|pnpm)@/.test(pkg.packageManager)
     ? pkg.packageManager.split("@")[0] : has("bun.lock") || has("bun.lockb") ? "bun" :
       has("pnpm-lock.yaml") ? "pnpm" : has("yarn.lock") ? "yarn" : "npm";
-  const normalized=tasks.map(task=>task.source==="package.json" && /^[a-z0-9:_-]+$/i.test(task.name)
+  const normalized=tasks.map(task=>!task.resolved && task.source==="package.json" && /^[a-z0-9:_-]+$/i.test(task.name)
     ? {...task, command:manager+" run "+task.name} : task);
+  const detected=tasks.find(task=>task.resolved && task.source==="package.json")?.command.split(" ")[0];
+  const packageTool=detected==="node"?undefined:detected ?? manager;
   const launch=["dev","start","serve","preview","run","make dev","make serve","make run"]
     .flatMap(name=>normalized.filter(task=>task.name===name));
   if (!launch.length && has("Cargo.toml")) launch.push({name:"cargo run",command:"cargo run",source:"cargo"});
   const tests=normalized.filter(o=>/^(?:(?:cargo|make) )?(?:test|check|build|lint|typecheck|clippy)$/i.test(o.name))
     .sort((a,b)=>Number(/test$/i.test(b.name))-Number(/test$/i.test(a.name)));
-  return {stack, invalid, install:deps.length ? manager+" install" : "", launch, tests};
+  return {stack, invalid, install:deps.length && packageTool ? packageTool+" install" : "", launch, tests};
 }
 
 export function plainOutput(output:string) {

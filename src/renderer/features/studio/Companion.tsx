@@ -55,7 +55,7 @@ export function Companion({repo,tree,ko,basic,blocked,trial,ws,threads,act,previ
   const [serverLog,setServerLog]=useState("");
   const receipt=useLastCheck(path);
   const command=custom ?? lastCommand(path);
-  const suggested=lastCommand(path) || data?.tests[0]?.command || "";
+  const suggested=data?.tests.find(o=>o.command===lastCommand(path))?.command ?? data?.tests[0]?.command ?? "";
   const action=nextAction(tree.head,receipt);
   const simple=basic && !!item;
   const status=action==="check"?t("Check changes","변경 검사"):
@@ -249,6 +249,7 @@ export function Companion({repo,tree,ko,basic,blocked,trial,ws,threads,act,previ
           {simple && <small>{path}</small>}
           <p>{blocked ? t("Use the orders menu to run tasks.","주문 메뉴에서 검사를 실행하세요.") :
             t("Only run commands you trust on this PC.","이 PC에서 실행할 명령을 확인하세요.")}</p>
+          {data && !suggested && data.stack.includes("Node.js") && <p>{t("No runnable project check found. Check your package manager or enter a command below.","실행할 수 있는 검사 스크립트가 없어요. 패키지 관리자를 확인하거나 아래에 명령을 입력하세요.")}</p>}
           {simple && suggested && <button className="work-continue" disabled={busy||blocked||!suggested.trim()}
             onClick={()=>void check(suggested)}>{t("Run check","검사 실행")} · {suggested}</button>}
           <Extra fold={simple && !!suggested} label={t("Other commands and tools","다른 명령 및 도구")}>
