@@ -427,11 +427,16 @@ export function App() {
   return (
     <WorkContext.Provider value={{
       basic,items,
+      acceptedFiles:forWorkspace(ws.ledger.acceptedFiles ?? [],space.id,agents.trees.map(w=>w.path)),
       applied:(path,entry,check)=>{
         invalidateCheck(path);
         const tree=agents.trees.find(w=>w.path===path);
         if (check && tree) recordCheck(path,tree.head,check.command,check.result);
-        ws.setLedger(l=>({...l,handoffs:recordApplication(l.handoffs ?? [],space.id,path,entry)}));
+        ws.setLedger(l=>({...l,
+          handoffs:recordApplication(l.handoffs ?? [],space.id,path,entry),
+          acceptedFiles:entry.source.kind==="tree"
+            ? recordApplication(l.acceptedFiles ?? [],space.id,path,entry) : l.acceptedFiles,
+        }));
         agents.refresh();
         void ws.refreshRepos();
       },

@@ -9,6 +9,7 @@ import { nextAction } from "../../../shared/handoff";
 type Work = {
   basic:boolean;
   items: Handoff[];
+  acceptedFiles?: Handoff[];
   applied: (path:string, entry:Application, check?:{command:string;result:CheckResult})=>void;
   inspect: (path:string,page:"checks"|"report")=>boolean;
   resume: (path:string, entry:Application)=>boolean;

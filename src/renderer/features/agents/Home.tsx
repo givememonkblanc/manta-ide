@@ -18,7 +18,7 @@ export type DeskProps=Omit<HubProps,"desktop"|"workflow"|"launch"|"editor"|"newC
 export function Home(props:DeskProps){
   const {ko,page,home,ws,current,data,open,labels,stop,desktops,review,requested,computers,pick,compare,groups,blocked,ordersFirst}=props;
   const t=(en:string,kr:string)=>ko?kr:en;
-  const {items,inspect}=useWork();
+  const {items,acceptedFiles,inspect}=useWork();
   const [focus,select]=useState("");
   const [busy,lock]=useState(false);
   const [more,expand]=useState(false);
@@ -37,14 +37,17 @@ export function Home(props:DeskProps){
   const history=page==="history";
   useEffect(()=>{if(requested)show(true);},[requested]);
   useEffect(()=>{expand(false);search("");select("");},[current.path,page]);
-  const signature=JSON.stringify(items);
+  // Finishing a check clears its next action. A later restore can bring
+  // the same two branches back into the scan without undoing a file pick.
+  const picks=[...items,...(acceptedFiles ?? [])];
+  const signature=JSON.stringify(picks);
   useEffect(()=>{
     let mounted=true;
     async function check(){
       const done:Overlap[]=[];
       for(const risk of risks.slice(0,24)){
         if(!mounted)return;
-        if(await resolved(risk,items,window.ide)) done.push(risk);
+        if(await resolved(risk,picks,window.ide)) done.push(risk);
       }
       if(mounted)hide(done);
     }

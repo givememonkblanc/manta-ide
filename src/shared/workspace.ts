@@ -113,6 +113,7 @@ export interface WorkCopy {
 export interface UiLayoutState {
   agents?: {
     copies?: WorkCopy[];
+    acceptedFiles?: import("./handoff").Handoff[];
     handoffs?: import('./handoff').Handoff[];
     desktops?: Record<string,{columns:number;order:string[];hidden:string[];split:number}>;
     briefs: Record<string,{text:string; enabled:boolean}>;

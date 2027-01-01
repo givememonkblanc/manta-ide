@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { available,resolved,saveCopy,readCopy } from "../src/renderer/features/agents/workPlan";
 import type { Overlap } from "../src/renderer/features/agents/model";
-import type { Handoff } from "../src/shared/handoff";
+import { forWorkspace, recordApplication, type Handoff } from "../src/shared/handoff";
 
 test("signed-in Codex is preferred, disconnected providers are not the default",()=>{
   const engines={codexInstalled:true,codexSignedIn:true,agyInstalled:false,opencodeInstalled:true};
@@ -33,4 +33,15 @@ test("work copy checks survive desktop restart and stay bound to one branch and 
   expect(readCopy(ledger,"/other",copy.path,copy.branch)).toBeUndefined();
   expect(readCopy(ledger,copy.root,copy.path,"fanout/other/codex")).toBeUndefined();
   expect(saveCopy(ledger,{...copy,restored:3}).copies).toHaveLength(1);
+});
+
+test("restoring the original keeps file-pick evidence scoped to the same workspace",async()=>{
+  const risk={file:"readme",trees:[{path:"source"},{path:"copy"}]} as Overlap;
+  const accepted=recordApplication([],"demo","copy",{file:risk.file,source:{kind:"tree",id:"source",name:"A"}});
+  const paths=risk.trees.map(t=>t.path);
+  const api={gitMergeBaseFile:async()=>"title\ntext\n",readFile:async(path:string)=>({
+    content:path==="source"?"new\ntext\n":"new\nother\n",truncated:false
+  })};
+  expect(await resolved(risk,forWorkspace(accepted,"demo",paths),api)).toBe(true);
+  expect(await resolved(risk,forWorkspace(accepted,"other",paths),api)).toBe(false);
 });
