@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.5.2]
+
+- Connect an AWS CLI profile and review public HTTPS releases with the Rust CLI.
+- Add private EC2 hosting, optional DNS and certificate provisioning, boot recovery and PostgreSQL snapshot operations.
+- Keep local and SSH deployments available alongside the opt-in AWS flow.
+
 ## [0.5.1]
 
 - Suggest an environment from project files, check an existing Linux SSH destination and approve a specific bundle.

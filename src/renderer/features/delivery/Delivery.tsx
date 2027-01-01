@@ -38,7 +38,7 @@ function Journey({current,ws,ko,page,open,data,pick,intent,consumed}: Props) {
   const isolated = !!tree && !tree.isMain && tree.path !== main?.path;
   const plan = s.plan;
   const busy = s.phase === "running" || s.loading || !!s.cloudBusy;
-  const savedCloud = ws.ledger.cloudTargets?.[s.path];
+  const savedCloud = ws.ledger.cloudTargets?.[s.path] ?? ws.ledger.awsTargets?.[s.path];
   const cloudOpen = !!api.cloud && (s.cloudOpen ?? !!savedCloud);
   const operating = ["live","incident","restored"].includes(s.phase);
   const labels: Record<Step,string> = {

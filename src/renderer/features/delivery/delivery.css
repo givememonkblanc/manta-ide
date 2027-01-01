@@ -46,3 +46,16 @@
 .dl-cloud pre { background:var(--canvas); max-height:120px; overflow:auto; font-size:12px; padding:10px; border-radius:6px; }
 .dl-cloud p { font-size:12px; }
 .dl-cloud button { overflow-wrap:anywhere; white-space:normal; }
+
+.dl-cloud button[aria-pressed=true] { border-color:var(--primary-text); color:var(--primary-text); background:var(--primary-soft); }
+.dl-managed, .dl-managed [role=status], .dl-aws-review { display:grid; min-width:0; gap:10px; }
+.dl-managed fieldset { min-width:0; }
+.dl-managed select { max-width:100%; }
+.dl-managed code, .dl-managed strong { overflow-wrap:anywhere; }
+.dl-managed [role=status], .dl-aws-review { padding:12px; border:1px solid var(--hairline); border-radius:10px; background:var(--canvas); }
+
+.dl-managed label.dl-postgres { display:flex; gap:8px; align-items:center; color:var(--ink); }
+.dl-managed .dl-postgres input { margin:0; accent-color:var(--primary-text); }
+.dl-managed .dl-aws-review p, .dl-managed p, .dl-managed pre { margin:0; }
+.dl-managed pre { padding:8px 12px; background:var(--surface-2); }
+.dl-managed .dl-line select { min-width:0; flex:1; }

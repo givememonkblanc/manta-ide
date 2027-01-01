@@ -319,6 +319,30 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
             require_worktree(st, s(0))?;
             Json::parse(&crate::docs::manta(s(0), &["delivery"])?)
         }
+        "aws" => {
+            require_worktree(st, s(0))?;
+            let op = s(1);
+            if !matches!(op, "connect" | "login" | "plan" | "apply" | "status" | "backup" | "restore-plan" | "restore") {
+                return Err("Unsupported AWS request".into());
+            }
+            let target = args.get(2).ok_or("Missing AWS settings")?;
+            let mut argv = vec!["aws", op];
+            for (key, flag) in [("profile","--profile"), ("name","--name"), ("kind","--kind"),
+                ("domain","--domain"), ("folder","--folder"), ("probe","--probe"),
+                ("internal","--internal"), ("account","--account"), ("approve","--approve"),
+                ("backupId","--backup-id")] {
+                if let Some(v) = target.get(key).and_then(Json::as_str) {
+                    if v.is_empty() || v.starts_with('-') || v.len() > 512 {
+                        return Err(format!("Invalid {key}"));
+                    }
+                    argv.extend([flag, v]);
+                }
+            }
+            if target.get("postgres").and_then(Json::as_str) == Some("yes") {
+                argv.push("--postgres");
+            }
+            Json::parse(&crate::docs::manta(s(0), &argv)?)
+        }
         "cloud" => {
             require_worktree(st, s(0))?;
             let op = s(1);

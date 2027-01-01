@@ -27,7 +27,7 @@ pub(crate) fn manta(worktree: &str, args: &[&str]) -> Result<String, String> {
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
         // An older CLI has no `docs` command.
-        if args.first() == Some(&"cloud") {
+        if matches!(args.first(), Some(&"cloud" | &"aws")) {
             return Err(if err.is_empty() { "Manta cloud failed".into() } else { err.chars().take(500).collect() });
         }
         return Err(if err.contains("unrecognized subcommand") || err.contains("unexpected argument") {

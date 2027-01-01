@@ -33,6 +33,12 @@
 
 ---
 
+## Create on AWS (preview)
+
+Open **My work → From brief to launch → Suggested environment → Set up deployment → Create on AWS**. Install [AWS CLI v2](https://aws.amazon.com/cli/), sign in or connect a named profile, and review the account and region. Run all checks and approve the billable resources and files. CloudFormation runs independently after submission. Use **AWS status** to check progress on reopening.
+
+A private EC2 server behind CloudFront gets a public HTTPS address. Choose an unused hostname in a delegated public Route 53 zone for custom DNS and ACM. Docker services can request a new RDS PostgreSQL instance with seven days of automatic backups. Pause writes before snapshot recovery. The original DB remains billable. See [costs, required permissions, retention and cleanup](https://github.com/givememonkblanc/manta/blob/main/docs/managed-aws.md).
+
 ## Managed SSH deployments
 
 Open **My work → From brief to launch → Suggested environment**. Pick a local trial or your own Linux account with Python 3.10+, verified SSH keys and processes that survive logout. Docker services also require access to the engine. Check the connection and review the file list after QA. The selected bundle and destination are pinned by digest. Windows packages include the [official Python 3.14.11 embeddable runtime](https://www.python.org/downloads/release/python-31411/) and its license for local trials.

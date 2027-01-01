@@ -84,6 +84,7 @@ pub fn render_bridge_js(token: &str) -> String {
     listDir: (w, rel) => call("listDir", [w, rel || ""]),
     listAllFiles: (w) => call("listAllFiles", [w]),
     searchFiles: (w, q) => call("searchFiles", [w, q]),
+    aws: (w, op, target) => call("aws", [w, op, target]),
     cloudHosts: () => call("cloudHosts", []),
     cloud: (w, op, target) => call("cloud", [w, op, target]),
     deliveryPlan: (w) => call("deliveryPlan", [w]),
