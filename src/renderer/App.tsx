@@ -705,7 +705,7 @@ export function App() {
             onAddRepo={handleAddRepo}
             openingFolder={ws.openingFolder}
             lang={lang}
-            onOpenTerminal={(preset) => { setStageMode("terminal"); void ws.spawnPreset(preset); }}
+            onOpenTerminal={(preset) => { if(preset==="team")return; setStageMode("terminal"); void ws.spawnPreset(preset); }}
           />
         </div>
         <div style={{ display: stageMode === "terminal" ? "flex" : "none", flex: 1, minHeight: 0, flexDirection: "column" }}>

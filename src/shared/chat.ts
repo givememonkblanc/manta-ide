@@ -9,7 +9,8 @@ export type ChatBackendId =
   | "claude"
   | "codex"
   | "agy"
-  | "opencode";
+  | "opencode"
+  | "team";
 /**
  * What the agent may do without asking. Chosen when the conversation is created and fixed after
  * its first message.

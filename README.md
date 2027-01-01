@@ -160,6 +160,11 @@ Switch between **Basic** and **Advanced** in the top bar. Basic simplifies proje
 
 ## Manage multiple agents
 
+For one coding goal, open a trusted, clean Git project in the native desktop app with Codex signed in and OpenCode configured. In **My work**, select **Auto team** and choose **Start team**. Codex assigns two complementary tasks. The agents take turns in one new worktree. The second sees the first agent's changes and report. Expand **Team activity** to inspect each step.
+
+Manta runs the detected project test on this PC. A fresh read-only Codex session checks the original request, files and test evidence. The team can correct and recheck up to twice. Missing tests, unresolved failures and interrupted runs need review. A worktree separates edits but does not sandbox commands. Check the result before applying it. Use the same card for clarifications and a new card for a different goal.
+
+
 Basic mode starts in **My work**. Choose **New task** to select a project and chat with one AI or divide work among several. Active sessions and changes to review appear in one list. Find safe development and automation under **Tools**.
 
 Open **Manage all agents** for search, history and usage. Advanced mode starts in the IDE.

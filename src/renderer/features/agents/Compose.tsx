@@ -24,7 +24,9 @@ export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,paral
   const single=separate && choices.length===1;
   if(single) choices.push({...choices[0],id:choices[0].id+"-2",label:choices[0].label+" 2"});
   const selected=choices.filter((a,i)=>ids?ids.includes(a.id):i===0);
-  const agents=separate?selected:selected.slice(0,1);
+  const teamReady=separate && typeof window!=="undefined" && window.ide?.capabilities?.directAgents && choices.some(a=>a.id==="codex") && choices.some(a=>a.id==="opencode");
+  const team=!!teamReady && ids?.[0]==="team";
+  const agents=team?[{id:"team",target:"team",label:"Codex + OpenCode",kind:"chat" as const}]:separate?selected:selected.slice(0,1);
   const occupied=data.agents.some(a=>a.path===base?.path && a.engine!=="shell" &&
     (a.state==="running" || (a.kind==="terminal" && ["approval","question","idle"].includes(a.state))));
   useEffect(()=>{
@@ -78,7 +80,9 @@ export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,paral
     </div>
     <textarea rows={3} disabled={busy} aria-label={t("Task","맡길 작업")} value={prompt} placeholder={t("Describe the result you want…","예) 로그인 오류를 고치고, 테스트 결과와 달라진 점을 알려 줘.")} onChange={e=>write(e.target.value)}/>
     <div className="work-actions">
-      {choices.map(a=><button key={a.id} disabled={busy} aria-pressed={agents.includes(a)} onClick={()=>choose(!separate?[a.id]:agents.includes(a)?
+      {teamReady && <button disabled={busy} aria-pressed={!!team} onClick={()=>choose(team?undefined:["team"])}>
+        {team && <Check size={14}/>}{t("Auto team","자동 협업")}</button>}
+      {choices.map(a=><button key={a.id} disabled={busy} aria-pressed={agents.includes(a)} onClick={()=>choose(team || !separate?[a.id]:agents.includes(a)?
         agents.filter(x=>x!==a).map(x=>x.id):[...agents.map(x=>x.id),a.id])}>{agents.includes(a)&&<Check size={14}/>}{single && a===choices[1] && !agents.includes(a)?t("+ Split roles","+ 역할 나누기"):a.label}</button>)}
       {!loading&&<button className="connect-agent" onClick={env}><Plus size={15}/>{t("Connect AI","AI 연결")}</button>}
       <small>{loading?t("Checking AI…","AI 확인 중…"):!agents.length && (choices.length?t("Select an AI","AI를 선택하세요"):t("Connect an agent to run this task.","작업을 시작하려면 AI를 연결하세요."))}</small>
@@ -91,11 +95,11 @@ export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,paral
         <option value="copy">{t("Separate copies","작업본에서")}</option>
         <option value="direct">{t("In place","원본에서")}</option>
       </select>}
-      <small>{separate?t("Review changes before applying.","작업본에서 진행하고 검토 후 반영합니다."):
+      <small>{team?t("Codex + OpenCode · One copy, project tests and up to 2 fixes. Use trusted projects only.","Codex + OpenCode가 작업본 하나에서 분담하고 테스트 후 최대 2회 수정합니다. 신뢰하는 프로젝트에서만 실행하세요."):separate?t("Review changes before applying.","작업본에서 진행하고 검토 후 반영합니다."):
         occupied?t("Working in this folder. Follow up below when the agent replies.","이 폴더에서 작업 중입니다. 답변이 오면 아래에서 추가 요청을 보내세요."):
         t("This agent may edit files in this folder.","선택한 AI가 이 폴더의 파일을 직접 수정할 수 있어요.")}</small>
       <button className="ah-primary" disabled={!prompt.trim() || !agents.length || busy || (!separate && occupied)} onClick={()=>void start()}>
-        {busy?t("Starting…","준비 중…"):agents.length>1?agents.length+t(" AIs · Start","개 AI로 시작"):t("Assign task","맡기기")}<ArrowUpRight size={15}/></button></footer>
+        {busy?t("Starting…","준비 중…"):team?t("Start team","함께 맡기기"):agents.length>1?agents.length+t(" AIs · Start","개 AI로 시작"):t("Assign task","맡기기")}<ArrowUpRight size={15}/></button></footer>
     {current.isGit && !!base.dirtyCount && <button className="original-changes" onClick={()=>open(base.path,undefined,true)}>
       <GitCompare size={16}/>{t("Review original changes","원본 변경 확인")} ({base.dirtyCount})<ChevronRight size={15}/></button>}
     {current.isGit && prompt.trim() && typeof window !== "undefined" && window.ide?.deliveryPlan &&

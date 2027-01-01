@@ -4,6 +4,8 @@
 //! conversation memory survives within a session), streams `agent_message_chunk` text deltas and
 //! `tool_call` / `tool_call_update` cards, and cleanly disposes child processes on cancel/delete/exit.
 
+mod team;
+
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -67,6 +69,7 @@ struct ChatThread {
 struct AcpTurn {
     process: Mutex<Option<Arc<Mutex<Child>>>>,
     stopped: std::sync::atomic::AtomicBool,
+    timed_out: std::sync::atomic::AtomicBool,
 }
 
 impl AcpTurn {
@@ -630,7 +633,7 @@ impl ChatManager {
         if let Some(t) = guard.get_mut(thread_id) {
             // The permission mode belongs to the session: it is chosen before the first message
             // and cannot be changed afterwards.
-            if t.messages.is_empty() && matches!(mode, "plan" | "build" | "yolo") {
+            if t.backend != team::ID && t.messages.is_empty() && matches!(mode, "plan" | "build" | "yolo") {
                 t.mode = mode.to_string();
             }
             let snap = thread_to_json(t);
@@ -720,7 +723,15 @@ impl ChatManager {
         let ai_id = self.next_id("msg");
         let (worktree, backend, mode, snap, resume) = {
             let mut guard = self.threads.lock().unwrap();
-            let t = guard.get_mut(thread_id).ok_or("Unknown chat thread")?;
+            let current = guard.get(thread_id).ok_or("Unknown chat thread")?;
+            if current.backend == team::ID && current.mode != "build" {
+                return Err("Team work requires build mode".into());
+            }
+            if guard.values().any(|other| other.busy && other.worktree_path == current.worktree_path
+                && (current.backend == team::ID || other.backend == team::ID)) {
+                return Err("This team worktree is already in use".into());
+            }
+            let t = guard.get_mut(thread_id).unwrap();
             if t.busy {
                 return Err("Thread is already generating a response".to_string());
             }
@@ -821,7 +832,11 @@ impl ChatManager {
                 }
             };
 
-            let res = if backend == "manta-codex" {
+            let res = if backend == team::ID {
+                let requests: Vec<String> = threads.lock().unwrap().get(&tid).into_iter()
+                    .flat_map(|t| &t.messages).filter(|m| m.role == "user").map(|m| m.content.clone()).collect();
+                team::run(&worktree, &tid, &turn, &requests, &prompt, emit_delta, emit_tool)
+            } else if backend == "manta-codex" {
                 run_codex_oneshot(&mode, &worktree, &prompt, &tid, &active_oneshot, emit_delta, emit_tool)
             } else if let Some(cli) = DirectCli::for_backend(&backend) {
                 run_direct_cli_turn(
@@ -854,7 +869,9 @@ impl ChatManager {
             };
 
             acp_turns.lock().unwrap().remove(&tid);
-            let res = if turn.stopped() { Err("Task stopped by user".to_string()) } else { res };
+            let res = if turn.timed_out.load(std::sync::atomic::Ordering::Acquire) {
+                Err("Team timed out before verification completed".into())
+            } else if turn.stopped() { Err("Task stopped by user".to_string()) } else { res };
             active_oneshot.lock().unwrap().remove(&tid);
             let final_snap = {
                 let mut guard = threads.lock().unwrap();
@@ -1383,14 +1400,14 @@ fn run_direct_cli_turn(
     let mut produced = false;
     let first = direct_cli_attempt(
         cli, mode, cwd, prompt, tid, active_oneshot, resume.as_deref(),
-        &mut on_session, &mut on_delta, &mut on_tool_call, &mut produced,
+        &mut on_session, &mut on_delta, &mut on_tool_call, &mut produced, None,
     );
     // A stale id (session deleted, CLI reinstalled) fails before any output. Start over once.
     if first.is_err() && resume.is_some() && !produced {
         on_delta(RESUME_FAILED_NOTE);
         return direct_cli_attempt(
             cli, mode, cwd, prompt, tid, active_oneshot, None,
-            &mut on_session, &mut on_delta, &mut on_tool_call, &mut produced,
+            &mut on_session, &mut on_delta, &mut on_tool_call, &mut produced, None,
         );
     }
     first
@@ -1409,6 +1426,7 @@ fn direct_cli_attempt(
     on_delta: &mut dyn FnMut(&str),
     on_tool_call: &mut dyn FnMut(ChatToolCall),
     produced: &mut bool,
+    turn: Option<&AcpTurn>,
 ) -> Result<(), String> {
     let program = crate::terminal::resolve_cli_path(cli.program());
     let mut command = Command::new(&program);
@@ -1444,6 +1462,7 @@ fn direct_cli_attempt(
         });
     }
     let child_arc = Arc::new(Mutex::new(child));
+    if let Some(turn) = turn { turn.attach(&child_arc)?; }
     active_oneshot.lock().unwrap().insert(tid.to_string(), Arc::clone(&child_arc));
 
     let mut failure: Option<String> = None;
@@ -1646,7 +1665,12 @@ fn save_threads(path: &Path, threads: &BTreeMap<String, ChatThread>) {
         .map(|t| {
             let mut copy = t.clone();
             let skip = copy.messages.len().saturating_sub(MAX_SAVED_MESSAGES);
-            copy.messages.drain(..skip);
+            if copy.backend == team::ID && skip > 0 {
+                // Always retain the first request even after a restart.
+                copy.messages.drain(2..skip + 2);
+            } else {
+                copy.messages.drain(..skip);
+            }
             thread_to_json(&copy)
         })
         .collect();
@@ -1682,7 +1706,11 @@ fn load_threads(path: &Path) -> BTreeMap<String, ChatThread> {
                 let g = |k: &str| m.get(k).and_then(Json::as_str).unwrap_or("").to_string();
                 let interrupted = m.get("streaming").and_then(Json::as_bool).unwrap_or(false);
                 let mut content = g("content");
-                let error = m.get("error").and_then(Json::as_str).map(str::to_string);
+                let error = if interrupted && str_of("backend") == team::ID {
+                    Some("Interrupted before verification completed".into())
+                } else {
+                    m.get("error").and_then(Json::as_str).map(str::to_string)
+                };
                 if interrupted {
                     // A note in the text, not `error`: the UI treats `error` as a login problem.
                     if !content.is_empty() {

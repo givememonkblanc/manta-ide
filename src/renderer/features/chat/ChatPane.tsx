@@ -72,6 +72,7 @@ const DIRECT_BACKENDS: Array<{ id: ChatBackendId; label: string }> = [
 
 /** Name shown for an engine, so `manta·codex` (through Manta) and `Codex` (direct) stay distinct. */
 function backendLabel(id: ChatBackendId): string {
+  if(id==="team") return "Codex + OpenCode";
   return [...MANTA_BACKENDS, ...DIRECT_BACKENDS].find((b) => b.id === id)?.label ?? id;
 }
 
@@ -167,6 +168,7 @@ export function ChatPane({
   // Which account or model the selected engine will use, shown next to the engine picker.
   const engineStatus: { text: string; ok: boolean } | null = !modelInfo
     ? null
+    : backend === "team" ? null
     : backend === "manta-native"
       ? modelInfo.connected
         ? {
@@ -388,7 +390,7 @@ export function ChatPane({
         <button
           className="icon-btn split-toggle"
           // A new chat never inherits "run without approval" from the previous one.
-          onClick={() => onCreateThread(recommended && (!manual.current || engineStatus?.ok===false) ? recommended : backend, mode === "yolo" ? "build" : mode)}
+          onClick={() => onCreateThread(recommended && (!manual.current || engineStatus?.ok===false) ? recommended : backend==="team"?"codex":backend, mode === "yolo" ? "build" : mode)}
           title={s.newChat}
         >
           <Plus size={13} />
@@ -460,7 +462,7 @@ export function ChatPane({
                         {recommended==="codex" && backend!=="codex" && <button className="preset-btn" onClick={()=>onCreateThread("codex","plan")}>
                           {ko?"Codex로 새 채팅":"New Codex chat"}</button>}
                       </div>}
-                    {m.error && onOpenTerminal && (
+                    {m.error && activeThread.backend!=="team" && onOpenTerminal && (
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
                         <button
                           type="button"

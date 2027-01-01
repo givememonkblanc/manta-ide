@@ -53,6 +53,10 @@ pub fn tail_lossy(bytes: &[u8], max: usize) -> String {
 }
 
 pub fn run_check(worktree: &str, command: &str, timeout: Duration) -> Result<CheckResult, String> {
+    run_interruptible(worktree, command, timeout, || false)
+}
+
+pub fn run_interruptible(worktree: &str, command: &str, timeout: Duration, stopped: impl Fn() -> bool) -> Result<CheckResult, String> {
     if command.trim().is_empty() {
         return Err("Empty check command".into());
     }
@@ -104,7 +108,7 @@ pub fn run_check(worktree: &str, command: &str, timeout: Duration) -> Result<Che
             Ok(None) => {}
             Err(e) => return Err(e.to_string()),
         }
-        if started.elapsed() >= timeout {
+        if stopped() || started.elapsed() >= timeout {
             timed_out = true;
             #[cfg(unix)]
             unsafe {

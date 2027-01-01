@@ -1,4 +1,4 @@
-import { TaskResult } from "./TaskResult";
+import { TaskResult, teamStep } from "./TaskResult";
 import { Delivery } from "../delivery/Delivery";
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Search, MonitorPlay, ChevronRight, GitCompareArrows, MessageSquare, TerminalSquare } from "lucide-react";
@@ -83,7 +83,7 @@ export function Home(props:DeskProps){
     const status=stopped?t("Stopped","중지됨"):a.state==="review"?(unread?t("Review result","결과 확인"):t("Reviewed","확인 완료")):labels[a.state];
     const engine=copy?.label || ({codex:"Codex",agy:"Antigravity",claude:"Claude Code",opencode:"OpenCode"} as Record<string,string>)[a.engine] || a.engine;
     const openDetail=()=>open(a.path,a);
-    const detail=stopped?t("Check changes before continuing","변경을 확인하고 이어서 요청하세요"):["build","plan","yolo"].includes(a.detail)?t("Waiting for response","응답 대기 중"):
+    const detail=thread?.backend==="team" && thread.busy?teamStep(a.detail,ko):stopped?t("Check changes before continuing","변경을 확인하고 이어서 요청하세요"):["build","plan","yolo"].includes(a.detail)?t("Waiting for response","응답 대기 중"):
       ["command_execution","run_command"].includes(a.detail)?t("Running a command","명령 실행 중"):a.detail;
     const otherRunning=agents.some(other=>other.path===a.path && other.key!==a.key && other.engine!=="shell" && working(other));
     const canStop=working(a) || (a.kind==="terminal" && active.includes(a));
