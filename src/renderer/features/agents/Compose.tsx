@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowUpRight, GitBranch, Settings2 } from "lucide-react";
+import { ArrowUpRight, GitBranch, Settings2, GitCompare, Plus, SquarePen, Check, ChevronRight } from "lucide-react";
 import { fanoutBranch, uniqueGroupName } from "../../../shared/fanout";
 import { runFanout } from "../fanout/runFanout";
 import { sharedContext } from "./model";
@@ -60,20 +60,24 @@ export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,paral
     finally{try{await ws.refreshRepos();data.refresh();}finally{lock(false);}}
   }
   return <section className="work-compose">
-    <textarea rows={3} disabled={busy} aria-label={t("Task","맡길 작업")} value={prompt} placeholder={t("What would you like to build?","무엇을 만들어 볼까요?")} onChange={e=>write(e.target.value)}/>
+    <div className="compose-title"><SquarePen size={17}/><strong>{t("New task","새 작업")}</strong>
+      <button onClick={editBrief}><Settings2 size={15}/>{t("Instructions","프로젝트 지침")}{ws.ledger.briefs[current.path]?.enabled?" · ON":""}</button>
+    </div>
+    <textarea rows={3} disabled={busy} aria-label={t("Task","맡길 작업")} value={prompt} placeholder={t("Describe what you want the agents to change…","무엇을 만들어 볼까요?")} onChange={e=>write(e.target.value)}/>
     <div className="work-actions">
       {choices.map(a=><button key={a.id} disabled={busy} aria-pressed={agents.includes(a)} onClick={()=>choose(agents.includes(a)?
-        agents.filter(x=>x!==a).map(x=>x.id):[...agents.map(x=>x.id),a.id])}>{single && a===choices[1] && !agents.includes(a)?t("+ Split roles","+ 역할 나누기"):a.label}</button>)}
-      {loading?t("Checking AI…","AI 확인 중…"):!agents.length && (choices.length?t("Select an AI","AI를 선택하세요"):t("Connect an AI to start","AI 연결이 필요해요"))}
-      <button onClick={env}>{t("Connect AI","AI 연결")}</button>
-      <button onClick={editBrief}><Settings2 size={14}/>{t("Instructions","프로젝트 지침")}{ws.ledger.briefs[current.path]?.enabled?" · ON":""}</button>
+        agents.filter(x=>x!==a).map(x=>x.id):[...agents.map(x=>x.id),a.id])}>{agents.includes(a)&&<Check size={14}/>}{single && a===choices[1] && !agents.includes(a)?t("+ Split roles","+ 역할 나누기"):a.label}</button>)}
+      {!loading&&<button className="connect-agent" onClick={env}><Plus size={15}/>{t("Connect AI","AI 연결")}</button>}
+      <small>{loading?t("Checking AI…","AI 확인 중…"):!agents.length && (choices.length?t("Select an AI","AI를 선택하세요"):t("Connect an agent to run this task.","작업을 시작하려면 AI를 연결하세요."))}</small>
     </div>
     {(agents.length>1 || agents[0]?.id.endsWith("-2")) && agents.map(a=><label key={a.id}>{a.label}<input disabled={busy} value={roles[a.id]??""}
       placeholder={t("Role (optional). Blank sends the shared task.","역할을 적어 주세요. 비워 두면 공통 요청만 전달합니다.")} onChange={e=>assign({...roles,[a.id]:e.target.value})}/></label>)}
-    <footer><small><GitBranch size={13}/> {base.branch} · {t("One Git copy per AI. Review before applying.","AI마다 별도 Git 작업본에서 수정하고 검토 후 원본에 반영해요.")}</small>
+    <footer><span title={base.branch}><GitBranch size={14}/>{base.branch}</span>
+      <small>{t("Each AI edits its own copy. Review before applying.","AI마다 별도 Git 작업본에서 수정하고 검토 후 원본에 반영해요.")}</small>
       <button className="ah-primary" disabled={!prompt.trim() || !agents.length || busy} onClick={()=>void start()}>
         {busy?t("Starting…","준비 중…"):agents.length>1?agents.length+t(" AIs · Start","개 AI로 시작"):t("Start","작업 시작")}<ArrowUpRight size={15}/></button></footer>
-    {!!base.dirtyCount && <button onClick={()=>open(base.path,undefined,true)}>{t("Review original changes","원본 변경 확인")} ({base.dirtyCount})</button>}
+    {!!base.dirtyCount && <button className="original-changes" onClick={()=>open(base.path,undefined,true)}>
+      <GitCompare size={16}/>{t("Review original changes","원본 변경 확인")} ({base.dirtyCount})<ChevronRight size={15}/></button>}
     {error && <p role="alert">{error}</p>}
   </section>;
 }

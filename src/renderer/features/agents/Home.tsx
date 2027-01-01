@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ChevronRight, GitCompareArrows, MessageSquare, TerminalSquare } from "lucide-react";
+import { ArrowUpRight, Search, MonitorPlay, ChevronRight, GitCompareArrows, MessageSquare, TerminalSquare } from "lucide-react";
+import { ProjectPicker } from "./ProjectPicker";
 import { Compose } from "./Compose";
 import { Records } from "./Records";
 import type { Agent, State, Overlap } from "./model";
@@ -75,24 +76,28 @@ export function Home(props:DeskProps){
   const overlaps=risks.filter(r=>paths.has(r.trees[0].path) && !hidden.includes(r));
   const record=(copy:WorkCopy)=>ws.setLedger(prev=>saveCopy(prev,copy));
   const grid=live && computers;
+  const desktops=props.fleetState.fleet?.machines.filter(m=>paths.has(m.path))??[];
+  const running=desktops.filter(m=>m.state==="running").length;
   return <>
     <div className={"ah-inner home work-desk"+(grid?" with-grid":"")}>
-      <header>
+      {!grid&&<header>
         <h1>{history?t("History","기록"):live?t("Live","라이브"):t("My work","내 작업")}</h1>
-        <select title={current.path} aria-label={t("Project","프로젝트")} value={current.path} disabled={busy}
-          onChange={e=>ws.setActiveWorktreePath(ws.repos.find(r=>r.path===e.target.value)?.worktrees.find(w=>w.isMain)?.path ?? e.target.value)}>
-          {ws.repos.map(r=><option key={r.path} value={r.path}>{r.name}</option>)}
-        </select>
+        <ProjectPicker {...{ws,ko,busy}} path={current.path}/>
         {live && !!active.length && <small>{t("Local sessions","로컬 세션")} · {active.length}</small>}
-        {history && <input type="search" value={query} onChange={e=>search(e.target.value)} placeholder={t("Search history","작업·AI·파일 검색")}/>}
-      </header>
+        {history && <label className="work-search"><Search size={16}/><input type="search" aria-label={t("Search history","기록 검색")} value={query} onChange={e=>search(e.target.value)} placeholder={t("Search history","작업·AI·파일 검색")}/></label>}
+      </header>}
       <div hidden={page!=="work"}><Compose key={current.path} {...props}/></div>
       {history?<Records key={current.path} {...props} copies={copies} query={query} select={select}/>:
         live?<>
-          {!!active.length && <section className="home-list">{active.map(session)}</section>}
+          {!!active.length && <section className="home-list" aria-label={t("Local sessions","로컬 세션")}>{active.map(session)}</section>}
           {!active.length && !grid && <section className="home-empty"><h2>{t("No local AI running","실행 중인 로컬 AI가 없어요")}</h2>
             <button onClick={home}>{rows.length?t("Review my work","내 작업에서 결과 확인"):t("Start from My work","내 작업에서 시작하기")}</button></section>}
         </>:<>
+          {!!desktops.length && <button className="live-shortcut" onClick={props.toggleLive}>
+            <MonitorPlay size={18}/><strong>{t("Live","라이브")}</strong>
+            <span>{running?t(running+" of "+desktops.length+" running",desktops.length+"대 중 "+running+"대 실행 중"):t("All stopped or paused","실행 중인 컴퓨터 없음")}</span>
+            <small>{desktops.map(m=>m.name).join("  ·  ")}</small><ArrowUpRight size={16}/>
+          </button>}
           {overlaps.map(({file,trees:affected})=><div className="ah-row" key={file}>
             <GitCompareArrows size={16}/><strong>{t("Shared file","여러 AI가 수정한 파일")} · {file}</strong>
             <button onClick={()=>pick(affected[0],affected[1].path,file)}>{t("Compare","비교")}</button></div>)}

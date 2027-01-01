@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { History, SearchX, CalendarDays } from "lucide-react";
 import type { DeskProps } from "./Home";
 import { lastCheck } from "../studio/checkHistory";
 import type { WorkCopy } from "./workPlan";
@@ -51,7 +52,7 @@ export function Records({ko,ws,data,current,labels,open,copies,query,select}:Des
   const found=rows.filter(r=>matches(r.title+" "+r.detail)).sort((a,b)=>b.time-a.time);
   return <>
     {offline && <small>{t("CLI history unavailable. Showing desktop records.","CLI 기록을 불러오지 못해 데스크톱 기록만 표시합니다.")}</small>}
-    {!found.length?<p>{query?t("No matches","검색 결과가 없어요"):t("Your work and checks will appear here.","작업과 검사 결과가 여기에 쌓여요.")}</p>:
-      found.map((r,i)=><div key={i} className="ah-row"><strong>{r.title}<small>{new Date(r.time).toLocaleString()} · {r.detail}</small></strong>{r.actions}</div>)}
+    {!found.length?<div className="record-empty">{query?<SearchX size={26}/>:<History size={26}/>}<p>{query?t("No matches","검색 결과가 없어요"):t("Your work and checks will appear here.","작업과 검사 결과가 여기에 쌓여요.")}</p></div>:
+      found.map((r,i)=><div key={i} className="ah-row record-row"><CalendarDays size={17}/><strong>{r.title}<small>{new Date(r.time).toLocaleString()} · {r.detail}</small></strong>{r.actions}</div>)}
   </>;
 }

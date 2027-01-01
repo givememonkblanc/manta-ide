@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { LoaderCircle } from "lucide-react";
 import { coordinates, keyName, rpc, type Input } from "./model";
 
 export function Screen({id,control,ko,off,zoom,quality}:{id:string;control:boolean;ko:boolean;off:()=>void;zoom:()=>void;quality:number}){
   const [error,setError]=useState("");
+  const [loaded,show]=useState(false);
   const [inputError,report]=useState("");
   const img=useRef<HTMLImageElement>(null);
   const surface=useRef<HTMLDivElement>(null);
@@ -80,7 +82,8 @@ export function Screen({id,control,ko,off,zoom,quality}:{id:string;control:boole
       const key=keyName(e.nativeEvent);
       if(key)void push(["key",key]);
     }}>
-    <img alt={ko?"데스크톱 연결 중…":"Connecting…"} draggable={false} ref={img}/>
+    <img alt="" draggable={false} ref={img} hidden={!loaded} onLoad={()=>show(true)}/>
+    {!loaded && !error && <span className="mc-loading" role="status"><LoaderCircle size={19}/>{ko?"화면 연결 중…":"Connecting to desktop…"}</span>}
     {(error||inputError) && <span role="alert">{error||inputError}</span>}
   </div>;
 }

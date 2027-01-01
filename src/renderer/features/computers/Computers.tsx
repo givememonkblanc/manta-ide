@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Copy, EyeOff, GripVertical, Maximize2, Minimize2, MonitorPlay, MousePointer2, Pause, Play, Plus, RefreshCw, Square, Trash2 } from "lucide-react";
+import { FileCode2, Laptop, Server, Monitor, Cpu, Wifi, WifiOff, Network, Columns3, GitPullRequest, CirclePause, Info, ArrowUpRight, Copy, EyeOff, GripVertical, Maximize2, Minimize2, MonitorPlay, MousePointer2, Pause, Play, Plus, RefreshCw, Square, Trash2 } from "lucide-react";
 import type { useWorkspaceState } from "../../hooks/useWorkspaceState";
+import { ProjectPicker } from "../agents/ProjectPicker";
 import { sharedContext } from "../agents/model";
 import { Sheet } from "../desk/DeskRail";
 import { arrange, apps, gridColumns, defaultView, rpc, type AppId, type Machine, type View } from "./model";
@@ -67,6 +68,10 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
   },[]);
   const cols=gridColumns(cards.length,width,view.columns);
   const split=cols===2 && cards.length===2;
+  // Avoid tall letterboxes when a wide window contains just one row.
+  const cellWidth=split?width*Math.max(view.split,100-view.split)/100:width/cols;
+  const deckHeight=width && cols>1 && cards.length===cols
+    ? Math.ceil(cellWidth*700/1120)+(control?286:230) : undefined;
   useEffect(()=>{
     take(id=>machines.some(m=>m.id===id&&m.state==="running")?id:"");
     zoom(id=>machines.some(m=>m.id===id)?id:"");
@@ -124,27 +129,29 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
   const button=<button className="mc-primary" disabled={!!busy} onClick={()=>open({op:"create"})}><Plus size={15}/>{create}</button>;
   return <main ref={area} className="mc">
     <header>
-      <MonitorPlay size={20}/><h1>{basic?t("Computers","독립 컴퓨터"):t("Live view","라이브 뷰")}</h1>
-      {fleet && <span className="mc-count" role="status">{t("Running","실행 중")} {machines.filter(m=>m.state==="running").length} / {machines.length}</span>}
+      <h1>{basic?t("Live","라이브"):t("Live view","라이브 뷰")}</h1>
+      {basic&&root&&<ProjectPicker {...{ws,ko}} busy={!!busy} path={root}/>}
+      {fleet && <span className="mc-count" data-running={machines.some(m=>m.state==="running")} role="status">{t("Running","실행 중")} {machines.filter(m=>m.state==="running").length} / {machines.length}</span>}
       <ContinueWork ko={ko} repos={ws.repos} active={ws.activeWorktreePath} disabled={!!busy}/>
       <div className="mc-space"/>
       {single?<button onClick={()=>{zoom("");take("");}}><Minimize2 size={14}/>{t("View all","분할 보기")}</button>:<>
         {split&&<input type="range" aria-label={t("Split ratio","분할 비율")} min="32" max="68" value={view.split} onChange={e=>layout({split:Number(e.target.value)})}/>}
-        {shown.length>1&&<select aria-label={t("Columns","열 수")} value={view.columns} onChange={e=>layout({columns:Number(e.target.value)})}>
+        {shown.length>1&&<label className="mc-cols"><Columns3 size={14}/><select aria-label={t("Columns","열 수")} value={view.columns} onChange={e=>layout({columns:Number(e.target.value)})}>
           <option value="0">{t("Auto grid","자동 분할")}</option>
           {[1,2,3,4].map(n=><option key={n} value={n}>{n}{t(" columns","열")}</option>)}
-        </select>}
+        </select></label>}
       </>}
       {!!hidden.length&&<select value="" onChange={e=>{layout({hidden:view.hidden.filter(id=>id!==e.target.value)});zoom("");}}>
         <option value="" disabled>{t("Hidden","숨김")} ({hidden.length})</option>{hidden.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
       </select>}
-      <button title={t("Refresh","새로고침")} disabled={!!busy} onClick={()=>act("list")}><RefreshCw size={14}/>{t("Refresh","새로고침")}</button>
+      <button aria-label={t("Refresh","새로고침")} title={t("Refresh","새로고침")} disabled={!!busy} onClick={()=>act("list")}><RefreshCw size={15}/></button>
       {!basic && <button onClick={editor}>{t("Open IDE","IDE 열기")}<ArrowUpRight size={14}/></button>}
       <button disabled={!!busy} onClick={()=>{take("");setManage(true);}}>
-        <MonitorPlay size={14}/>{hosts.length===1?t("Connect PC or server","PC·서버 연결"):t("Computers","연결 관리")+" · "+hosts.filter(h=>h.fleet).length+"/"+hosts.length}
+        <Network size={15}/>{hosts.length===1?t("Connect PC or server","PC·서버 연결"):t("Connections","연결 관리")}
+        {hosts.length>1&&!unavailable&&<span className="mc-total">{hosts.filter(h=>h.fleet).length}/{hosts.length}</span>}
         {!!unavailable&&hosts.length>1&&<b className="mc-warning">{t("Offline ","연결 실패 ")+unavailable}</b>}
       </button>
-      {fleet?.ready && button}
+      {fleet?.ready && !!machines.length && button}
     </header>
     {!dialog && !starting && (error||(!fleet&&connection)) && (fleet ? <p role="alert">{error||connection}</p> :
       <details><summary>{t("Docker connection details","Docker 연결 정보")}</summary><pre>{error||connection}</pre></details>)}
@@ -155,9 +162,9 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
       <button className="mc-primary" onClick={()=>setManage(true)}>{t("Prepare a remote desktop","연결한 컴퓨터에서 이미지 준비")}</button>
     </div>}
     {!cards.length?<div className="mc-empty">
-      <MonitorPlay size={36}/>
+      <div className="mc-emblem"><MonitorPlay size={28}/></div>
       <h2>{starting?waiting:!fleet?(connection?t("Docker is offline","Docker에 연결할 수 없어요"):t("Connecting to Docker…","Docker 연결 중…")):
-        hidden.length?t("All screens hidden","모든 화면이 숨겨졌습니다"):t("Give each AI its own computer","AI마다 독립 컴퓨터를 만들어 보세요")}</h2>
+        hidden.length?t("All screens hidden","모든 화면이 숨겨졌습니다"):t("Start a workspace for your AI","AI가 작업할 컴퓨터를 선택하세요")}</h2>
       {starting?<p role="status">{t("Waiting for the Linux engine. This can take up to 90 seconds.","Linux 엔진에 연결되면 화면이 자동으로 열려요. 최대 90초가 걸릴 수 있어요.")}</p>:connection && !fleet ? <>
         <p>{attempted?t("Check the Docker Desktop alert. If Windows reports insufficient resources, free up memory and retry.","Docker Desktop의 오류 창을 확인하세요. 리소스가 부족하면 사용하지 않는 앱을 닫고 다시 시작하세요."):t("Start Docker Desktop in Linux mode. Local sessions still work.","Docker Desktop을 Linux 모드로 시작하면 자동으로 다시 연결해요. 로컬 AI는 계속 쓸 수 있어요.")}</p>
         {/ERROR_NO_SYSTEM_RESOURCES|시스템 리소스/i.test(connection+error) && <p>{t("Free up memory before retrying.","WSL을 시작할 메모리가 부족해요. 사용하지 않는 앱을 닫고 다시 시도하세요.")}</p>}
@@ -168,13 +175,15 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
         {confirmRestart && <div><p>{t("Restarting Docker Desktop interrupts other containers. Save your work first.","Docker Desktop을 재시작하면 다른 컨테이너도 중단될 수 있어요. 작업을 먼저 저장하세요.")}</p>
           <button onClick={()=>askRestart(false)}>{t("Cancel","취소")}</button>
           <button onClick={()=>void act("restartDocker")}>{t("Restart Docker","Docker 재시작")}</button></div>}
-      </> : fleet && <p>{t("Start from a Git commit, watch both screens and review changes before merging.","마지막 커밋을 복사해 따로 작업하고, 이 화면에서 변경한 파일을 골라 병합하세요.")}</p>}
+      </> : fleet && <p>{t("Work on a separate copy of the last commit. Review individual edits here before merging.","마지막 커밋에서 작업을 시작하고, 이 화면에서 원하는 변경만 골라 병합하세요.")}</p>}
+      {!hidden.length&&fleet?.ready&&<div className="mc-row">{button}<button onClick={()=>setManage(true)}><Network size={15}/>{t("Connect PC or server","PC·서버 연결")}</button></div>}
       {!!hidden.length&&<button onClick={()=>layout({hidden:[]})}>{t("Show all","모두 표시")}</button>}
     </div>:<>
-      <div className="mc-grid" style={{gridTemplateColumns:split?view.split+"fr "+(100-view.split)+"fr":"repeat("+cols+", minmax(340px, 1fr))",gridTemplateRows:"repeat("+Math.ceil(cards.length/cols)+", minmax(305px, 1fr))"}}>
+      <div className="mc-grid" style={{maxHeight:deckHeight,gridTemplateColumns:split?view.split+"fr "+(100-view.split)+"fr":"repeat("+cols+", minmax(340px, 1fr))",gridTemplateRows:"repeat("+Math.ceil(cards.length/cols)+", minmax(339px, 1fr))"}}>
         {cards.map(m=>{
           const {id,state}=m;
           const host=hosts.find(h=>h.key===m.host);
+          const Device=host?.kind==="server"?Server:host?.kind==="pc"?Laptop:Monitor;
           const running=state==="running",paused=state==="paused",active=control===id&&running;
           const enlarge=()=>{take("");zoom(single?"":id);};
           return <article key={id} data-active={active} onDragOver={e=>e.preventDefault()} onDrop={e=>{
@@ -186,30 +195,38 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
             if(!order.includes(src))return;
             order.splice(order.indexOf(src),1);order.splice(dest,0,src);layout({order});
           }}>
-            <div className="mc-row">
+            <div className="mc-row mc-heading">
               <span draggable onDragStart={e=>{drag.current=id;e.dataTransfer.setData("text/plain",m.name);}} onDragEnd={()=>drag.current=""} title={t("Drag to reorder","끌어서 순서 변경")}><GripVertical size={15}/></span>
-              <strong title={m.path+" · "+m.head}>{m.name}</strong>
-              {host && hosts.length>1 && <span className="mc-origin" title={hostName(host,ko)}>{host.key?hostName(host,ko):t("Virtual","가상")}</span>}
-              <small data-live={running}>● {status[state]??state}</small>
-              {running&&<button aria-pressed={active} disabled={!!busy} onClick={()=>take(active?"":id)}><MousePointer2 size={14}/>{active?t("Release","제어 해제"):t("Control","직접 제어")}</button>}
+              <div className="mc-device" data-kind={host?.kind}><Device size={18}/></div>
+              <div className="mc-id">
+                <strong title={m.name+" · "+m.path+" · "+m.head}>{m.name}</strong>
+                <span className="mc-origin" title={host?.alias||m.path}>{host?.key?hostName(host,ko):t("Virtual computer","가상 컴퓨터")}</span>
+              </div>
+              <small className="mc-state" data-state={state} data-live={running}>{status[state]??state}</small>
+              {running&&<button className="mc-control" aria-label={active?t("Release","제어 해제"):t("Control","직접 제어")} title={active?t("Release","제어 해제"):t("Control","직접 제어")} aria-pressed={active} disabled={!!busy} onClick={()=>take(active?"":id)}><MousePointer2 size={15}/><span>{active?t("Release","제어 해제"):t("Control","직접 제어")}</span></button>}
               <button title={t("Toggle focus","확대·축소")} onClick={enlarge}>{single?<Minimize2 size={15}/>:<Maximize2 size={15}/>}</button>
               <button title={t("Hide without stopping","실행 상태 유지하고 숨기기")} onClick={()=>{take("");zoom("");layout({hidden:[...view.hidden,id]});}}><EyeOff size={15}/></button>
             </div>
             {running?<Screen id={id} control={active} ko={ko} off={()=>take("")} zoom={enlarge} quality={active?55:cards.length>4?850:300}/>:<div className="mc-empty">
-              <button disabled={!!busy} onClick={()=>act(paused?"unpause":"start",{id})}><Play size={15}/>{paused?t("Resume","재개"):t("Start","시작")}</button>
-              <span>{m.head.slice(0,8)} · {m.path}</span></div>}
+              <div className="mc-emblem">{paused?<CirclePause size={24}/>:<Device size={24}/>}</div>
+              <strong>{paused?t("Work paused","작업이 일시 정지됐어요"):t("Desktop stopped","컴퓨터가 꺼져 있어요")}</strong>
+              <button className="mc-resume" disabled={!!busy} onClick={()=>act(paused?"unpause":"start",{id})}><Play size={15}/>{paused?t("Resume","재개"):t("Start","시작")}</button>
+              <span className="mc-location" title={m.path}>{m.path.split(/[\\/]/).pop()} · {m.head.slice(0,8)}</span></div>}
             {active&&<form className="mc-row" onSubmit={e=>{e.preventDefault();if(paste)void act("input",{id,events:[["paste",paste]]});}}>
               <input placeholder={t("Paste text into the guest","한글 등 텍스트를 게스트에 붙여넣기")} value={paste} maxLength={4000} onChange={e=>type(e.target.value)}/>
               <button disabled={!paste||!!busy}>{t("Paste","붙여넣기")}</button></form>}
             <footer className="mc-row">
-              <span title={m.path}>{names[m.agent]} · {m.cpu} CPU · {m.memory/1024} GB · {m.online?t("Online","온라인"):t("Offline","오프라인")}</span>
+              <div className="mc-spec" title={m.path}>
+                <b>{names[m.agent]}</b><Cpu size={13}/>{m.cpu} CPU · {m.memory/1024} GB
+                <span>{m.online?<Wifi size={13}/>:<WifiOff size={13}/>}{m.online?t("Online","온라인"):t("Offline","오프라인")}</span>
+              </div>
               {running&&<>
-                <select disabled={!!busy} value="" onChange={e=>act("open",{id,app:e.target.value})}>
+                <select aria-label={t("Open app","앱 열기")} disabled={!!busy} value="" onChange={e=>act("open",{id,app:e.target.value})}>
                   <option value="" disabled>+ {t("App","앱")}</option>{appOptions}
                 </select>
-                <ReviewButton {...{m,ko}} busy={!!busy} review={()=>open({op:"review",m})}/>
+                <ReviewButton {...{m,ko}} busy={!!busy} review={file=>open({op:"review",m,file})}/>
                 <button disabled={!!busy} title={t("Pause all processes","전체 프로세스 일시정지")} onClick={()=>{take("");void act("pause",{id});}}><Pause size={14}/>{t("Pause","일시정지")}</button>
-                <button disabled={!!busy} title={actions.stop} onClick={()=>open({op:"stop",m})}><Square size={13}/>{actions.stop}</button>
+                <button className="mc-stop" disabled={!!busy} title={actions.stop} onClick={()=>open({op:"stop",m})}><Square size={13}/>{actions.stop}</button>
               </>}
               {!running&&!paused&&<>
                 <button disabled={!!busy} onClick={()=>open({op:"clone",m})}><Copy size={13}/>{actions.clone}</button>
@@ -219,7 +236,7 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
           </article>;
         })}
       </div>
-      <small>{control?t("Shift + Esc to release. Agent processes keep running during control.","Shift + Esc로 제어 해제 · 직접 제어 중에도 에이전트는 계속 실행됩니다."):
+      <small className="mc-help"><Info size={14}/>{control?t("Shift + Esc to release. Agent processes keep running during control.","Shift + Esc로 제어 해제 · 직접 제어 중에도 에이전트는 계속 실행됩니다."):
         t("Double-click to enlarge. Hiding screens or leaving Manta keeps computers running.","더블클릭으로 확대 · 화면을 숨기거나 만타를 닫아도 컴퓨터는 계속 실행됩니다.")}</small>
     </>}
     {manage&&<Hosts ko={ko} state={fleetState} close={()=>setManage(false)} create={key=>{setManage(false);open({op:"create"},key);}}/>}
@@ -264,8 +281,9 @@ export function Computers({fleetState,root,request,consumed,ws,space,ko,editor}:
   </main>;
 }
 
-function ReviewButton({m,ko,busy,review}:{m:Machine;ko:boolean;busy:boolean;review:()=>void}){
-  const [count,setCount]=useState<number>();
+function ReviewButton({m,ko,busy,review}:{m:Machine;ko:boolean;busy:boolean;review:(file?:string)=>void}){
+  const [changed,updateFiles]=useState<string[]>();
+  const count=changed?.length;
   useEffect(()=>{
     let mounted=true;
     let timer:ReturnType<typeof setTimeout>;
@@ -273,16 +291,23 @@ function ReviewButton({m,ko,busy,review}:{m:Machine;ko:boolean;busy:boolean;revi
       if(!document.hidden){
         try{
           const files=await rpc<string[]>("files",{id:m.id});
-          if(mounted)setCount(files.length);
-        }catch{if(mounted)setCount(undefined);}
+          if(mounted)updateFiles(files);
+        }catch{if(mounted)updateFiles(undefined);}
       }
       if(mounted)timer=setTimeout(update,6000);
     }
     void update();
     return ()=>{mounted=false;clearTimeout(timer);};
   },[m.id]);
-  return <button className={count?"mc-primary":""} disabled={busy} onClick={review}>
-    {count?(ko?"변경 검토 · "+count+"개 파일":"Review · "+count+" files"):
-      count===0?(ko?"변경 없음":"No changes"):(ko?"변경 검토":"Review")}
-  </button>;
+  const first=changed?.[0];
+  return <>
+    {first&&changed?<button className="mc-edited" disabled={busy} title={first} onClick={()=>review(first)}>
+      <FileCode2 size={15}/><span>{first}</span>
+      {changed.length>1 && <b>+{changed.length-1}</b>}<ArrowUpRight size={14}/>
+    </button>:<span className="mc-edit-status">{count===0?(ko?"변경된 파일이 없어요":"No changed files"):(ko?"파일 변경 확인 중…":"Checking for edits…")}</span>}
+    <button className={"mc-review"+(count?" has-edits":"")} disabled={busy} onClick={()=>review()}>
+    <GitPullRequest size={14}/>{count?(ko?"변경 검토 · "+count+"개 파일":"Review · "+count+(count===1?" file":" files")):
+      (ko?"변경 검토":"Review")}
+    </button>
+  </>;
 }

@@ -134,17 +134,17 @@ export function Studio({ portal,history,showHistory,live,toggleLive,hub,toggleHu
   return <>
     <nav className="studio-bar" aria-label={titles.spaces}>
       <button className="studio-brand" disabled={!ws.ready} onClick={() => setPanel("spaces")} title={titles.spaces}>
-        <Boxes size={17}/><strong>{label(space)}</strong><ChevronDown size={14}/>
+        {basic?<><img src="./manta-icon.png" width={28} height={28} alt=""/><b>Manta</b></>:<Boxes size={17}/>}<strong>{label(space)}</strong><ChevronDown size={14}/>
       </button>
       {basic ? <>
-        {active && <>
+        {active && <div className="work-nav">
           <button className="ah-toggle" aria-pressed={hub&&!history} onClick={toggleHub}>
             <PanelsTopLeft size={15}/>{t("My work","내 작업")}</button>
           <button className="ah-toggle" aria-pressed={live} onClick={()=>{if(!live)toggleLive();}}>
             <MonitorPlay size={15}/>{t("Live","라이브")}</button>
           <button className="ah-toggle" aria-pressed={history} onClick={showHistory}>
             <History size={15}/>{t("History","기록")}</button>
-        </>}
+        </div>}
         <div className="studio-spacer"/>
         <button onClick={()=>setPanel("tools")}>{t("Tools","도구")}<ChevronDown size={13}/></button>
       </> : <>

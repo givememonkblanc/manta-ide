@@ -4,7 +4,7 @@ import { WorkContext } from "../src/renderer/features/studio/Work";
 import { Home, type DeskProps } from "../src/renderer/features/agents/Home";
 import type { Agent } from "../src/renderer/features/agents/model";
 
-function render(agents:Agent[],inbox:Agent[],page:DeskProps["page"]="work") {
+function render(agents:Agent[],inbox:Agent[],page:DeskProps["page"]="work",machines:{path:string;name:string;state:string}[]=[]) {
   const repo={name:"Sample",path:"/one",isGit:true,worktrees:[{branch:"main",head:"abc",path:"/one",isMain:true}]};
   const noop=()=>{};
   const work={basic:true,items:[],inspect:()=>true,applied:noop,finish:noop,resume:()=>true};
@@ -12,7 +12,7 @@ function render(agents:Agent[],inbox:Agent[],page:DeskProps["page"]="work") {
     <Home {...({
       page,ko:true,open:noop,review:noop,pick:noop,groups:[],current:repo,
       ws:{repos:[repo],ledger:{briefs:{},history:[]}},
-      data:{agents,inbox,risks:[],trees:repo.worktrees.map(w=>({...w,repo})),scans:[]},desktops:[]
+      data:{agents,inbox,risks:[],trees:repo.worktrees.map(w=>({...w,repo})),scans:[]},fleetState:{fleet:{ready:true,machines}}
     } as unknown as DeskProps)}
       labels={{idle:"Idle",closed:"Closed",running:"Running",error:"Failed",approval:"Approval",question:"Question",review:"Review"}}/>
   </WorkContext.Provider>);
@@ -39,4 +39,17 @@ test("the home list prioritizes an unanswered session once and limits recent act
   expect(html.match(/>Task 0</g)?.length).toBe(1);
   expect(html).not.toContain(">Task 8<");
   expect(html).toContain("+2");
+});
+
+test("the live shortcut only counts computers from this project",()=>{
+  const html=render([],[],"work",[
+    {path:"/one",name:"Alpha",state:"running"},
+    {path:"/one",name:"Beta",state:"paused"},
+    {path:"/elsewhere",name:"Gamma",state:"running"}
+  ]);
+  expect(html).toContain("2대 중 1대 실행 중");
+  expect(html).toContain("Alpha");
+  expect(html).toContain("Beta");
+  expect(html).not.toContain("Gamma");
+  expect(render([],[])).not.toContain("live-shortcut");
 });

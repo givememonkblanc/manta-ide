@@ -35,6 +35,9 @@ export function Hosts({ko,state,close,create}:{
     h.error?t("Unavailable","연결 실패"):!h.fleet?t("Connecting…","연결 중…"):
     h.fleet.ready?t("Connected","연결됨"):t("Image needed","이미지 필요");
   return <Sheet title={t("Where to run","작업할 컴퓨터")} locked={!!busy} close={()=>{if(!busy)close();}}>
+    <div className="mc-connections">
+    <section className="mc-hosts">
+    <strong>{t("My computers","등록한 컴퓨터")}</strong>
     {state.hosts.map(h=>{
       const Icon=h.kind==="local"?Monitor:h.kind==="pc"?Laptop:Server;
       return <div className="mc-host" key={h.key}>
@@ -55,8 +58,10 @@ export function Hosts({ko,state,close,create}:{
       </div>;
     })}
     {state.hosts.length>1&&<small>{t("Disconnecting leaves desktops running. Remove desktops before forgetting a host.","연결을 해제해도 작업은 계속됩니다. 목록에서 삭제하려면 먼저 해당 작업 공간을 삭제하세요.")}</small>}
+    </section>
+    <section className="mc-add-host">
     <strong>{t("Add a connection","연결 추가")}</strong>
-    <div className="mc-row">
+    <div className="mc-row mc-kind">
       <button aria-pressed={kind==="pc"} onClick={()=>select("pc")}><Laptop size={15}/>{t("Another PC","별도 PC")}</button>
       <button aria-pressed={kind==="server"} onClick={()=>select("server")}><Server size={15}/>{t("Remote server","원격 서버")}</button>
     </div>
@@ -70,9 +75,11 @@ export function Hosts({ko,state,close,create}:{
       <p>{t("Set user and port in ~/.ssh/config. Enter the alias only. Never paste a key or password here.","사용자와 포트는 ~/.ssh/config에 설정하고 위에는 별칭만 입력하세요. 비밀번호와 키는 입력하지 마세요.")}</p>
     </details>
     <small>{t("SSH + Docker required. Connecting alone sends no project files.","SSH와 Docker가 필요해요. 연결만으로 프로젝트 파일이 전송되지는 않아요.")}</small>
-    {error&&<p role="alert">{error}</p>}
-    {busy&&<p role="status">{busy==="prepare"?t("Building Linux desktop…","Linux 작업 환경 준비 중…"):t("Checking connection…","연결 확인 중…")}</p>}
     <button className="mc-primary" disabled={!!busy||!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(alias.trim())||(!name.trim()&&alias.trim().length>40)}
       onClick={()=>act("addHost")}>{t("Test and connect","확인 후 연결")}</button>
+    </section>
+    </div>
+    {error&&<p role="alert">{error}</p>}
+    {busy&&<p role="status">{busy==="prepare"?t("Building Linux desktop…","Linux 작업 환경 준비 중…"):t("Checking connection…","연결 확인 중…")}</p>}
   </Sheet>;
 }
