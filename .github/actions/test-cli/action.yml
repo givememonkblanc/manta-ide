@@ -1,0 +1,37 @@
+name: Build and verify locked Manta CLI
+description: Exercise the exact pair of executables before packaging
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Read CLI revision and validate IDE version
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+          python scripts/cli_lock.py --tag "$GITHUB_REF_NAME"
+        fi
+        revision=$(python scripts/cli_lock.py)
+        echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      id: lock
+    - uses: actions/checkout@v4
+      with:
+        repository: givememonkblanc/manta
+        ref: ${{ steps.lock.outputs.revision }}
+        path: manta-cli
+        persist-credentials: false
+    - name: Build both Manta and Pado
+      shell: bash
+      working-directory: manta-cli
+      run: cargo build --locked --release -p manta-cli --bins
+    - name: Check source, binaries and native IDE integration
+      shell: bash
+      run: |
+        set -euo pipefail
+        suffix=""
+        if [[ "$RUNNER_OS" == Windows ]]; then suffix=".exe"; fi
+        cli="manta-cli/target/release/manta$suffix"
+        python scripts/cli_lock.py --source manta-cli --cli "$cli"
+        python manta-cli/scripts/check_ide.py "native/target/release/manta-desktop$suffix" "$cli"

@@ -1,4 +1,6 @@
 # Dependencies and generated output
+/scripts/__pycache__/
+/manta-cli/
 node_modules/
 dist/
 native/target/

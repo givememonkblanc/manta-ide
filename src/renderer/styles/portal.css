@@ -75,7 +75,7 @@
 .portal-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
 .portal-body.narrow { max-width: 860px; width: 100%; margin: 0 auto; }
 
-.portal-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.portal-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
 .portal-tile {
   display: flex;
   flex-direction: column;

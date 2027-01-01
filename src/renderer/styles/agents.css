@@ -68,8 +68,7 @@
 .home-row strong { color:var(--ink); font-size:14px; font-weight:550; }
 .home-row b { font-weight:550; color:var(--primary-text); }
 .home footer { justify-content:center; margin-top:16px; }
-.home footer button,.ah-inner .home-back { border:0; background:transparent; color:var(--ink-subtle); }
-.ah-inner .home-back { margin:0 0 18px; }
+.home footer button { border:0; background:transparent; color:var(--ink-subtle); }
 .home-empty { text-align:center; padding:54px 12px; }
 .home-empty h2 { margin:12px 0 6px; }
 .home-terminal summary { cursor:pointer; font-size:13px; padding:6px 0; }

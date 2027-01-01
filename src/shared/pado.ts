@@ -57,12 +57,12 @@ export interface PadoHome {
   host: string;
   accepted_today: number;
   orders: { running: number; waiting: number };
-  disk: { free_gb: number; total_gb: number };
+  disk: { free_gb: number; total_gb: number } | null;
   desk: PadoDeskItem[];
   recent: { project: string; task: string; what: string; commits: number; time: number }[];
   sessions: { cwd: string; engine: string; project: string; [k: string]: unknown }[];
   tasks: PadoTask[];
-  projects: { key: string; path: string }[];
+  projects: { key: string; path: string | null }[];
   holds: { name?: string; by?: string; until?: number; [k: string]: unknown }[];
 }
 

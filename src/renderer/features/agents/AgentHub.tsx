@@ -129,13 +129,11 @@ export function AgentHub({expanded,setExpanded,desktop,toggleLive,ko,ws,data,cur
         review={m=>desktop({op:"review",id:m.id,path:m.path})}
         manage={issues=>{setQuery("");setTab(issues?"changes":"all");setExpanded(true);}}/>
     </> : <div className="ah-inner">
-      {work.basic && <button className="home-back" onClick={()=>{setExpanded(false);setTab("all");}}>← {t("My work","내 작업")}</button>}
       <header>
         <div className="ah-lead"><h1>{t("Agent overview","에이전트 관리")}</h1>
           <small>{ws.repos.length} {t("projects","프로젝트")} · {active} {t("local agents running","로컬 에이전트 실행 중")} · {risks.length} {t("overlaps","파일 겹침")}</small>
         </div>
-        {window.ide.computer && <button onClick={toggleLive}><MonitorPlay size={14}/>{t("Live view","라이브 뷰")}{desktops.length>0 && " · "+desktops.filter(m=>m.state==="running").length+"/"+desktops.length}</button>}
-        <button onClick={editor}>{t("Open IDE","IDE 열기")} <ArrowUpRight size={14}/></button>
+        {!work.basic && <button onClick={editor}>{t("Open IDE","IDE 열기")} <ArrowUpRight size={14}/></button>}
         <button onClick={workflow}><Workflow size={15}/>{t("Workflow","워크플로")}</button>
         <button className="ah-primary" onClick={()=>setDialog("launch")}><Plus size={15}/>{t("New agent","새 에이전트")}</button>
       </header>
@@ -151,6 +149,8 @@ export function AgentHub({expanded,setExpanded,desktop,toggleLive,ko,ws,data,cur
       </div>
       <nav>{([["all",t("Sessions","세션")+" "+(agents.length+desktops.length)],["inbox",t("Inbox","확인 필요")+" "+count],
         ["changes",t("Review & merge","변경·병합")],["history",t("Timeline","이력")],["usage",t("Usage","사용량")]] as const)
+        .filter(([id])=>id===tab || (id==="inbox" ? count>0 : id==="history" ? ws.ledger.history.some(h=>treeOf(h.path)) :
+          id==="usage" ? agents.some(a=>a.tokens!=null || a.usd!=null) : true))
         .map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>{setTab(id);setQuery("");}}>{label}</button>)}
         {tab!=="inbox" && tab!=="changes" && <input type="search" placeholder={t("Search sessions","세션 검색")} value={query} onChange={e=>setQuery(e.target.value)}/>}
       </nav>
@@ -173,8 +173,7 @@ export function AgentHub({expanded,setExpanded,desktop,toggleLive,ko,ws,data,cur
       {tab==="all" && <>
         {!agents.length && !desktops.length && <section className="ah-empty"><Bot size={34}/><h2>{t("Start your first session","첫 에이전트를 시작하세요")}</h2>
           <p>{t("Open a chat or terminal in the selected folder, or give agents separate Git worktrees.","선택한 폴더에서 채팅이나 터미널을 열거나, 각 AI에 별도 작업본을 배정하세요.")}</p>
-          <button className="ah-primary" onClick={()=>setDialog("launch")}>{t("Choose an agent","에이전트 선택")}</button>
-          <button onClick={editor}>{t("Continue in IDE","IDE에서 계속하기")}</button></section>}
+        </section>}
         {!!(agents.length+desktops.length) && !visible.length && !guests.length && <p>{t("No matching sessions.","일치하는 세션이 없습니다.")}</p>}
         <div className="ah-grid">{visible.map(a=>{
           const scan=scans.find(s=>s.tree.path===a.path);

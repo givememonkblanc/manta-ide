@@ -270,3 +270,15 @@ Licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE).
   <a href="https://github.com/givememonkblanc/manta-lab">Manta Lab</a> ·
   Manta Train (private)
 </p>
+
+In Basic mode on hosts without session support, open **Tools → Pado · Orders and approvals**. The side rail reappears when a request needs attention.
+
+### CLI compatibility
+
+Windows, Linux and macOS releases build Manta and Pado from the same commit in
+[manta-cli.lock.json](manta-cli.lock.json). Desktop and CLI versions advance independently.
+Run `python scripts/cli_lock.py` to print the pinned commit. Build it with
+`cargo build --locked --release -p manta-cli --bins` in the CLI checkout.
+To upgrade, test the pair with `python <cli>/scripts/check_ide.py <desktop-binary> <cli-binary>`
+and run `python scripts/cli_lock.py --update --source <cli> --cli <cli-binary>` from the IDE checkout.
+Review the lock diff and pass CI before releasing. A CLI push does not replace installed binaries.

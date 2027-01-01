@@ -18,6 +18,7 @@ import type { Graph } from "./graph";
 type Book = { id: string; spaces: Space[] };
 type Panel = "tools" | "safe" | "visual" | "templates" | "spaces" | "monitor" | "flow" | "layout" | "compare";
 interface Props {
+  portal?:()=>void;
   live:boolean; toggleLive:()=>void; hub:boolean; toggleHub:()=>void; editor:()=>void; attention:number; flowSignal:number; brief:string;
   request?:{path:string;direct?:()=>void;page:"protect"|"checks"|"overview"|"guide"|"report"};
   threads:import("../../../shared/types").ChatThread[];
@@ -30,7 +31,7 @@ interface Props {
   compare: (g: FanoutGroup) => void; resetTarget: (url?: string) => void;
 }
 
-export function Studio({ live,toggleLive,hub,toggleHub,editor,attention,flowSignal,brief,request,threads,ask,env,resume,preview,basic, toggleMode, chatting, book, setBook, space, change, ws, ko, layout, arrange, groups, statuses,
+export function Studio({ portal,live,toggleLive,hub,toggleHub,editor,attention,flowSignal,brief,request,threads,ask,env,resume,preview,basic, toggleMode, chatting, book, setBook, space, change, ws, ko, layout, arrange, groups, statuses,
   ordersFirst, create, add, compare, resetTarget, scheduled }: Props) {
   const t = (en: string, kr: string) => ko ? kr : en;
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -198,6 +199,7 @@ export function Studio({ live,toggleLive,hub,toggleHub,editor,attention,flowSign
       {error && <p role="alert">{error}</p>}
       {panel==="tools" && <>
         <button className="desk-item" onClick={()=>{close();add();}}><Plus size={16}/>{t("Open folder","폴더 열기")}</button>
+        {portal && <button className="desk-item" onClick={()=>{close();portal();}}><PanelsTopLeft size={16}/>{t("Pado · Orders and approvals","Pado · 오더와 결재")}</button>}
         {active && <>
           <small>{active.repo.name} / {active.branch || active.head}</small>
           <button className="desk-item" onClick={showSafe}><ShieldCheck size={16}/>{trial?.undo?t("Restore","복원"):inCopy?t("Verify & apply","검사·적용"):titles.safe}</button>

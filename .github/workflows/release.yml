@@ -10,31 +10,14 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: givememonkblanc/manta
-          ref: main
-          path: manta-cli
-          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
-      - name: Build Windows x64 Manta CLI
-        shell: pwsh
-        run: |
-          Push-Location manta-cli
-          $pkg = if (Select-String -Path apps\cli\Cargo.toml -Pattern 'name = "manta-cli"' -Quiet) { "manta-cli" } else { "rustcode-cli" }
-          cargo build --release -p $pkg
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Pop-Location
-          $cli = if (Test-Path manta-cli\target\release\manta.exe) { "manta-cli\target\release\manta.exe" } else { "manta-cli\target\release\rustcode.exe" }
-          & $cli --help | Out-Null
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Build zero-dependency Rust Manta Desktop shell
         shell: pwsh
         run: |
@@ -47,13 +30,13 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run build:renderer
+      - uses: ./.github/actions/test-cli
       - name: Build native Windows ZIP and Inno Setup (.exe) installer
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force release | Out-Null
           $appVer = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $cliRel = if (Test-Path manta-cli\target\release\manta.exe) { "manta-cli\target\release\manta.exe" } else { "manta-cli\target\release\rustcode.exe" }
-          $cli = (Resolve-Path $cliRel).Path
+          $cli = (Resolve-Path manta-cli\target\release\manta.exe).Path
           $bin = (Resolve-Path native\target\release\manta-desktop.exe).Path
           python scripts/native-bundle.py --platform windows-x64 --bin $bin --cli $cli release/Manta-IDE-Windows-x64.zip
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -76,8 +59,8 @@ jobs:
           if (-not (Test-Path "$installDir\WebView2Loader.dll")) { throw "WebView2Loader.dll missing" }
           if (-not (Test-Path "$installDir\renderer\index.html")) { throw "Renderer bundle missing" }
           if (-not (Test-Path "$installDir\resources\bin\manta.exe")) { throw "Bundled manta.exe missing" }
-          & "$installDir\resources\bin\manta.exe" --help | Out-Null
-          if ($LASTEXITCODE) { throw "Bundled manta.exe --help failed" }
+          python scripts/cli_lock.py --cli "$installDir\resources\bin\manta.exe"
+          if ($LASTEXITCODE) { throw "Installed CLI contract failed" }
           $env:MANTA_WEBVIEW_DATA_DIR = Join-Path $env:RUNNER_TEMP "manta-wv2-release"
           $cfgDir = Join-Path $env:RUNNER_TEMP "manta-cfg-release"
           $stdoutFile = Join-Path $env:RUNNER_TEMP "manta-release-out.txt"
@@ -117,16 +100,9 @@ jobs:
         run: |
           cargo test
           cargo build --release
-      - uses: actions/checkout@v4
-        with:
-          repository: givememonkblanc/manta
-          ref: main
-          path: manta-cli
-          persist-credentials: false
-      - name: Build Linux x64 Manta CLI from source and package native bundle
-        # Built from the same source as the Windows bundle, so both carry the same commands.
+      - uses: ./.github/actions/test-cli
+      - name: Package native Linux bundle
         run: |
-          (cd manta-cli && cargo build --release --locked -p manta-cli)
           CLI_BIN="manta-cli/target/release/manta"
           test -x "$CLI_BIN"
           "$CLI_BIN" --version
@@ -142,7 +118,7 @@ jobs:
           test -x verify-linux/Manta-IDE/manta-ide
           test -f verify-linux/Manta-IDE/renderer/index.html
           test -x verify-linux/Manta-IDE/resources/bin/manta
-          verify-linux/Manta-IDE/resources/bin/manta --help >/dev/null
+          python3 scripts/cli_lock.py --cli verify-linux/Manta-IDE/resources/bin/manta
           verify-linux/Manta-IDE/resources/bin/manta task --help >/dev/null
           OUT="$(xvfb-run -a -s '-screen 0 1360x840x24' ./verify-linux/Manta-IDE/manta-ide --config "${RUNNER_TEMP}/manta-cfg" --smoke-test)"
           echo "$OUT"
@@ -155,8 +131,7 @@ jobs:
 
   macos:
     runs-on: macos-15
-    continue-on-error: true
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -172,14 +147,11 @@ jobs:
         run: |
           cargo test
           cargo build --release
-      - name: Fetch verified macOS Manta CLI and package native bundle
+      - uses: ./.github/actions/test-cli
+      - name: Package native macOS bundle
         run: |
-          mkdir -p manta-bin release
-          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.2.0/SHA256SUMS -o manta-bin/SHA256SUMS
-          curl -fsSL https://github.com/givememonkblanc/manta/releases/download/v0.2.0/manta-aarch64-apple-darwin.tar.gz -o manta-bin/manta-aarch64-apple-darwin.tar.gz
-          (cd manta-bin && grep manta-aarch64-apple-darwin.tar.gz SHA256SUMS | shasum -a 256 -c -)
-          tar -xzf manta-bin/manta-aarch64-apple-darwin.tar.gz -C manta-bin
-          CLI_BIN="$(find manta-bin -maxdepth 2 -type f -name manta | head -1)"
+          mkdir -p release
+          CLI_BIN="manta-cli/target/release/manta"
           test -x "$CLI_BIN"
           python3 scripts/native-bundle.py --platform darwin-arm64 --bin native/target/release/manta-desktop --cli "$CLI_BIN" release/Manta-IDE-macOS-arm64.zip
           ls -lh release/
@@ -189,14 +161,14 @@ jobs:
           ditto -x -k release/Manta-IDE-macOS-arm64.zip verify-macos
           test -x "verify-macos/Manta IDE.app/Contents/MacOS/manta-ide"
           test -f "verify-macos/Manta IDE.app/Contents/Resources/renderer/index.html"
-          test -x "verify-macos/Manta IDE.app/Contents/Resources/bin/manta"
+          python3 scripts/cli_lock.py --cli "verify-macos/Manta IDE.app/Contents/Resources/bin/manta"
       - uses: actions/upload-artifact@v4
         with:
           name: macos-bundle
           path: release/*.zip
 
   publish:
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.windows.result == 'success' && needs.linux.result == 'success'
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [windows, linux, macos]
     runs-on: ubuntu-latest
     permissions:

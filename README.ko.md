@@ -244,3 +244,14 @@ cd native && cargo test && cargo build --release
   <a href="https://github.com/givememonkblanc/manta-lab">Manta Lab</a> ·
   Manta Train (비공개)
 </p>
+
+기본 모드에서 세션을 유지할 수 없고 대기 중인 요청도 없는 경우 Pado는 **도구 → Pado · 오더와 결재**에서 열 수 있습니다.
+
+### CLI 버전 관리
+
+Windows, Linux, macOS 배포본은 [manta-cli.lock.json](manta-cli.lock.json)에 기록한 동일한 커밋에서 Manta와 Pado를 빌드합니다.
+IDE와 CLI의 버전은 독립적으로 관리합니다. `python scripts/cli_lock.py`로 지정한 커밋을 확인하고
+CLI 저장소에서 `cargo build --locked --release -p manta-cli --bins`로 빌드하세요.
+업데이트할 때는 `python <cli>/scripts/check_ide.py <IDE 실행 파일> <CLI 실행 파일>`로 두 프로그램을 테스트합니다.
+IDE 저장소에서 `python scripts/cli_lock.py --update --source <cli> --cli <CLI 실행 파일>`를 실행하고 변경된 커밋과 CI 결과를 확인하세요.
+CLI 저장소에 푸시해도 이미 설치된 프로그램은 변경되지 않습니다.

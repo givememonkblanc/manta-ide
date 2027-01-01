@@ -4,9 +4,17 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.3.0]
+
+### Changed
+
+- Pin Manta and Pado to one tested source revision on Windows, Linux and macOS. Test their interface with Desktop on each change.
+- Keep My Work open when Pado connects. On devices without session support, Basic mode keeps Pado under Tools until an item needs attention. Hide empty agent tabs and duplicate navigation.
+- Keep the Pado dashboard usable when the system cannot report disk space.
+
 ### Added
 
-- **The IDE opens on Pado, the groupware the agents work in.** A menu on the left switches between Home (what waits for you, what reached the main line today, disk left), Orders, Approvals, Who is in, and the folders view the IDE had before. The pages show what the bundled `pado` command keeps in its private store; nothing is written into a project. Needs the Manta CLI 0.3.0 with `pado api` (bundled from the next release; `pado` is now packed beside `manta`).
+- **Pado is available from the side rail.** A menu on the left switches between Home (what waits for you, what reached the main line today, disk left), Orders, Approvals, Who is in, and the folders view the IDE had before. The pages show what the bundled `pado` command keeps in its private store; nothing is written into a project. The Pado executable is bundled beside the Manta CLI.
 - **Orders instead of sessions.** On a computer that can hold sessions (Linux, macOS, WSL — tmux), agent work starts with *New order*: the project, what, why, when it is done, what may be changed, the engine and the permission mode. Pado assigns a session, the order's page shows its live screen — you answer a permission question by typing there — and when the work is on the main line the session is closed. At most seven sessions are open at once; further orders wait. An order without a project, a reason or a done-when is refused in the form.
 - **Approvals.** Requests agents file with `pado approval request` are decided in the IDE, with a comment.
 

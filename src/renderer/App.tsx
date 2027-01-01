@@ -90,17 +90,15 @@ export function App() {
   useEffect(() => savePreference("sidebar", sidebarOpen ? "on" : "off"), [sidebarOpen]);
   useEffect(() => savePreference("inspector", inspectorOpen ? "on" : "off"), [inspectorOpen]);
   const [stageMode, setStageMode] = useState<StageMode>(space.layout?.mode ?? "chat");
-  // Pado is the groupware the agents work in. When this computer has it, the IDE opens on it;
-  // when it can also hold sessions, agent work starts only by an order.
+  // Keep the selected workspace on screen when Pado finishes loading.
+  // The rail still exposes orders and approvals on machines with Pado.
   const hello = usePadoHello();
   const hasPado = Boolean(hello);
   const ordersFirst = Boolean(hello && hello.sessions);
   const [page, setPage] = useState<ShellPage>("work");
   const [orderSignal, setOrderSignal] = useState(0);
-  const padoBadge = usePadoBadge(hasPado);
-  useEffect(() => {
-    if (hasPado) setPage("home");
-  }, [hasPado]);
+  const padoBadge = usePadoBadge(hasPado, ordersFirst);
+  const showRail = hasPado && (!basic || page !== "work" || ordersFirst || padoBadge > 0);
   useEffect(() => {
     if (ordersFirst) setStageMode("terminal");
   }, [ordersFirst]);
@@ -468,12 +466,12 @@ export function App() {
       finish:path=>ws.setLedger(l=>({...l,handoffs:l.handoffs?.filter(i=>i.path!==path || i.space!==space.id)})),
     }}>
     <div className="ide-shell">
-      {hasPado && <Rail page={page} lang={lang} badge={padoBadge} onPage={setPage} />}
+      {showRail && <Rail page={page} lang={lang} badge={padoBadge} onPage={setPage} />}
       {hasPado && page !== "work" && (
         <Portal page={page} lang={lang} canOrder={ordersFirst} orderSignal={orderSignal} onPage={setPage} />
       )}
       <div className={"studio-shell" + (basic ? " basic" : "")} style={{ display: page === "work" ? "flex" : "none" }}>
-      <Studio live={live&&hub} toggleLive={toggleLive} hub={hub&&!live} toggleHub={basic && hub && !live?()=>setExpanded(false):toggleHub} editor={editor} flowSignal={flowSignal}
+      <Studio portal={hasPado && !showRail ? ()=>setPage("home") : undefined} live={live&&hub} toggleLive={toggleLive} hub={hub&&!live} toggleHub={basic && hub && !live?()=>setExpanded(false):toggleHub} editor={editor} flowSignal={flowSignal}
         attention={agents.inbox.length+agents.risks.length} brief={brief} request={helpRequest} threads={chat.threads}
         env={()=>setEnvOpen(true)}
         preview={url=>{editor();setPreviewUrl(url);setInspectorOpen(true);setInspectorTab("preview");}}
@@ -522,7 +520,7 @@ export function App() {
       <div className={"work-area" + (dockLeft ? " dock-left" : "")} style={{ display: hub || emptyHome ? "none" : "flex" }}>
       <DeskRail
         root={ws.activeWorktreePath} head={ws.activeWorktree?.head} groups={fanoutGroups} git={!!currentRepo?.isGit}
-        sidebar={sidebarOpen} inspector={inspectorOpen} showBrand={!hasPado}
+        sidebar={sidebarOpen} inspector={inspectorOpen} showBrand={!showRail}
         toggleSidebar={() => setSidebarOpen(v => !v)} toggleInspector={() => setInspectorOpen(v => !v)}
         openCommands={() => setPaletteOpen(true)} search={() => setQuickOpenMode("text")}
         create={()=>parallel()} compare={g => setCompareKey({ repoPath: g.repoPath, group: g.group })}

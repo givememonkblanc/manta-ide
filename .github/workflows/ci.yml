@@ -7,7 +7,7 @@ permissions:
 jobs:
   renderer-and-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,12 +19,13 @@ jobs:
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
+      - run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - run: bun audit --audit-level=high
       - run: bun run check
 
   native-linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,6 +44,7 @@ jobs:
           cargo check --target aarch64-apple-darwin
       - run: cargo build --release
         working-directory: native
+      - uses: ./.github/actions/test-cli
       - name: Smoke-test native Rust WebKitGTK window under Xvfb
         run: |
           sudo apt-get update -qq
@@ -54,7 +56,7 @@ jobs:
 
   native-windows:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,11 +71,15 @@ jobs:
         working-directory: native
       - run: cargo build --release
         working-directory: native
+      - uses: ./.github/actions/test-cli
       - name: Package native Windows ZIP and smoke-test embedded Win32 WebView2
         shell: pwsh
         run: |
-          python scripts/native-bundle.py --platform windows-x64 --bin native/target/release/manta-desktop.exe native-smoke.zip
+          python scripts/native-bundle.py --platform windows-x64 --bin native/target/release/manta-desktop.exe --cli manta-cli/target/release/manta.exe native-smoke.zip
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Expand-Archive native-smoke.zip stage-smoke
+          python manta-cli/scripts/check_ide.py "stage-smoke/Manta IDE.exe" stage-smoke/resources/bin/manta.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:MANTA_WEBVIEW_DATA_DIR = Join-Path $env:RUNNER_TEMP "manta-wv2-ci"
           $cfgDir = Join-Path $env:RUNNER_TEMP "manta-cfg-ci"
           $stdoutFile = Join-Path $env:RUNNER_TEMP "manta-smoke-out.txt"

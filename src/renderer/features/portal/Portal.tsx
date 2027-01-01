@@ -47,7 +47,7 @@ function usePado<T>(path: string, ms: number) {
 }
 
 /** How many things wait for the person: requests to decide and sessions stopped at a question. */
-export function usePadoBadge(enabled: boolean): number {
+export function usePadoBadge(enabled: boolean, canDispatch: boolean): number {
   const [n, setN] = useState(0);
   useEffect(() => {
     if (!enabled) return;
@@ -62,13 +62,13 @@ export function usePadoBadge(enabled: boolean): number {
     // The IDE is also the dispatcher: waiting orders get a session when a seat is free.
     const dispatch = () => void pado("/api/dispatch", undefined, {}).catch(() => {});
     const a = window.setInterval(() => void ask(), 15000);
-    const b = window.setInterval(dispatch, 20000);
+    const b = canDispatch ? window.setInterval(dispatch, 20000) : undefined;
     return () => {
       alive = false;
       window.clearInterval(a);
       window.clearInterval(b);
     };
-  }, [enabled]);
+  }, [enabled, canDispatch]);
   return n;
 }
 
@@ -184,7 +184,7 @@ export function Portal({ page, lang, canOrder, orderSignal, onPage }: PortalProp
   );
 }
 
-function HomePage({
+export function HomePage({
   s,
   lang,
   home,
@@ -211,7 +211,7 @@ function HomePage({
     }
     return [...m.values()];
   }, [home.desk]);
-  const used = home.disk.total_gb > 0 ? 1 - home.disk.free_gb / home.disk.total_gb : 0;
+  const used = home.disk && home.disk.total_gb > 0 ? 1 - home.disk.free_gb / home.disk.total_gb : 0;
   return (
     <div className="portal-body">
       <div className="portal-tiles">
@@ -231,13 +231,13 @@ function HomePage({
           <span className="portal-tile-n">{home.accepted_today}</span>
           <span className="portal-tile-l">{s.acceptedToday}</span>
         </div>
-        <div className={`portal-tile ${used > 0.85 ? "attn" : ""}`}>
+        {home.disk && <div className={`portal-tile ${used > 0.85 ? "attn" : ""}`}>
           <span className="portal-tile-n">
             {home.disk.free_gb}
             <small> GB</small>
           </span>
           <span className="portal-tile-l">{s.diskFree}</span>
-        </div>
+        </div>}
       </div>
 
       <div className="portal-cols">
@@ -515,8 +515,8 @@ function OrderForm({
           <select value={o.project} onChange={(e) => set("project", e.target.value)}>
             <option value="" />
             {sorted.map((p) => (
-              <option key={p.key} value={p.key} title={p.path}>
-                {projectLabel(p.key)} — {p.path}
+              <option key={p.key} value={p.key} title={p.path ?? undefined}>
+                {projectLabel(p.key)}{p.path && " — "+p.path}
               </option>
             ))}
           </select>

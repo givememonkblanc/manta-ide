@@ -15,7 +15,7 @@ interface RailProps {
   onPage: (page: ShellPage) => void;
 }
 
-/** The groupware menu. Always there, so the desk is one click from any folder. */
+/** Navigation between Pado and the workspace. */
 export function Rail({ page, lang, badge, onPage }: RailProps) {
   const s = portalStrings(lang);
   const item = (id: ShellPage, label: string, icon: ReactElement, count = 0) => (

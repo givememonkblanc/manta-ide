@@ -5,6 +5,8 @@ Replaces the ~142 MB Electron bundles with ~5-10 MB native OS-WebView packages:
 - linux-x64:    Manta-IDE-Linux-x64.tar.gz  (Manta-IDE/manta-ide + renderer/ + resources/bin/manta)
 - darwin-arm64: Manta-IDE-macOS-arm64.zip   (Manta IDE.app/Contents/MacOS/manta-ide + Resources/renderer/ + bin/manta)
 """
+from cli_lock import check_versions, inspect_cli, read_lock, verify_info
+
 import argparse
 import hashlib
 import json
@@ -130,6 +132,10 @@ def main() -> None:
     parser.add_argument("--cli", type=Path, help="Optional Manta CLI binary to bundle under resources/bin/")
     parser.add_argument("--webview2-dll", type=Path, help="Optional local WebView2Loader.dll (otherwise fetched & verified)")
     args = parser.parse_args()
+
+    check_versions()
+    if args.cli:
+        verify_info(inspect_cli(args.cli), read_lock())
 
     out_path = args.output.resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
