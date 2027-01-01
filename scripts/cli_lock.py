@@ -8,7 +8,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "manta-cli.lock.json"
 PROTOCOL = 1
-REQUIRED = {"acp", "docs", "rules", "codex", "task", "history", "delivery", "cloud", "aws", "share", "pado-control-v1", "pado-harnesses-v1"}
+REQUIRED = {"acp", "docs", "rules", "codex", "task", "history", "delivery", "cloud", "aws", "share", "pado-control-v1", "pado-harnesses-v1", "pado-proof-v1"}
 
 
 def require(ok, message):

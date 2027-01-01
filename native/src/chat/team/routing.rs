@@ -301,12 +301,23 @@ impl Live<'_> {
                 j.save(&self.copy, &job, None)?;
             }
             let mut activity = handoff::Activity::default();
+            let before = self.copy.snapshot()?;
             let result = self.attempt(
                 job.stage(),
                 &launch,
                 &job.prompt(context.as_deref()),
                 &mut activity,
             );
+            let after = self.copy.snapshot();
+            self.boundaries.push(format!(
+                "{} {} {before:016x} -> {}",
+                owner.key(),
+                if result.is_ok() { "finished" } else { "interrupted" },
+                after.as_ref().map(|v| format!("{v:016x}")).unwrap_or_else(|_| "unknown".into())
+            ));
+            if result.is_ok() {
+                after?;
+            }
             let Some(j) = &self.journal else {
                 return result;
             };

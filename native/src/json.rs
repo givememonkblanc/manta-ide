@@ -64,7 +64,16 @@ impl Json {
     }
 
     pub fn parse(input: &str) -> Result<Json, String> {
+        Self::parse_with_policy(input, false)
+    }
+
+    pub fn parse_unique(input: &str) -> Result<Json, String> {
+        Self::parse_with_policy(input, true)
+    }
+
+    fn parse_with_policy(input: &str, unique: bool) -> Result<Json, String> {
         let mut p = Parser {
+            unique,
             bytes: input.as_bytes(),
             pos: 0,
             depth: 0,
@@ -188,6 +197,7 @@ pub fn write_escaped_str(s: &str, out: &mut String) {
 const MAX_JSON_DEPTH: usize = 64;
 
 struct Parser<'a> {
+    unique: bool,
     bytes: &'a [u8],
     pos: usize,
     depth: usize,
@@ -357,7 +367,9 @@ impl<'a> Parser<'a> {
             }
             self.pos += 1;
             let val = self.parse_value()?;
-            map.insert(key, val);
+            if map.insert(key, val).is_some() && self.unique {
+                return Err("Duplicate JSON field".into());
+            }
             self.skip_ws();
             match self.peek() {
                 Some(b',') => self.pos += 1,
