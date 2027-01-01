@@ -11,7 +11,7 @@ import type {
   WorktreeInfo,
   WorkspaceTask,
 } from "../../shared/types";
-import { currentStrings } from "../i18n";
+import { currentStrings, useLang } from "../i18n";
 
 import { focusPath, scope, type Space } from "../features/studio/book";
 
@@ -36,6 +36,7 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
   const [catalog, setRepos] = useState<RepoState[]>([]);
   const [ready, setReady] = useState(false);
   const repos = useMemo(() => scope(catalog, opts.space), [catalog, opts.space.id, opts.space.paths]);
+  const lang=useLang();
   const [requested, setActiveWorktreePath] = useState<string | null>(opts.space.focus);
   const activeWorktreePath = focusPath(repos, requested);
   const [taskList, setTaskList] = useState<{ path: string; tasks: WorkspaceTask[] } | null>(null);
@@ -203,9 +204,10 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
     };
   }, [loadInitial]);
 
+  const lastSeen=useRef(ledger.seen);
   useEffect(() => {
     if (!restoredLayoutRef.current || !ready) return;
-    const t = setTimeout(() => {
+    const persist = () => {
       const savedTabs = allSessions
         .filter((s) => s.running)
         .slice(0, 8)
@@ -219,7 +221,14 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
         splitDirection: opts.splitDirection,
         savedTabs, agents:ledger,
       });
-    }, 500);
+    };
+    // Record a review immediately, even if the user closes the window next.
+    if (lastSeen.current !== ledger.seen) {
+      lastSeen.current=ledger.seen;
+      persist();
+      return;
+    }
+    const t=setTimeout(persist,500);
     return () => clearTimeout(t);
   }, [
     activeWorktreePath,
@@ -255,6 +264,16 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
       if (!activeWorktreePath) return;
       setBannerError(null);
       try {
+        if (preset!=="shell" && preset!=="manta-native" && window.ide.checkEnvironment) {
+          const id=preset.replace(/^manta-/,"");
+          const report=await window.ide.checkEnvironment();
+          const tool=report.tools.find(t=>t.id===id);
+          if(tool && !tool.found){
+            const ko=lang==="ko";
+            setBannerError(tool.label+(ko?"을 찾지 못했어요. 환경 진단에서 설치 방법을 확인하거나 다른 AI를 선택하세요.":" is unavailable. Check Environment or choose another agent."));
+            return;
+          }
+        }
         const created = await window.ide.spawnTerminal(activeWorktreePath, preset, 110, 32);
         setSessions((prev) => [...prev, created]);
         setActiveSessionByWt((prev) => ({ ...prev, [activeWorktreePath]: created.id }));
@@ -262,7 +281,7 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
         setBannerError(err instanceof Error ? err.message : String(err));
       }
     },
-    [activeWorktreePath],
+    [activeWorktreePath,lang],
   );
 
   const closeSession = useCallback(
@@ -337,6 +356,7 @@ export function useWorkspaceState(opts: UseWorkspaceStateOptions) {
       if (added?.worktrees[0]) setActiveWorktreePath(added.worktrees[0].path);
       if (added) {
         showNotice((onOpenedName ?? currentStrings().openedFolder)(added.name));
+        return added;
       }
     } catch (err) {
       setBannerNotice(null);

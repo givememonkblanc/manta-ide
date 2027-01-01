@@ -312,8 +312,9 @@ fn dispatch_rpc(name: &str, args: &[Json], st: &AppState) -> Result<Json, String
         "listBranches" => Ok(Json::Arr(git::list_branches(s(0)).into_iter().map(Json::Str).collect())),
         "detectSetupScript" => Ok(git::detect_setup_script(s(0)).map(Json::Str).unwrap_or(Json::Null)),
         "listDir" => git::list_dir(s(0), s(1)),
-        "listAllFiles" => Ok(Json::Arr(git::list_all_files(s(0)).into_iter().map(Json::Str).collect())),
-        "searchFiles" => Ok(git::search_files(s(0), s(1))),
+        "listAllFiles" => git::list_all_files(s(0), s(1)),
+        "searchFiles" => git::search_files(s(0), s(1)),
+        "readImage" => git::read_image(s(0), s(1)),
         "cloudHosts" => {
             let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
             let config = home.and_then(|h| fs::read_to_string(PathBuf::from(h).join(".ssh/config")).ok())

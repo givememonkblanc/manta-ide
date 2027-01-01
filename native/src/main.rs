@@ -23,6 +23,8 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 fn main() {
+    #[cfg(windows)]
+    env::add_desktop_tools();
     terminal::init_terminal_env();
     webview::init_platform_env();
     let args: Vec<String> = std::env::args().collect();

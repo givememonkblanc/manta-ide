@@ -12,6 +12,7 @@ import { parsePack, type Pack, type Theme } from "./preferences";
 
 type Panel = "groups" | "settings" | "schedule" | "packs";
 interface Props {
+  basic?: boolean;
   groups: FanoutGroup[];
   root: string | null;
   head?: string;
@@ -64,7 +65,7 @@ export function DeskRail(p: Props) {
     groups: t("Compare agents", "에이전트 비교"),
     settings: t("Workspace settings", "작업 공간 설정"),
     schedule: t("Scheduled checks", "반복 검사"),
-    packs: t("Prompt extensions", "프롬프트 확장"),
+    packs: t("Saved chat prompts", "자주 쓰는 채팅 문구"),
   };
   const close = () => { setPanel(null); setError(""); };
   useEffect(() => {
@@ -95,7 +96,7 @@ export function DeskRail(p: Props) {
         {icon(t("Search text", "본문 검색") + " · Ctrl+Shift+F", <FileSearch/>, p.search, false, !p.root)}
         {icon(title.groups, <GitCompareArrows/>, () => setPanel("groups"), panel === "groups")}
         {icon(title.schedule, <AlarmClock/>, () => setPanel("schedule"), !!job)}
-        {icon(title.packs, <Puzzle/>, () => setPanel("packs"), !!p.pack)}
+        {!p.basic && icon(title.packs, <Puzzle/>, () => setPanel("packs"), !!p.pack)}
         <span className="desk-fill"/>
         {icon(t("Commands", "명령 팔레트") + " · Ctrl+K", <Command/>, p.openCommands)}
         {icon(t("Inspector", "검토 패널") + " · Ctrl+Shift+I", <PanelRight/>, p.toggleInspector, p.inspector, !p.root)}
@@ -121,6 +122,7 @@ export function DeskRail(p: Props) {
                 <Icon size={17}/>{[t("System", "시스템"), t("Light", "라이트"), t("Dark", "다크")][i]}</button>;
             })}
           </div>
+          {p.basic && <button className="desk-item" onClick={()=>setPanel("packs")}><Puzzle size={16}/>{title.packs}</button>}
           <h3>{t("Layout", "화면 구성")}</h3>
           <button className="desk-item" onClick={p.toggleSidebar}><PanelLeft size={16}/>{t("Project sidebar", "프로젝트 사이드바")} {p.sidebar && <CheckCircle2 size={15}/>}</button>
           <button className="desk-item" onClick={p.toggleInspector}><PanelRight size={16}/>{t("Inspector", "검토 패널")} {p.inspector && <CheckCircle2 size={15}/>}</button>

@@ -13,6 +13,46 @@ const TOOLS: &[(&str, &str, &str)] = &[
     ("opencode", "OpenCode", "npm i -g opencode-ai"),
 ];
 
+// Start-menu launches do not inherit a developer shell's PATH. Only append
+// known per-user installations, never search the project for executables.
+#[cfg(windows)]
+pub fn add_desktop_tools() {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut dirs: Vec<_> = std::env::split_paths(&path).collect();
+    let mut add = |file: PathBuf| {
+        if file.is_absolute() && file.is_file() {
+            if let Some(dir) = file.parent() {
+                if !dirs.iter().any(|d| d == dir) { dirs.push(dir.to_owned()); }
+            }
+        }
+    };
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+        if let Ok(bins) = std::fs::read_dir(local.join("OpenAI/Codex/bin")) {
+            // The desktop runtime installs ripgrep separately. OpenCode's
+            // file search uses it too, even when launched outside a shell.
+            let bins: Vec<_> = bins.flatten().map(|e| e.path()).collect();
+            for name in ["codex.exe", "rg.exe"] {
+                if let Some(exe) = bins.iter().map(|dir| dir.join(name))
+                    .filter(|p| p.is_file()).max_by_key(|p| p.metadata().and_then(|m| m.modified()).ok()) {
+                    add(exe);
+                }
+            }
+        }
+        add(local.join("Programs/Antigravity/bin/agy.cmd"));
+        add(local.join("Programs/Git/cmd/git.exe"));
+    }
+    if let Some(home) = std::env::var_os("USERPROFILE").map(PathBuf::from) {
+        for tool in ["claude.exe","agy.exe","opencode.exe"] {
+            add(home.join(".local/bin").join(tool));
+        }
+        add(home.join(".antigravity/antigravity/bin/agy.exe"));
+        let runtime = home.join(".cache/codex-runtimes/codex-primary-runtime/dependencies");
+        add(runtime.join("native/git/cmd/git.exe"));
+        add(runtime.join("node/bin/node.exe"));
+    }
+    if let Ok(joined) = std::env::join_paths(dirs) { std::env::set_var("PATH", joined); }
+}
+
 /// Searches `path_var` (an OS PATH string) for an executable called `name`.
 pub fn find_in_path(name: &str, path_var: &str) -> Option<PathBuf> {
     let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ".bat"] } else { &[""] };
@@ -173,9 +213,9 @@ pub fn check_model_connection() -> Json {
     // leaving a first-time user stuck on the default.
     let path_var = std::env::var("PATH").unwrap_or_default();
     let home = env("HOME").or_else(|| env("USERPROFILE")).filter(|v| !v.trim().is_empty());
-    let codex_signed_in = home
-        .as_ref()
-        .is_some_and(|h| Path::new(h).join(".codex").join("auth.json").is_file());
+    let codex_signed_in = env("CODEX_HOME").filter(|v| !v.is_empty()).map(PathBuf::from)
+        .or_else(|| home.map(|h| PathBuf::from(h).join(".codex")))
+        .is_some_and(|dir| dir.join("auth.json").is_file());
     let mut engines = Json::obj();
     engines.insert("codexInstalled".into(), Json::from(find_in_path("codex", &path_var).is_some()));
     engines.insert("codexSignedIn".into(), Json::from(codex_signed_in));

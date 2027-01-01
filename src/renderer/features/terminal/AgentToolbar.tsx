@@ -7,7 +7,6 @@ import {
   PanelRightOpen,
   Play,
   Search,
-  Sparkles,
   Terminal,
 } from "lucide-react";
 
@@ -28,6 +27,7 @@ export type StageMode = "chat" | "terminal";
 
 interface AgentToolbarProps {
   worktree: WorktreeInfo | null;
+  git:boolean;
   stageMode: StageMode;
   tasks: WorkspaceTask[];
   inspectorOpen: boolean;
@@ -44,7 +44,7 @@ interface AgentToolbarProps {
 }
 
 export function AgentToolbar({
-  worktree,
+  worktree, git,
   stageMode,
   tasks,
   inspectorOpen,
@@ -79,10 +79,10 @@ export function AgentToolbar({
       <div className="toolbar-wt">
         {worktree ? (
           <>
-            <span className="toolbar-branch">
+            {git && <span className="toolbar-branch">
               <GitBranch size={12} color="var(--primary-hover)" />
               {worktree.branch}
-            </span>
+            </span>}
             <span className="toolbar-path" title={worktree.path}>
               {compactHomePath(worktree.path).split(/[\\/]/).pop()}
             </span>
@@ -116,17 +116,15 @@ export function AgentToolbar({
 
         {worktree && stageMode === "terminal" && (
           <div className="preset-strip">
-            {AGENT_PRESETS.filter((p) => !ordersFirst || p.id === "shell").map((preset) => (
-              <button
-                key={preset.id}
-                className={`preset-btn ${preset.id === "manta-native" ? "primary" : ""}`}
-                title={s.presetDescription[preset.id]}
-                onClick={() => onSpawnPreset(preset.id)}
-              >
-                {preset.id === "shell" ? <Terminal size={13} /> : <Sparkles size={13} />}
-                <span>{preset.shortLabel}</span>
-              </button>
-            ))}
+            {!ordersFirst && <select className="chat-select" aria-label={lang==="ko"?"AI 터미널 시작":"Start agent terminal"} value=""
+              onChange={e=>onSpawnPreset(e.target.value as AgentPresetId)}>
+              <option disabled value="">{lang==="ko"?"＋ AI 터미널":"+ AI terminal"}</option>
+              {[false,true].map(wrapped=><optgroup key={String(wrapped)} label={wrapped?s.engineGroupManta:s.engineGroupDirect}>
+                {AGENT_PRESETS.filter(p=>p.id!=="shell" && p.id.startsWith("manta-")===wrapped)
+                  .map(p=><option value={p.id} key={p.id}>{s.presetLabel[p.id]}</option>)}
+              </optgroup>)}
+            </select>}
+            <button className="preset-btn" onClick={()=>onSpawnPreset("shell")}><Terminal size={13}/>＋ {lang==="ko"?"셸":"Shell"}</button>
             {ordersFirst && onNewOrder && (
               <button className="preset-btn primary" title={ps.agentViaOrder} onClick={onNewOrder}>
                 <ClipboardList size={13} />

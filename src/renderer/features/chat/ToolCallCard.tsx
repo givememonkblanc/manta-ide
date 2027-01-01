@@ -2,11 +2,13 @@ import { useState } from "react";
 import { Check, ChevronDown, ChevronRight, Loader2, XCircle } from "lucide-react";
 
 import type { ChatToolCall } from "../../../shared/types";
-import { useStrings } from "../../i18n";
+import { useLang, useStrings } from "../../i18n";
 
 export function ToolCallCard({ toolCall }: { toolCall: ChatToolCall }) {
   const [open, setOpen] = useState(false);
   const tr = useStrings();
+  const ko=useLang()==="ko";
+  const command=["run_command","command_execution"].includes(toolCall.name);
   const hasDetails = Boolean(toolCall.args || toolCall.output);
 
   return (
@@ -24,8 +26,8 @@ export function ToolCallCard({ toolCall }: { toolCall: ChatToolCall }) {
         ) : (
           <Loader2 size={12} color="var(--primary-hover)" className="spin" />
         )}
-        <span className="tool-card-name">{toolCall.name}</span>
-        {toolCall.args && !open && (
+        <span className="tool-card-name">{command?(ko?"터미널 명령":"Terminal command"):toolCall.name}</span>
+        {toolCall.args && !command && !open && (
           <span className="tool-card-preview">{toolCall.args.slice(0, 56)}</span>
         )}
         {hasDetails && (

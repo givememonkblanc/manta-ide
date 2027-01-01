@@ -61,9 +61,40 @@ struct ChatThread {
     agent_session: Option<String>,
 }
 
+// The protocol lock stays held while reading stdout. Stop must also work
+// during a stalled handshake or prompt, without waiting for that lock.
+#[derive(Default)]
+struct AcpTurn {
+    process: Mutex<Option<Arc<Mutex<Child>>>>,
+    stopped: std::sync::atomic::AtomicBool,
+}
+
+impl AcpTurn {
+    fn stopped(&self) -> bool {
+        self.stopped.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    fn attach(&self, child: &Arc<Mutex<Child>>) -> Result<(), String> {
+        let mut process = self.process.lock().unwrap();
+        if self.stopped() {
+            let _ = child.lock().unwrap().kill();
+            return Err("Task stopped by user".into());
+        }
+        *process = Some(Arc::clone(child));
+        Ok(())
+    }
+
+    fn stop(&self) {
+        self.stopped.store(true, std::sync::atomic::Ordering::Release);
+        if let Some(child) = self.process.lock().unwrap().take() {
+            let _ = child.lock().unwrap().kill();
+        }
+    }
+}
+
 /// Long-lived ACP stdio process owned by a single chat thread.
 struct AcpSession {
-    child: Child,
+    child: Arc<Mutex<Child>>,
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
     stderr_tail: Arc<Mutex<String>>,
@@ -81,7 +112,8 @@ struct AcpSession {
 const ACP_IDLE_SHUTDOWN: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 impl AcpSession {
-    fn spawn(cmd: &str, args: &[String], cwd: &str, trace_id: &str, resume: Option<&str>) -> Result<Self, String> {
+    fn spawn(turn: &AcpTurn, cmd: &str, args: &[String], cwd: &str, trace_id: &str, resume: Option<&str>) -> Result<Self, String> {
+        if turn.stopped() { return Err("Task stopped by user".into()); }
         let mut command = Command::new(cmd);
         command
             .args(args)
@@ -134,7 +166,7 @@ impl AcpSession {
         }
 
         let mut sess = Self {
-            child,
+            child: Arc::new(Mutex::new(child)),
             stdin,
             stdout,
             stderr_tail,
@@ -144,6 +176,7 @@ impl AcpSession {
             resumed: false,
             last_used: std::time::Instant::now(),
         };
+        turn.attach(&sess.child)?;
         if let Err(err) = sess.handshake(cwd, resume) {
             sess.terminate();
             return Err(err);
@@ -369,12 +402,13 @@ impl AcpSession {
     }
 
     fn is_alive(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
+        matches!(self.child.lock().unwrap().try_wait(), Ok(None))
     }
 
     fn terminate(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        let mut child = self.child.lock().unwrap();
+        let _ = child.kill();
+        let _ = child.wait();
     }
 }
 
@@ -493,6 +527,7 @@ fn merge_tool_call(list: &mut Vec<ChatToolCall>, incoming: ChatToolCall) -> Chat
 pub struct ChatManager {
     threads: Arc<Mutex<BTreeMap<String, ChatThread>>>,
     acp_sessions: Arc<Mutex<BTreeMap<String, Arc<Mutex<AcpSession>>>>>,
+    acp_turns: Arc<Mutex<BTreeMap<String, Arc<AcpTurn>>>>,
     active_oneshot: Arc<Mutex<BTreeMap<String, Arc<Mutex<Child>>>>>,
     seq: Arc<Mutex<u64>>,
     emit: EventSink,
@@ -524,6 +559,7 @@ impl ChatManager {
         Self {
             threads: Arc::new(Mutex::new(threads)),
             acp_sessions,
+            acp_turns: Arc::new(Mutex::new(BTreeMap::new())),
             active_oneshot: Arc::new(Mutex::new(BTreeMap::new())),
             seq: Arc::new(Mutex::new(next)),
             emit,
@@ -622,14 +658,18 @@ impl ChatManager {
             let _ = child.lock().unwrap().kill();
             return;
         }
-        // For persistent ACP sessions, try a polite cancel if unlocked; otherwise terminate cleanly
-        // once the active turn releases the lock.
+        if let Some(turn) = self.acp_turns.lock().unwrap().remove(thread_id) {
+            turn.stop();
+        }
         if let Some(sess_arc) = self.acp_sessions.lock().unwrap().remove(thread_id) {
             dispose_acp_session(sess_arc, true);
         }
     }
 
     pub fn close_all(&self) {
+        for (_, turn) in std::mem::take(&mut *self.acp_turns.lock().unwrap()) {
+            turn.stop();
+        }
         let sessions: Vec<_> = {
             let mut g = self.acp_sessions.lock().unwrap();
             let vals = g.values().cloned().collect();
@@ -653,6 +693,9 @@ impl ChatManager {
     }
 
     fn kill_thread_process(&self, thread_id: &str) {
+        if let Some(turn) = self.acp_turns.lock().unwrap().remove(thread_id) {
+            turn.stop();
+        }
         if let Some(child) = self.active_oneshot.lock().unwrap().remove(thread_id) {
             let _ = child.lock().unwrap().kill();
         }
@@ -707,6 +750,11 @@ impl ChatManager {
             t.busy = true;
             (t.worktree_path.clone(), t.backend.clone(), t.mode.clone(), thread_to_json(t), t.agent_session.clone())
         };
+        let acp_turns = Arc::clone(&self.acp_turns);
+        let turn = Arc::new(AcpTurn::default());
+        if backend != "manta-codex" && DirectCli::for_backend(&backend).is_none() {
+            acp_turns.lock().unwrap().insert(thread_id.to_owned(), Arc::clone(&turn));
+        }
         self.persist(); // the prompt is saved right away, so a crash mid-turn does not lose it
         self.emit_thread("thread-updated", thread_id, snap.clone());
 
@@ -790,6 +838,7 @@ impl ChatManager {
                 )
             } else {
                 run_persistent_acp_turn(
+                    &turn,
                     &backend,
                     &mode,
                     &worktree,
@@ -804,6 +853,8 @@ impl ChatManager {
                 )
             };
 
+            acp_turns.lock().unwrap().remove(&tid);
+            let res = if turn.stopped() { Err("Task stopped by user".to_string()) } else { res };
             active_oneshot.lock().unwrap().remove(&tid);
             let final_snap = {
                 let mut guard = threads.lock().unwrap();
@@ -1445,6 +1496,7 @@ fn acp_command(backend: &str, acp_override: Option<&(String, Vec<String>)>) -> (
 
 #[allow(clippy::too_many_arguments)]
 fn run_persistent_acp_turn(
+    turn: &AcpTurn,
     backend: &str,
     mode: &str,
     cwd: &str,
@@ -1464,7 +1516,7 @@ fn run_persistent_acp_turn(
         _ => {
             let (cmd, args) = acp_command(backend, acp_override);
             let trace_id = thread_trace_uuid(tid);
-            let sess = AcpSession::spawn(&cmd, &args, cwd, &trace_id, resume.as_deref())?;
+            let sess = AcpSession::spawn(turn, &cmd, &args, cwd, &trace_id, resume.as_deref())?;
             if resume.is_some() && !sess.resumed {
                 on_delta(RESUME_FAILED_NOTE);
             }
@@ -1492,6 +1544,7 @@ fn run_persistent_acp_turn(
 
     let (res, was_reopened) = {
         let mut sess = sess_arc.lock().unwrap();
+        turn.attach(&sess.child)?;
         let was_reopened = sess.resumed;
         let res = sess.prompt(mode, prompt, &mut delta, &mut tool);
         sess.last_used = std::time::Instant::now();
@@ -1509,10 +1562,10 @@ fn run_persistent_acp_turn(
     // An agent can accept `session/load` and still be unable to continue that conversation.
     // If the very first message after reopening fails before producing anything, start a new
     // conversation and ask again instead of leaving the chat stuck.
-    if res.is_err() && was_reopened && !produced.get() {
+    if res.is_err() && was_reopened && !produced.get() && !turn.stopped() {
         let (cmd, args) = acp_command(backend, acp_override);
         let trace_id = thread_trace_uuid(tid);
-        let mut sess = AcpSession::spawn(&cmd, &args, cwd, &trace_id, None)?;
+        let mut sess = AcpSession::spawn(turn, &cmd, &args, cwd, &trace_id, None)?;
         delta(RESUME_FAILED_NOTE);
         on_session(&sess.session_id);
         let retry = sess.prompt(mode, prompt, &mut delta, &mut tool);
@@ -2029,6 +2082,10 @@ for line in sys.stdin:
             known[sid] = "loaded"
             print(json.dumps({"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"REPLAYED-OLD-MESSAGE"}}}}), flush=True)
             reply({})
+    elif meth == "session/prompt" and params["prompt"][0]["text"] == "wait-for-stop":
+        import time
+        open("prompt-started", "w").close()
+        time.sleep(30)
     elif meth == "session/prompt" and params["sessionId"].startswith("broken"):
         fail("Internal error: service failure")
     elif meth == "session/prompt":
@@ -2062,6 +2119,25 @@ for line in sys.stdin:
             std::thread::sleep(std::time::Duration::from_millis(25));
         }
         panic!("chat turn timed out");
+    }
+
+    #[test]
+    fn cancel_interrupts_a_blocked_acp_prompt_and_allows_a_followup() {
+        let (mgr, dir) = resumable_manager("cancel");
+        let created = mgr.create(&dir.to_string_lossy(), "opencode", "build");
+        let tid = created.get("id").unwrap().as_str().unwrap();
+        mgr.send(tid, "wait-for-stop").unwrap();
+        for _ in 0..400 {
+            if dir.join("prompt-started").exists() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        assert!(dir.join("prompt-started").exists());
+        mgr.cancel(tid);
+        assert!(wait_reply(&mgr, tid, 1).contains("Task stopped by user"));
+        mgr.send(tid, "resume").unwrap();
+        assert!(wait_reply(&mgr, tid, 3).contains("how=loaded"));
+        mgr.close_all();
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { ArrowUpRight, GitBranch, Settings2, GitCompare, Plus, SquarePen, Check, ChevronRight } from "lucide-react";
+import type { ChatBackendId } from "../../../shared/chat";
+import { ArrowUpRight, Settings2, GitCompare, Plus, SquarePen, Check, ChevronRight } from "lucide-react";
 import { fanoutBranch, uniqueGroupName } from "../../../shared/fanout";
 import { runFanout } from "../fanout/runFanout";
 import { sharedContext } from "./model";
 import { available, saveCopy, type Connection } from "./workPlan";
 import type { DeskProps } from "./Home";
 
-export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,parallel,plan}:DeskProps & {plan:(draft:string)=>void}){
+export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,parallel,plan,started}:DeskProps & {started:()=>void;plan:(draft:string)=>void}){
   const t=(en:string,kr:string)=>ko?kr:en;
   const [prompt,write]=useState("");
   const [info,connect]=useState<Connection>();
@@ -17,9 +18,15 @@ export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,paral
   const [error,fail]=useState("");
   const base=current.worktrees.find(w=>w.isMain);
   const choices=available(info);
-  const single=choices.length===1;
+  const [direct,setDirect]=useState(false);
+  const canCopy=!!(current.isGit && base?.head && base.branch && base.branch!=="HEAD");
+  const separate=canCopy && !direct;
+  const single=separate && choices.length===1;
   if(single) choices.push({...choices[0],id:choices[0].id+"-2",label:choices[0].label+" 2"});
-  const agents=choices.filter((a,i)=>ids?ids.includes(a.id):i===0);
+  const selected=choices.filter((a,i)=>ids?ids.includes(a.id):i===0);
+  const agents=separate?selected:selected.slice(0,1);
+  const occupied=data.agents.some(a=>a.path===base?.path && a.engine!=="shell" &&
+    (a.state==="running" || (a.kind==="terminal" && ["approval","question","idle"].includes(a.state))));
   useEffect(()=>{
     let mounted=true;
     async function detect(){
@@ -32,14 +39,19 @@ export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,paral
     return ()=>{mounted=false;window.removeEventListener("focus",detect);};
   },[]);
   if(ordersFirst) return <button className="ah-primary" onClick={parallel}>{t("New order","새 주문")}</button>;
-  if(!current.isGit || !base?.head || !base.branch || base.branch==="HEAD")
-    return <section className="work-compose"><p>{t("Create a Git branch with a first commit to work on copies.","작업본을 만들려면 Git 브랜치와 첫 커밋이 필요해요.")}</p>
-      <button onClick={()=>open(current.path,undefined,true)}>{t("Open project","프로젝트 열기")}</button></section>;
+  if(!base)return null;
   async function start(){
     if(!base || !prompt.trim() || !agents.length || busy)return;
     lock(true);fail("");
     try{
       const api=window.ide;
+      if(!separate){
+        if(occupied) return;
+        const thread=await api.chatCreate(base.path,agents[0].target as ChatBackendId,"build");
+        await api.chatSend(thread.id,prompt.trim(),[],sharedContext(ws.ledger,current.path));
+        started();write("");assign({});
+        return;
+      }
       const latest=(await api.listRepos()).find(r=>r.path===current.path)?.worktrees.find(w=>w.isMain);
       if(latest?.head!==base.head || latest.branch!==base.branch || (await api.gitStatus(base.path)).length)
         throw Error(t("Original changed. Review and commit pending files first.","원본이 변경됐어요. 원본에서 변경 파일을 확인하고 커밋한 뒤 다시 시작하세요."));
@@ -51,6 +63,7 @@ export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,paral
         const copy={root:current.path,path,branch:fanoutBranch(group,agent.id),base:base.branch,start:base.head,time:Date.now(),label:agent.label};
         ws.setLedger(prev=>saveCopy(prev,copy));
       }
+      if(results.some(r=>!r.error))started();
       const failed=results.filter(r=>r.error);
       if(failed.length){
         fail(failed.map(r=>r.agent.label+" · "+r.error).join("\n"));
@@ -60,26 +73,35 @@ export function Compose({current,ws,ko,data,env,editBrief,open,ordersFirst,paral
     finally{try{await ws.refreshRepos();data.refresh();}finally{lock(false);}}
   }
   return <section className="work-compose">
-    <div className="compose-title"><SquarePen size={17}/><strong>{t("New task","새 작업")}</strong>
-      <button onClick={editBrief}><Settings2 size={15}/>{t("Instructions","프로젝트 지침")}{ws.ledger.briefs[current.path]?.enabled?" · ON":""}</button>
+    <div className="compose-title"><SquarePen size={17}/><strong>{t("What should the AI do?","어떤 일을 맡길까요?")}</strong>
+      <button onClick={editBrief}><Settings2 size={15}/>{t("Instructions","공통 지침")}{ws.ledger.briefs[current.path]?.enabled?" · ON":""}</button>
     </div>
-    <textarea rows={3} disabled={busy} aria-label={t("Task","맡길 작업")} value={prompt} placeholder={t("Describe what you want the agents to change…","무엇을 만들어 볼까요?")} onChange={e=>write(e.target.value)}/>
+    <textarea rows={3} disabled={busy} aria-label={t("Task","맡길 작업")} value={prompt} placeholder={t("Describe the result you want…","예) 로그인 오류를 고치고, 테스트 결과와 달라진 점을 알려 줘.")} onChange={e=>write(e.target.value)}/>
     <div className="work-actions">
-      {choices.map(a=><button key={a.id} disabled={busy} aria-pressed={agents.includes(a)} onClick={()=>choose(agents.includes(a)?
+      {choices.map(a=><button key={a.id} disabled={busy} aria-pressed={agents.includes(a)} onClick={()=>choose(!separate?[a.id]:agents.includes(a)?
         agents.filter(x=>x!==a).map(x=>x.id):[...agents.map(x=>x.id),a.id])}>{agents.includes(a)&&<Check size={14}/>}{single && a===choices[1] && !agents.includes(a)?t("+ Split roles","+ 역할 나누기"):a.label}</button>)}
       {!loading&&<button className="connect-agent" onClick={env}><Plus size={15}/>{t("Connect AI","AI 연결")}</button>}
       <small>{loading?t("Checking AI…","AI 확인 중…"):!agents.length && (choices.length?t("Select an AI","AI를 선택하세요"):t("Connect an agent to run this task.","작업을 시작하려면 AI를 연결하세요."))}</small>
     </div>
-    {(agents.length>1 || agents[0]?.id.endsWith("-2")) && agents.map(a=><label key={a.id}>{a.label}<input disabled={busy} value={roles[a.id]??""}
+    {separate && (agents.length>1 || agents[0]?.id.endsWith("-2")) && agents.map(a=><label key={a.id}>{a.label}<input disabled={busy} value={roles[a.id]??""}
       placeholder={t("Role (optional). Blank sends the shared task.","역할을 적어 주세요. 비워 두면 공통 요청만 전달합니다.")} onChange={e=>assign({...roles,[a.id]:e.target.value})}/></label>)}
-    <footer><span title={base.branch}><GitBranch size={14}/>{base.branch}</span>
-      <small>{t("Each AI edits its own copy. Review before applying.","AI마다 별도 Git 작업본에서 수정하고 검토 후 원본에 반영해요.")}</small>
-      {prompt.trim() && typeof window !== "undefined" && window.ide?.deliveryPlan && <button disabled={busy} onClick={()=>plan(prompt.trim())}>
-        {t("Use as release brief","출시 명세로 이어가기")}</button>}
-      <button className="ah-primary" disabled={!prompt.trim() || !agents.length || busy} onClick={()=>void start()}>
-        {busy?t("Starting…","준비 중…"):agents.length>1?agents.length+t(" AIs · Start","개 AI로 시작"):t("Start","작업 시작")}<ArrowUpRight size={15}/></button></footer>
-    {!!base.dirtyCount && <button className="original-changes" onClick={()=>open(base.path,undefined,true)}>
+    <footer>
+      {canCopy && <select aria-label={t("Work location","작업 위치")} disabled={busy} value={separate?"copy":"direct"}
+        onChange={e=>{setDirect(e.target.value==="direct");choose(undefined);assign({});}}>
+        <option value="copy">{t("Separate copies","작업본에서")}</option>
+        <option value="direct">{t("In place","원본에서")}</option>
+      </select>}
+      <small>{separate?t("Review changes before applying.","작업본에서 진행하고 검토 후 반영합니다."):
+        occupied?t("Working in this folder. Follow up below when the agent replies.","이 폴더에서 작업 중입니다. 답변이 오면 아래에서 추가 요청을 보내세요."):
+        t("This agent may edit files in this folder.","선택한 AI가 이 폴더의 파일을 직접 수정할 수 있어요.")}</small>
+      <button className="ah-primary" disabled={!prompt.trim() || !agents.length || busy || (!separate && occupied)} onClick={()=>void start()}>
+        {busy?t("Starting…","준비 중…"):agents.length>1?agents.length+t(" AIs · Start","개 AI로 시작"):t("Assign task","맡기기")}<ArrowUpRight size={15}/></button></footer>
+    {current.isGit && !!base.dirtyCount && <button className="original-changes" onClick={()=>open(base.path,undefined,true)}>
       <GitCompare size={16}/>{t("Review original changes","원본 변경 확인")} ({base.dirtyCount})<ChevronRight size={15}/></button>}
+    {current.isGit && prompt.trim() && typeof window !== "undefined" && window.ide?.deliveryPlan &&
+      <details><summary>{t("More options","추가 옵션")}</summary>
+        <button disabled={busy} onClick={()=>plan(prompt.trim())}>{t("Use as release brief","출시 명세로 이어가기")}</button>
+      </details>}
     {error && <p role="alert">{error}</p>}
   </section>;
 }

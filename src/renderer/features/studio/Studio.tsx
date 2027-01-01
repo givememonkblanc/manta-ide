@@ -52,7 +52,7 @@ export function Studio({ portal,history,showHistory,live,toggleLive,hub,toggleHu
   const [checking, setChecking] = useState(false);
   const [last, setLast] = useState<{ id: string; path: string; message: string } | null>(null);
   const all = space.id === "all";
-  const label = (s: Space) => s.id === "all" ? t("All projects","전체 프로젝트") : s.name;
+  const label = (s: Space) => s.id === "all" ? t("All folders","모든 폴더") : s.name;
   const close = () => { setDraft(undefined); setPanel(null); setError(""); setName(""); };
   const trees = ws.repos.flatMap(repo => repo.worktrees.map(w => ({ ...w, repo })));
   const active = trees.find(w => w.path === ws.activeWorktreePath);
@@ -60,7 +60,7 @@ export function Studio({ portal,history,showHistory,live,toggleLive,hub,toggleHu
   const inCopy=trial && active?.path===trial.path && active.branch===trial.branch;
   const presets=templates(ws.tasks,active?.repo.worktrees.filter(w=>w.path!==active.path && w.branch).map(w=>w.branch) ?? []);
   const titles = { tools:t("Tools","도구"), safe:t("Safe development","안전 개발"), visual:t("Compare screens","화면 비교"),
-    templates:t("Automation templates","자동화 템플릿"), spaces: t("Workspaces","워크스페이스"), monitor: t("Monitor","관제"),
+    templates:t("Automation templates","자동화 템플릿"), spaces: basic?t("Folder groups","폴더 모음"):t("Workspaces","워크스페이스"), monitor: t("Monitor","관제"),
     flow: t("Workflow","워크플로"), layout: t("View","보기"), compare: t("Compare","비교") };
   const safe = () => {
     if (document.querySelector(".code-editor") || document.querySelector<HTMLTextAreaElement>(".chat-textarea")?.value ||
@@ -135,13 +135,13 @@ export function Studio({ portal,history,showHistory,live,toggleLive,hub,toggleHu
   const unique = !!rename && !book.spaces.some(s => label(s).toLowerCase() === rename.toLowerCase());
   return <>
     <nav className="studio-bar" aria-label={titles.spaces}>
-      <button className="studio-brand" disabled={!ws.ready} onClick={() => setPanel("spaces")} title={titles.spaces}>
-        {basic?<><img src="./manta-icon.png" width={28} height={28} alt=""/><b>Manta</b></>:<Boxes size={17}/>}<strong>{label(space)}</strong><ChevronDown size={14}/>
+      <button className="studio-brand" disabled={!ws.ready} onClick={() => basic?toggleHub():setPanel("spaces")} title={basic?t("Tasks","내 작업"):titles.spaces}>
+        {basic?<><img src="./manta-icon.png" width={28} height={28} alt=""/><b>Manta</b></>:<Boxes size={17}/>}{!basic && <><strong>{label(space)}</strong><ChevronDown size={14}/></>}
       </button>
       {basic ? <>
         {active && <div className="work-nav">
           <button className="ah-toggle" aria-pressed={hub&&!history} onClick={toggleHub}>
-            <PanelsTopLeft size={15}/>{t("My work","내 작업")}</button>
+            <PanelsTopLeft size={15}/>{t("Tasks","내 작업")}</button>
           <button className="ah-toggle" aria-pressed={live} onClick={()=>{if(!live)toggleLive();}}>
             <MonitorPlay size={15}/>{t("Live","라이브")}</button>
           <button className="ah-toggle" aria-pressed={history} onClick={showHistory}>
@@ -207,6 +207,8 @@ export function Studio({ portal,history,showHistory,live,toggleLive,hub,toggleHu
     {panel && <Sheet title={titles[panel]} close={() => { if (!running) close(); }} locked={running}>
       {error && <p role="alert">{error}</p>}
       {panel==="tools" && <>
+        <button className="desk-item" onClick={()=>setPanel("spaces")}><Boxes size={16}/>{titles.spaces}</button>
+        <button className="desk-item" onClick={()=>{close();env();}}><Activity size={16}/>{t("Agent setup","AI 연결 확인")}</button>
         <button className="desk-item" onClick={()=>{close();add();}}><Plus size={16}/>{t("Open folder","폴더 열기")}</button>
         {portal && <button className="desk-item" onClick={()=>{close();portal();}}><PanelsTopLeft size={16}/>{t("Pado · Orders and approvals","Pado · 오더와 결재")}</button>}
         {active && <>
@@ -214,7 +216,7 @@ export function Studio({ portal,history,showHistory,live,toggleLive,hub,toggleHu
           <button className="desk-item" onClick={showSafe}><ShieldCheck size={16}/>{trial?.undo?t("Restore","복원"):inCopy?t("Verify & apply","검사·적용"):titles.safe}</button>
           <button className="desk-item" onClick={()=>setPanel("visual")}><Columns2 size={16}/>{titles.visual}</button>
           <button className="desk-item" onClick={()=>setPanel("templates")}><Workflow size={16}/>{titles.templates}</button>
-          <button className="desk-item" onClick={()=>{close();editor();}}><Code2 size={16}/>{t("Open IDE","코드 열기 · IDE")}</button>
+          <button className="desk-item" onClick={()=>{close();editor();}}><Code2 size={16}/>{t("Files and terminals","파일·터미널 열기")}</button>
         </>}
       </>}
       {panel==="safe" && active && (active.repo.isGit ?
@@ -241,32 +243,39 @@ export function Studio({ portal,history,showHistory,live,toggleLive,hub,toggleHu
         <button className="desk-item" disabled={!active?.repo.isGit} onClick={()=>{close();create();}}>{t("Start multiple agents","여러 AI에게 동시에 맡기기")}</button>
       </>}
       {panel === "spaces" && <>
+        <p>{t("Group related folders here. Open a folder directly to start coding.","관련 폴더를 한데 모아 둘 수 있어요. 바로 코딩하려면 폴더만 여세요.")}</p>
+        <button className="desk-item" onClick={() => { close(); add(); }}>＋ {t("Open a folder","폴더 열기")}</button>
         <div className="studio-list">
           {book.spaces.map(s => <button key={s.id} className="desk-item" disabled={s.id === space.id}
             onClick={() => activate(s)}>{s.id === space.id && "✓ "}{label(s)} · {s.id === "all" ? ws.catalog.length : s.paths.length}</button>)}
         </div>
         <input className="compare-check-input" value={name} maxLength={64} onChange={e => setName(e.target.value)}
-          placeholder={t("Workspace name","워크스페이스 이름")}/>
+          placeholder={t("New group name","새 폴더 모음 이름")}/>
         <div className="desk-options">
           <button disabled={!unique} onClick={() => {
             const s = fresh(rename);
+            if (active) {
+              s.paths = [active.repo.path];
+              s.focus = active.path;
+              s.tabs = [active.path];
+            }
             activate(s,[...book.spaces,s]);
-          }}>{t("New","새로 만들기")}</button>
+          }}>{active?t("Group current folder","현재 폴더로 만들기"):t("New empty group","빈 모음 만들기")}</button>
           <button disabled={!unique} onClick={() => {
             const s = { ...space, id:spaceId(), name:rename, paths:ws.repos.map(r => r.path) };
             activate(s,[...book.spaces,s]);
           }}>{t("Duplicate","복제")}</button>
           {!all && <button disabled={!unique} onClick={() => { change({name:rename}); setName(""); }}>{t("Rename","이름 변경")}</button>}
         </div>
-        <h3>{t("Project catalog","프로젝트 카탈로그")}</h3>
+        <h3>{t("Folders in this group","이 모음에 표시할 폴더")}</h3>
         <p>{t("Worktrees and sessions are shared. Each space remembers its tabs and layout.",
-          "작업 트리와 세션은 공유하며 탭과 배치는 따로 저장합니다.")}</p>
+          "폴더를 빼도 파일과 대화는 남습니다. 탭과 화면 배치는 모음별로 기억해요.")}</p>
         {!all && <div className="studio-list">{ws.catalog.map(r => <label key={r.path} title={r.path}>
           <input type="checkbox" checked={space.paths.includes(r.path)} onChange={e => {
             if (!e.target.checked && active?.repo.path === r.path && !safe()) return;
             change({ paths:e.target.checked ? [...space.paths,r.path] : space.paths.filter(p => p !== r.path) });
           }}/>{r.name} <small>{r.path}</small></label>)}</div>}
-        <button className="desk-item" onClick={() => { close(); add(); }}>＋ {t("Open folder","폴더 열기")}</button>
+
         <h3>{t("Share · .manta","공유 · .manta")}</h3>
         <div className="desk-options">
           <button onClick={() => download(false)}>{t("Export","내보내기")}</button>

@@ -20,7 +20,7 @@ export function TerminalLauncher({ worktreePath, onSpawnPreset, ordersFirst = fa
       )}
       {worktreePath ? (
         <div className="launcher-grid">
-          {AGENT_PRESETS.filter((p) => !ordersFirst || p.id === "shell").map((preset) => (
+          {AGENT_PRESETS.filter((p) => ordersFirst ? p.id==="shell" : !p.id.startsWith("manta-")).map((preset) => (
             <button
               key={preset.id}
               className={`launcher-card ${preset.id === "manta-native" ? "featured" : ""}`}

@@ -1,3 +1,4 @@
+import { available } from "../agents/workPlan";
 import { useEffect, useRef, useState } from "react";
 import { GitFork, BookOpen, Beaker, ScanSearch, ArrowUp, ImagePlus, NotebookPen, Plus, Shield, Square, Wrench, X } from "lucide-react";
 
@@ -40,7 +41,7 @@ interface ChatPaneProps {
     backend: ChatBackendId,
     mode: ChatMode,
     context?: string,
-  ) => void;
+  ) => void | Promise<void>;
   /** Project thought records (oldest first) and how to add one. */
   thoughts?: ThoughtRecord[];
   branch?: string;
@@ -50,7 +51,9 @@ interface ChatPaneProps {
   onAddRepo?: () => void;
   openingFolder?: boolean;
   lang?: UiLang;
-  onOpenTerminal?: (preset: "manta-native" | "shell") => void;
+  onFiles?:()=>void;
+  onEnvironment?:()=>void;
+  onOpenTerminal?: (preset: ChatBackendId | "shell") => void;
 }
 
 const MANTA_BACKENDS: Array<{ id: ChatBackendId; label: string }> = [
@@ -89,17 +92,18 @@ export function ChatPane({
   onAddRepo,
   openingFolder = false,
   lang = "en",
-  fixDraft, onOpenTerminal, pack, projectName, onParallel, help, original,
+  fixDraft, onFiles, onEnvironment, onOpenTerminal, pack, projectName, onParallel, help, original,
 }: ChatPaneProps) {
   const s = getStrings(lang);
   const editor = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState("");
   useEffect(()=>{
     if (fixDraft && fixDraft.path===worktreePath) {
-      setDraft(previous=>previous || fixDraft.text);
+      setDraft(previous=>previous ? previous+"\n"+fixDraft.text : fixDraft.text);
       editor.current?.focus();
     }
   },[fixDraft,worktreePath]);
+  const manual=useRef(false);
   const [backend, setBackend] = useState<ChatBackendId>("manta-native");
   const [mode, setMode] = useState<ChatMode>("build");
   const [attachments, setAttachments] = useState<ChatImageAttachment[]>([]);
@@ -141,6 +145,7 @@ export function ChatPane({
     visibleThreads.find((t) => t.id === activeThreadId) ?? visibleThreads.at(-1) ?? null;
 
   useEffect(() => {
+    manual.current=false;
     if (activeThread) {
       setBackend(activeThread.backend);
       setMode(activeThread.mode);
@@ -152,6 +157,10 @@ export function ChatPane({
   useEffect(() => {
     if (!threadBusy) recheckModel();
   }, [worktreePath, threadBusy]);
+  const recommended=window.ide.capabilities.directAgents ? available(modelInfo??undefined)[0]?.target as ChatBackendId|undefined : undefined;
+  useEffect(()=>{
+    if(!manual.current && !activeThread) setBackend(recommended ?? "manta-native");
+  },[recommended,activeThread?.id,worktreePath]);
   const showModelSetup = Boolean(worktreePath) && backend === "manta-native" && modelConnected === false;
   const codexReady = Boolean(modelInfo?.engines?.codexInstalled && modelInfo.engines.codexSignedIn);
   const threadStarted = Boolean(activeThread && activeThread.messages.length > 0);
@@ -199,6 +208,7 @@ export function ChatPane({
     const text = (textOverride ?? draft).trim();
     if (!text && attachments.length === 0) return;
     if (activeThread?.busy) return;
+    if(engineStatus?.ok===false){onEnvironment?.();return;}
     if (original && help && mode!=="plan" && approvedFolder.current!==worktreePath) {
       help("protect",()=>{
         approvedFolder.current=worktreePath;
@@ -217,7 +227,11 @@ export function ChatPane({
     // A new session starts from the project's records instead of an old transcript.
     const startsSession = !activeThread || activeThread.messages.length === 0;
     const context = startsSession && carryThoughts && thoughts.length > 0 ? buildContextBlock(thoughts) : undefined;
-    onSendMessage(text, imgs, backend, mode, context);
+    Promise.resolve(onSendMessage(text, imgs, backend, mode, context)).catch(e=>{
+      setDraft(previous=>previous ? text+"\n"+previous : text);
+      setAttachments(previous=>[...imgs,...previous]);
+      onNotice?.(String(e));
+    });
   };
 
   const canRecord =
@@ -329,6 +343,8 @@ export function ChatPane({
   return (
     <div className={landing ? "chat-pane landing" : "chat-pane"}>
       <div className="tab-strip">
+        {onOpenTerminal && worktreePath && engineStatus?.ok && <button className="preset-btn" onClick={()=>onOpenTerminal(backend)}
+          title={ko?"같은 폴더에서 별도의 터미널 세션을 시작합니다":"Start a separate session in the same folder"}>{backendLabel(backend)} · {s.terminalTab} ↗</button>}
         <div className="tab-list">
           {visibleThreads.map((t) => {
             const active = t.id === activeThread?.id;
@@ -372,7 +388,7 @@ export function ChatPane({
         <button
           className="icon-btn split-toggle"
           // A new chat never inherits "run without approval" from the previous one.
-          onClick={() => onCreateThread(backend, mode === "yolo" ? "build" : mode)}
+          onClick={() => onCreateThread(recommended && (!manual.current || engineStatus?.ok===false) ? recommended : backend, mode === "yolo" ? "build" : mode)}
           title={s.newChat}
         >
           <Plus size={13} />
@@ -387,7 +403,8 @@ export function ChatPane({
               <img src="./manta-icon.png" alt="Manta" />
               <span>{projectName}</span>
             </div>
-            <h2>{help ? (ko?"무엇을 개선할까요?":"What would you like to improve?"):s.chatEmptyTitle}</h2>
+            <h2>{help ? (ko?"무엇을 만들거나 고칠까요?":"What would you like to improve?"):s.chatEmptyTitle}</h2>
+            {help && <p className="coding-hint">{ko?"여기에 요청하면 선택한 AI가 이 폴더에서 작업합니다.":"Ask the selected AI to work in this folder."}</p>}
             {help && <button className="project-hint" onClick={()=>help("overview")}>
               {ko?"프로젝트 분석과 최근 작업 보기 →":"See project details and recent work →"}
             </button>}
@@ -436,14 +453,21 @@ export function ChatPane({
                       <div className="chat-thinking">{s.thinking}</div>
                     ) : null}
 
+                    {(/setup refresh|sandbox initialization|샌드박스 초기화/i.test(m.content+" "+(m.error??"")) ||
+                      m.toolCalls?.some(c=>c.status==="failed" && /setup refresh|sandbox|샌드박스/i.test(c.output??""))) &&
+                      <div role="alert">{ko?"Codex 실행 환경을 시작하지 못했어요. 파일 탭에서 폴더 내용을 확인하거나 Codex 터미널에서 설정을 확인하세요.":"Codex could not start its sandbox. Check Files or open the Codex terminal."}
+                        <button className="preset-btn" onClick={onFiles}>{ko?"폴더 내용 보기":"View files"}</button>
+                        {recommended==="codex" && backend!=="codex" && <button className="preset-btn" onClick={()=>onCreateThread("codex","plan")}>
+                          {ko?"Codex로 새 채팅":"New Codex chat"}</button>}
+                      </div>}
                     {m.error && onOpenTerminal && (
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
                         <button
                           type="button"
                           className="preset-btn primary"
-                          onClick={() => onOpenTerminal("manta-native")}
+                          onClick={() => onOpenTerminal(activeThread.backend)}
                         >
-                          {s.openMantaTerminal}
+                          {backendLabel(activeThread.backend)} · {s.terminalTab}
                         </button>
                         <button
                           type="button"
@@ -475,6 +499,11 @@ export function ChatPane({
       </div>
 
       <div className="chat-composer-wrap">
+        {engineStatus?.ok===false && !showModelSetup && <div className="chat-model-setup">
+          {engineStatus.text} · {ko?"다른 AI를 선택하거나 설치 상태를 확인하세요.":"Choose another agent or check installation."}
+          <button className="preset-btn" onClick={onEnvironment}>{ko?"설치 안내":"Setup"}</button>
+          <button className="preset-btn" onClick={recheckModel}>{s.modelSetupRecheck}</button>
+        </div>}
         {showModelSetup && (
           <div className="chat-model-setup" role="status">
             <strong>{s.modelSetupTitle}</strong>
@@ -488,11 +517,13 @@ export function ChatPane({
                   className="preset-btn primary"
                   onClick={() => {
                     // The engine of a started conversation is fixed, so switch by opening a new one.
-                    if (threadStarted) onCreateThread("manta-codex", mode === "yolo" ? "build" : mode);
-                    else setBackend("manta-codex");
+                    const id=window.ide.capabilities.directAgents?"codex":"manta-codex";
+                    manual.current=true;
+                    if (threadStarted) onCreateThread(id, mode === "yolo" ? "build" : mode);
+                    else setBackend(id);
                   }}
                 >
-                  {s.modelSetupSwitchCodex}
+                  {window.ide.capabilities.directAgents?"Codex":s.modelSetupSwitchCodex}
                 </button>
               )}
               {onOpenTerminal && (
@@ -534,7 +565,7 @@ export function ChatPane({
             className="chat-textarea"
             rows={2}
             value={draft}
-            placeholder={s.chatPlaceholder(backendLabel(backend), mode.toUpperCase())}
+            placeholder={help?(ko?"예) 이 폴더를 살펴보고 실행 방법을 알려 줘":"Ask about the folder or describe a change"):s.chatPlaceholder(backendLabel(backend), mode.toUpperCase())}
             onChange={(e) => setDraft(e.target.value)}
             onCompositionStart={() => {
               compositionTextRef.current = "";
@@ -569,22 +600,24 @@ export function ChatPane({
             }}
           />
 
+          {landing && window.ide.capabilities.directAgents && <div className="agent-choice">
+            {DIRECT_BACKENDS.map(({id,label})=><button key={id} type="button" aria-pressed={backend===id}
+              onClick={()=>{manual.current=true;setBackend(id);editor.current?.focus();}}>{label}</button>)}
+            <select className="chat-select" value={backend.startsWith("manta-")?backend:""} aria-label={s.engineGroupManta}
+              onChange={e=>{manual.current=true;setBackend(e.target.value as ChatBackendId);}}>
+              <option value="" disabled>{ko?"기타 AI":"More"}</option>
+              {MANTA_BACKENDS.map(b=><option key={b.id} value={b.id}>{b.label}</option>)}
+            </select>
+          </div>}
           <div className="chat-composer-bar">
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <select
+              {(!landing || !window.ide.capabilities.directAgents) && <select
                 className="chat-select"
                 value={backend}
                 disabled={Boolean(activeThread && activeThread.messages.length > 0)}
-                onChange={(e) => setBackend(e.target.value as ChatBackendId)}
+                onChange={(e) => {manual.current=true;setBackend(e.target.value as ChatBackendId);}}
                 title={s.backendTitle}
               >
-                <optgroup label={s.engineGroupManta}>
-                  {MANTA_BACKENDS.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.label}
-                    </option>
-                  ))}
-                </optgroup>
                 {(window.ide.capabilities.directAgents ||
                   DIRECT_BACKENDS.some((b) => b.id === backend)) && (
                   <optgroup label={s.engineGroupDirect}>
@@ -595,7 +628,14 @@ export function ChatPane({
                     ))}
                   </optgroup>
                 )}
-              </select>
+                <optgroup label={s.engineGroupManta}>
+                  {MANTA_BACKENDS.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.label}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>}
               {engineStatus && (
                 <span
                   className={`chat-engine-status ${engineStatus.ok ? "ok" : "warn"}`}
@@ -668,7 +708,7 @@ export function ChatPane({
                 type="button"
                 className="preset-btn primary"
                 style={{ padding: "5px 12px" }}
-                disabled={!draft.trim() && attachments.length === 0}
+                disabled={engineStatus?.ok===false || (!draft.trim() && attachments.length === 0)}
                 onClick={() => handleSubmit()}
               >
                 <ArrowUp size={13} />

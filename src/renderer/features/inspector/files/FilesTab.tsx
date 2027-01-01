@@ -19,12 +19,14 @@ export function FilesTab({ worktreePath, refreshTick, jumpTarget, onFileSaved }:
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [highlightLine, setHighlightLine] = useState<number | null>(null);
   const [fileContent, setFileContent] = useState("");
+  const [image,setImage]=useState<string|null>(null);
   const [fileTruncated, setFileTruncated] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const request=useRef(0);
   const selectedRef = useRef<string | null>(null);
   const editingRef = useRef(false);
   const highlightElRef = useRef<HTMLDivElement | null>(null);
@@ -37,7 +39,9 @@ export function FilesTab({ worktreePath, refreshTick, jumpTarget, onFileSaved }:
       setRootEntries(entries);
       if (selectedRef.current && !editingRef.current) {
         try {
+          const id=request.current;
           const res = await window.ide.readFile(worktreePath, selectedRef.current);
+          if(id!==request.current || editingRef.current)return;
           setFileContent(res.content);
           setFileTruncated(res.truncated);
         } catch {
@@ -81,17 +85,26 @@ export function FilesTab({ worktreePath, refreshTick, jumpTarget, onFileSaved }:
 
   const openFile = useCallback(
     async (relPath: string, targetLine?: number) => {
+      if(editingRef.current)return;
+      const id=++request.current;
+      setImage(null);setFileContent("");setFileTruncated(true);
       setSelectedFile(relPath);
       setHighlightLine(targetLine ?? null);
       setEditing(false);
       setError(null);
       try {
         const res = await window.ide.readFile(worktreePath, relPath);
+        if(id!==request.current)return;
         setFileContent(res.content);
         setFileTruncated(res.truncated);
+        if(res.content.startsWith("[Binary file:") && /\.(png|gif|webp|jpe?g)$/i.test(relPath)){
+          const data=await window.ide.readImage?.(worktreePath,relPath);
+          if(id===request.current)setImage(data??null);
+        }
       } catch (e) {
+        if(id!==request.current)return;
         setFileContent(currentStrings().fileReadError(String(e)));
-        setFileTruncated(false);
+        setFileTruncated(true);
       }
     },
     [worktreePath],
@@ -133,6 +146,8 @@ export function FilesTab({ worktreePath, refreshTick, jumpTarget, onFileSaved }:
       return (
         <div key={entry.relPath}>
           <button
+            disabled={editing && !entry.isDir}
+            title={entry.relPath}
             className={`file-row ${selectedFile === entry.relPath ? "active" : ""}`}
             style={{ paddingLeft: `${8 + depth * 14}px` }}
             onClick={() =>
@@ -225,7 +240,7 @@ export function FilesTab({ worktreePath, refreshTick, jumpTarget, onFileSaved }:
                 }
               }}
             />
-          ) : selectedFile ? (
+          ) : image ? <img src={image} alt={selectedFile??""} style={{maxWidth:"100%"}}/> : selectedFile ? (
             fileContent.split("\n").map((line, i) => {
               const ln = i + 1;
               const isHit = highlightLine === ln;

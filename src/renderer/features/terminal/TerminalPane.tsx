@@ -22,6 +22,7 @@ const IS_WINDOWS =
   (/^win/i.test(navigator.platform) || /windows/i.test(navigator.userAgent));
 
 interface TerminalPaneProps {
+  onDraft?:(text:string)=>void; ko:boolean;
   allSessions: TerminalSessionInfo[];
   worktreePath: string | null;
   activeSessionId: string | null;
@@ -49,7 +50,7 @@ interface MountedTerminal {
 }
 
 export function TerminalPane({
-  allSessions,
+  allSessions, ko, onDraft,
   worktreePath,
   activeSessionId,
   splitSessionId,
@@ -84,7 +85,7 @@ export function TerminalPane({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && !e.shiftKey && e.key.toLowerCase() === "f" && activeSessionId) {
+      if (stageRef.current?.offsetWidth && mod && !e.shiftKey && e.key.toLowerCase() === "f" && activeSessionId) {
         e.preventDefault();
         setSearchOpen(true);
         setTimeout(() => searchInputRef.current?.focus(), 0);
@@ -297,6 +298,20 @@ export function TerminalPane({
 
   return (
     <>
+      {onDraft && activeSessionId && visibleTabs.length>0 && <div className="terminal-transfer">
+        <span>{ko?"이 폴더의 터미널":"Folder terminal"} · {worktreePath}</span>
+        <button className="preset-btn" onClick={()=>{
+          const term=mountedRef.current.get(activeSessionId)?.term;
+          if(!term)return;
+          const buffer=term.buffer.active;
+          const lines=[];
+          for(let i=Math.max(0,buffer.baseY+buffer.cursorY-19);i<=buffer.baseY+buffer.cursorY;i++){
+            lines.push(buffer.getLine(i)?.translateToString(true)??"");
+          }
+          const text=(term.getSelection() || lines.join("\n")).trim().slice(-4000);
+          if(text)onDraft((ko?"터미널 출력":"Terminal output")+"\n"+text+"\n");
+        }}>{ko?"선택 또는 최근 출력 → 채팅 초안":"Selection or recent output → draft"}</button>
+      </div>}
       {visibleTabs.length > 0 && (
         <TerminalTabStrip
           tabs={visibleTabs}

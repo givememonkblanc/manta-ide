@@ -16,7 +16,7 @@ import "../../styles/agents.css";
 
 export type HubProps = {
   page:"work"|"live"|"history"; env:()=>void; home:()=>void;
-  fleetState:FleetState; computers:React.ReactNode; blocked:boolean;
+  addFolder?:()=>void; forceComputers?:boolean; fleetState:FleetState; computers:React.ReactNode; blocked:boolean;
   desktop:(request:DesktopRequest)=>void; toggleLive:()=>void; ko:boolean; ws:ReturnType<typeof useWorkspaceState>; data:ReturnType<typeof useAgents>;
   current:RepoState; open:(path:string,agent?:Agent,changes?:boolean)=>void;
   parallel:()=>void; newChat:()=>void; editor:()=>void; launch:(id:AgentPresetId)=>void;
@@ -24,7 +24,7 @@ export type HubProps = {
   pick:(tree:Tree,target?:string,file?:string)=>void; ordersFirst:boolean;
 };
 
-export function AgentHub({fleetState,page,env,home,computers,blocked,desktop,toggleLive,ko,ws,data,current,open,parallel,newChat,editor,launch,workflow,groups,compare,pick,ordersFirst}:HubProps) {
+export function AgentHub({addFolder,forceComputers,fleetState,page,env,home,computers,blocked,desktop,toggleLive,ko,ws,data,current,open,parallel,newChat,editor,launch,workflow,groups,compare,pick,ordersFirst}:HubProps) {
   const t = (en:string,kr:string)=>ko ? kr : en;
   const work=useWork();
   const simple=work.basic;
@@ -38,8 +38,8 @@ export function AgentHub({fleetState,page,env,home,computers,blocked,desktop,tog
   const [confirm,setConfirm] = useState<Agent>();
   const [busy,setBusy] = useState(false);
   const labels:Record<State,string> = {
-    approval:t("Check approval prompt","승인 요청 추정"), question:t("Possible question","질문 추정"),
-    error:t("Failed","오류"), review:t("Ready to review","검토 가능"), running:t("Running","실행 중"),
+    approval:t("Check approval","승인 확인"), question:t("Check question","질문 확인"),
+    error:t("Failed","오류"), review:t("Ready to review","결과 확인"), running:t("Running","실행 중"),
     idle:t("Idle","대기"), closed:t("Closed","종료")
   };
   const treeOf = (path:string)=>trees.find(w=>w.path===path);
@@ -111,7 +111,7 @@ export function AgentHub({fleetState,page,env,home,computers,blocked,desktop,tog
   return <section className="agent-hub">
     {simple ? <>
       {ws.bannerError && <button className="error-banner" onClick={()=>ws.setBannerError(null)}>{ws.bannerError} ×</button>}
-      <Home {...{fleetState,ko,data,labels,open,pick,ws,current,page,env,home,computers,blocked,ordersFirst,parallel,groups,compare,editBrief,toggleLive}}
+      <Home {...{addFolder,forceComputers,fleetState,ko,data,labels,open,pick,ws,current,page,env,home,computers,blocked,ordersFirst,parallel,groups,compare,editBrief,toggleLive}}
         stop={setConfirm}/>
       {error && <p role="alert">{error}</p>}
     </> : <div className="ah-inner">

@@ -149,7 +149,7 @@ export function Companion({repo,tree,ko,basic,blocked,trial,ws,threads,act,previ
   };
   const changed=[...new Set([...(data?.dirty ?? []),...(data?.committed ?? [])].map(f=>f.path))];
   const resumeChat=current.find(th=>th.messages.length);
-  const hint=!repo.isGit?t("Local folder · Git is needed for safe copies","일반 폴더입니다. 안전 작업본은 Git 프로젝트에서 만들 수 있어요.") :data?.invalid?t("Check package.json","package.json 형식을 확인하세요.") :
+  const hint=!repo.isGit?t("Edits are saved in this folder","수정한 내용은 이 폴더에 바로 저장됩니다.") :data?.invalid?t("Check package.json","package.json 형식을 확인하세요.") :
     data?.needsInstall?t("Dependencies may be missing","패키지 설치가 필요할 수 있어요.") :
     tree.isMain && tree.dirtyCount?t("Save pending edits before creating a safe copy","원본 변경을 먼저 저장하면 안전 작업본을 만들 수 있어요.") :
     copy?t("Verify changes before applying","작업본에서 수정한 뒤 검사·적용을 선택하세요.") :
@@ -181,7 +181,7 @@ export function Companion({repo,tree,ko,basic,blocked,trial,ws,threads,act,previ
     restore:trial?.undo?t("Restore","복원 열기"):t("Review changes","변경 확인")};
   return <>
     <div className={"guide-strip companion"+(basic?"":" compact")}>
-      <button onClick={()=>open("overview")} title={titles.overview}>{repo.name} · {data?.stack || tree.branch}</button>
+      <button onClick={()=>open("overview")} title={titles.overview}>{repo.name}{(data?.stack || repo.isGit) && " · "+(data?.stack || tree.branch)}</button>
       {item ? <>
         <span title={path}>{item.recent[0].source.name} → {item.recent[0].file}</span>
         {!basic && <button aria-pressed={!receipt} onClick={()=>open("checks")}>{receipt?t("Recheck","다시 검사"):t("Check changes","변경 검사")} →</button>}

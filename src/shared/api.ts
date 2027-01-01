@@ -105,7 +105,8 @@ export interface IdeApi {
 
   // Files & Git Inspector + Actions
   listDir(worktreePath: string, relDir?: string): Promise<FileTreeEntry[]>;
-  listAllFiles(worktreePath: string): Promise<string[]>;
+  readImage?(worktreePath: string, relPath: string): Promise<string | null>;
+  listAllFiles(worktreePath: string, query?: string): Promise<string[]>;
   searchFiles(worktreePath: string, query: string): Promise<SearchMatch[]>;
   hasNodeModules?(worktreePath:string): Promise<boolean>;
   share?(worktreePath:string, op:import("./sharing").Action, target?:import("./sharing").Request): Promise<import("./sharing").Result>;

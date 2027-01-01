@@ -9,6 +9,8 @@ import {
 } from "../shared/types";
 import { environmentVerdict } from "../shared/environment";
 import { collectFanoutGroups } from "../shared/fanout";
+import { available } from "./features/agents/workPlan";
+import type { ChatBackendId } from "../shared/chat";
 import { ChatPane } from "./features/chat/ChatPane";
 import { InspectorPanel } from "./features/inspector/InspectorPanel";
 import type { PaletteCommand } from "./features/modals/CommandPalette";
@@ -107,7 +109,7 @@ export function App() {
     setPage((p) => (p === "work" ? "orders" : p));
     setOrderSignal((n) => n + 1);
   };
-  const [inspectorTab, setInspectorTab] = useState<InspectorTabId>(space.layout?.tab ?? "changes");
+  const [inspectorTab, setInspectorTab] = useState<InspectorTabId>(space.layout?.tab ?? (basic ? "files" : "changes"));
   const [previewUrl, setPreviewUrl] = useState(space.preview ?? "http://localhost:3000/");
   const [splitDirection, setSplitDirection] = useState<SplitDirection>(space.layout?.split ?? "horizontal");
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -184,7 +186,15 @@ export function App() {
   const selectTree = (path: string) => {
     if (path === ws.activeWorktreePath || canLeave()) { editor(); ws.setActiveWorktreePath(path); }
   };
-  const handleAddRepo = () => { if (canLeave()) void ws.addRepo(strings.openedFolder); };
+  const handleAddRepo = () => {
+    if (!canLeave()) return;
+    void ws.addRepo(strings.openedFolder).then(repo=>{
+      if (!repo || !basic) return;
+      setHistoryOpen(false);setLive(false);setOverview(true);
+      setStageMode(ordersFirst ? "terminal" : "chat");
+      setInspectorTab("files");
+    });
+  };
 
   useEffect(() => {
     const onResize = () => {
@@ -217,13 +227,27 @@ export function App() {
   }, []);
 
   const chat = useChatState(ws.activeWorktreePath);
+  function openFile(relPath:string,line?:number){
+    if(document.querySelector(".code-editor")){
+      ws.setBannerError(lang==="ko"?"먼저 수정한 파일을 저장하거나 닫아 주세요.":"Save or close the edited file first.");
+      return;
+    }
+    editor();
+    setFileJumpTarget({relPath,line,nonce:Date.now()});
+  }
+  function toChat(text:string){
+    if(!ws.activeWorktreePath)return;
+    setFileJumpTarget(null);
+    setStageMode("chat");
+    setFixDraft({path:ws.activeWorktreePath,text});
+  }
   const hub = overview && !!ws.activeWorktreePath;
-  const emptyHome = basic && overview && !ws.activeWorktreePath;
+  const emptyHome = basic && !ws.activeWorktreePath;
   useEffect(()=>setHistoryOpen(false),[space.id,basic]);
   const showWork=(history=false)=>{
     if(hub || canLeave()){setLive(false);setOverview(true);setHistoryOpen(history);}
   };
-  const fleetState=useFleet(hub && !!window.ide.computer,live);
+  const fleetState=useFleet(hub && !!window.ide.computer && (!basic || live),live);
   const agents = useAgents(ws,chat.threads,hub);
   useEffect(()=>window.ide.onChatEvent(e=>{
     if (e.type==="turn-done" && e.thread?.mode==="build") invalidateCheck(e.thread.worktreePath);
@@ -231,6 +255,10 @@ export function App() {
   const toggleHub = ()=>{ if(live && hub)setLive(false); else if (hub || canLeave()){setLive(false);setOverview(!hub);} };
   const toggleLive = ()=>{if(hub || canLeave()){setOverview(true);setLive(!(hub && live));}};
   const thoughts = useThoughts(ws.activeWorktreePath);
+  useEffect(()=>setFileJumpTarget(null),[ws.activeWorktreePath]);
+  useEffect(()=>{
+    if(basic && ws.activeWorktreePath && !ws.activeIsGit && inspectorTab==="changes") setInspectorTab("files");
+  },[ws.activeWorktreePath,basic,ws.activeIsGit]);
   const project = useProjectStatus(ws.activeWorktreePath, inspectorOpen && inspectorTab === "thoughts");
   // Say once when another session turns up on this project, instead of at merge time.
   const overlapSeenRef = useRef(0);
@@ -281,7 +309,7 @@ export function App() {
         } catch {
           // Ignore private-mode storage failures.
         }
-        if (environmentVerdict(report).needsAttention) setEnvOpen(true);
+        if (!basic && environmentVerdict(report).needsAttention) setEnvOpen(true);
       })
       .catch(() => {});
   }, []);
@@ -489,7 +517,9 @@ export function App() {
         resume={id=>{editor();chat.selectThread(id);setStageMode("chat");}}
         ask={async (question,context)=>{
           editor();
-          const thread=await chat.createThread("manta-native","plan");
+          const info=await window.ide.checkModelConnection?.();
+          const ready=window.ide.capabilities.directAgents?available(info)[0]:undefined;
+          const thread=await chat.createThread((ready?.target as ChatBackendId) || "manta-native","plan");
           if (!thread) throw Error(ko?"AI 연결을 확인해 주세요.":"Check the AI connection.");
           setStageMode("chat");
           void window.ide.chatSend(thread.id,question,[],[brief,context].filter(Boolean).join("\n\n")).catch(e=>ws.setBannerError(String(e)));
@@ -501,15 +531,18 @@ export function App() {
         compare={setCompareKey} resetTarget={url => { setFileJumpTarget(null); setPreviewUrl(url ?? "http://localhost:3000/"); }} />
       {emptyHome && <section className="agent-hub"><div className="ah-inner home">
         <div className="home-empty">
-          <FolderOpen size={32}/>
-          <h2>{ko?"작업할 프로젝트를 여세요":"Open a project to get started"}</h2>
+          <img width={52} height={52} src="./manta-icon.png" alt="Manta"/>
+          <h1>{ko?"AI에게 일을 맡기세요":"Delegate work to your AI agents"}</h1>
+          <p>{ko?"작업할 폴더를 선택하고 원하는 결과를 적어 주세요.":"Open an empty or existing folder and describe what to build."}<br/>
+            {ko?"여러 AI의 진행 상황을 보고, 질문에 답하고, 결과를 한곳에서 확인할 수 있어요.":"Track progress, answer questions and review results in one place."}</p>
           <button className="ah-primary" disabled={!ws.ready || ws.openingFolder} onClick={handleAddRepo}>
-            {ws.openingFolder ? (ko?"여는 중…":"Opening…"):strings.openFolderOrGit}</button>
+            {ws.openingFolder ? (ko?"여는 중…":"Opening…"):<><FolderOpen size={16}/>{ko?"작업 폴더 선택":"Open a folder"}</>}</button>
+          <small>{ko?"Codex · Claude Code · Antigravity · OpenCode":"Codex · Claude Code · Antigravity · OpenCode"}</small>
           {ws.bannerError && <p role="alert">{ws.bannerError}</p>}
         </div>
       </div></section>}
       {hub && live && !basic && currentRepo && <Computers fleetState={fleetState} request={desktopRequest} consumed={()=>requestDesktop(undefined)} key={"live:"+space.id} space={space.id} {...{ws,ko,editor}}/>}
-      {hub && (!live || basic) && currentRepo && <AgentHub fleetState={fleetState}
+      {hub && (!live || basic) && currentRepo && <AgentHub addFolder={handleAddRepo} forceComputers={!!desktopRequest} fleetState={fleetState}
         page={live?"live":historyOpen?"history":"work"} env={()=>setEnvOpen(true)} home={()=>showWork()}
         computers={live && window.ide.computer ? <Computers fleetState={fleetState} root={currentRepo.path} request={desktopRequest} consumed={()=>requestDesktop(undefined)} key={"live:"+space.id} space={space.id} {...{ws,ko,editor}}/> : null}
         blocked={scheduled} desktop={startDesktop} toggleLive={toggleLive} key={"agents:"+space.id} {...{ko,ws,ordersFirst,editor}} data={agents} current={currentRepo}
@@ -521,6 +554,7 @@ export function App() {
           ws.setActiveWorktreePath(path);
           if (a?.kind==="chat" && !ordersFirst) {chat.selectThread(a.id,path);setStageMode("chat");}
           if (a?.kind==="terminal") {ws.selectSession(a.id,path);setStageMode("terminal");}
+          if(!a && !changes && !ordersFirst) setStageMode("chat");
           if (changes) {setInspectorOpen(true);setInspectorTab("changes");}
           editor();
         }}/>}
@@ -534,7 +568,7 @@ export function App() {
       <div className={"work-area" + (dockLeft ? " dock-left" : "")} style={{ display: hub || emptyHome ? "none" : "flex" }}>
       <DeskRail
         root={ws.activeWorktreePath} head={ws.activeWorktree?.head} groups={fanoutGroups} git={!!currentRepo?.isGit}
-        sidebar={sidebarOpen} inspector={inspectorOpen} showBrand={!showRail}
+        sidebar={sidebarOpen} inspector={inspectorOpen} basic={basic} showBrand={!showRail}
         toggleSidebar={() => setSidebarOpen(v => !v)} toggleInspector={() => setInspectorOpen(v => !v)}
         openCommands={() => setPaletteOpen(true)} search={() => setQuickOpenMode("text")}
         create={()=>parallel()} compare={g => setCompareKey({ repoPath: g.repoPath, group: g.group })}
@@ -556,12 +590,14 @@ export function App() {
             <div className="sidebar-body">
               {ws.repos.map(r=><section key={r.path}>
                 <h3 title={r.path}>{r.name}</h3>
-                {r.worktrees.map(w=><button key={w.path} aria-pressed={ws.activeWorktreePath===w.path}
-                  title={w.path} onClick={()=>selectTree(w.path)}>
-                  <GitBranch size={14}/><span>{w.isMain?(ko?"원본":"Original"):w.branch.startsWith("safe/")?(ko?"안전 작업본":"Safe copy"):w.branch}
-                  <small>{w.isMain || w.branch.startsWith("safe/") ? w.branch+" · " : ""}{w.head}</small></span>
+                {r.worktrees.map(w=>{
+                  const copy=ws.ledger.copies?.find(c=>c.path===w.path && c.root===r.path);
+                  return <button key={w.path} aria-pressed={ws.activeWorktreePath===w.path}
+                  title={w.branch+" · "+w.path} onClick={()=>selectTree(w.path)}>
+                  {r.isGit?<GitBranch size={14}/>:<FolderOpen size={14}/>}<span>{!r.isGit?(ko?"작업 폴더":"Folder"):w.isMain?(ko?"원본":"Original"):copy?copy.label+" · "+(ko?"작업본":"Copy"):w.branch.startsWith("safe/")?(ko?"안전 작업본":"Safe copy"):w.branch}
+                  <small>{!r.isGit?(ko?"이 PC":"This PC"):copy?new Date(copy.time).toLocaleString():w.branch.startsWith("fanout/")?w.branch.split("/").slice(1).join(" · "):[w.branch,w.head].filter(Boolean).join(" · ")}</small></span>
                   {w.dirtyCount>0 && <b>{w.dirtyCount}</b>}
-                </button>)}
+                </button>})}
               </section>)}
             </div>
           </aside> : <Sidebar
@@ -605,6 +641,7 @@ export function App() {
           inspectorOpen={inspectorOpen}
           lang={lang}
           onToggleLang={toggleLang}
+          git={ws.activeIsGit}
           onStageModeChange={setStageMode}
           onToggleInspector={() => setInspectorOpen((v) => !v)}
           onOpenQuickSearch={() => setQuickOpenMode("files")}
@@ -639,8 +676,8 @@ export function App() {
             </div>
           </div>
         )}
-        {stageMode === "chat" && (
-          <ChatPane fixDraft={fixDraft}
+        <div style={{display:stageMode==="chat"?"contents":"none"}}>
+          <ChatPane onFiles={()=>{setInspectorTab("files");setInspectorOpen(true);}} fixDraft={fixDraft} onEnvironment={()=>setEnvOpen(true)}
             original={!!currentRepo?.isGit && ws.activeWorktree?.isMain}
             help={basic && ws.activeWorktreePath ? (page,direct)=>requestHelp({path:ws.activeWorktreePath!,page,direct}) : undefined}
             pack={pack}
@@ -658,7 +695,7 @@ export function App() {
               const isolated = trial && trial.path === ws.activeWorktreePath && trial.branch === ws.activeWorktree?.branch;
               const safety = ko ? "현재 작업본 안에서만 수정하세요. 요청 범위 밖의 기존 기능과 디자인은 유지하고, 원본 병합이나 푸시는 하지 마세요."
                 : "Edit only this worktree. Preserve existing behavior and design outside the requested changes. Do not merge into the original or push.";
-              void chat.sendMessage(text, imgs, b, m, [isolated && safety,brief,ctx].filter(Boolean).join("\n\n") || undefined);
+              return chat.sendMessage(text, imgs, b, m, [isolated && safety,brief,ctx].filter(Boolean).join("\n\n") || undefined);
             }}
             thoughts={thoughts.records}
             branch={ws.activeWorktree?.branch ?? ""}
@@ -670,9 +707,9 @@ export function App() {
             lang={lang}
             onOpenTerminal={(preset) => { setStageMode("terminal"); void ws.spawnPreset(preset); }}
           />
-        )}
+        </div>
         <div style={{ display: stageMode === "terminal" ? "flex" : "none", flex: 1, minHeight: 0, flexDirection: "column" }}>
-          <TerminalPane
+          <TerminalPane onDraft={ordersFirst?undefined:toChat} ko={ko}
             allSessions={ws.allSessions}
             worktreePath={ws.activeWorktreePath}
             activeSessionId={ws.activeSessionId}
@@ -719,7 +756,7 @@ export function App() {
             }}
             onPreviewUrlChange={setPreviewUrl}
             onSendCommentToAgent={(text) => {
-              if (stageMode === "chat") void chat.sendMessage(text, [], "manta-native", "build",brief);
+              if (stageMode === "chat") toChat(text);
               else void ws.sendCommentToAgent(text);
             }}
             onGitChanged={() => void ws.refreshRepos()}
@@ -732,7 +769,7 @@ export function App() {
         <button onClick={handleAddRepo} title={currentRepo?.path ?? strings.addRepoTitle}>
           <FolderOpen size={14}/>{currentRepo?.name || strings.openFolderOrGit}
         </button>
-        {ws.activeWorktree && <span title={ws.activeWorktree.path}>
+        {ws.activeWorktree && ws.activeIsGit && <span title={ws.activeWorktree.path}>
           <GitBranch size={13}/>{ws.activeWorktree.branch}
         </span>}
         <div className="desk-fill"/>
@@ -763,7 +800,7 @@ export function App() {
         onSelectFile={(relPath, line) => {
           setInspectorOpen(true);
           setInspectorTab("files");
-          setFileJumpTarget({ relPath, line, nonce: Date.now() });
+          openFile(relPath,line);
         }}
         onCloseNewWorktree={() => setModalRepo(null)}
         onCreateWorktree={ws.createWorktree}

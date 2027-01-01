@@ -42,7 +42,7 @@ export function terminal(s: TerminalSessionInfo, pulse: Pulse | undefined, now: 
 export function conversation(t: ChatThread): Agent {
   const last = t.messages.at(-1);
   const key = "chat/" + t.id + "/" + t.createdAt;
-  const state: State = t.busy ? "running" : last?.error ? "error" :
+  const state: State = t.busy ? "running" : last?.error==="Task stopped by user" ? "idle" : last?.error ? "error" :
     last?.role !== "assistant" ? "idle" : /[?？]\s*$/.test(last.content) ? "question" : "review";
   return {key,id:t.id,path:t.worktreePath,title:t.title,engine:t.backend,kind:"chat",
     created:t.createdAt,time:last?.createdAt ?? t.createdAt,state,

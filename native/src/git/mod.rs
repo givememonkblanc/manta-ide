@@ -385,11 +385,22 @@ mod tests {
             .unwrap();
         assert_eq!(hello_entry.get("relPath").and_then(Json::as_str), Some("hello.txt"));
 
-        let hits = search_files(&wt, "fresh");
+        let hits = search_files(&wt, "fresh").unwrap();
         let hit = &hits.as_arr().unwrap()[0];
         assert_eq!(hit.get("relPath").and_then(Json::as_str), Some("nested/newfile.txt"));
         assert_eq!(hit.get("line").and_then(Json::as_i64), Some(1));
         assert_eq!(hit.get("text").and_then(Json::as_str), Some("fresh"));
+
+        let korean = Path::new(&wt).join("nested/한글.ts");
+        fs::write(&korean, "const title = '모델';").unwrap();
+        let names = list_all_files(&wt, "한글").unwrap();
+        assert_eq!(names.as_arr().unwrap()[0].as_str(), Some("nested/한글.ts"));
+        let body = search_files(&wt, "모델").unwrap();
+        assert_eq!(body.as_arr().unwrap()[0].get("relPath").unwrap().as_str(), Some("nested/한글.ts"));
+        fs::write(&korean, [255,216,255,0]).unwrap();
+        assert_eq!(read_file_safe(&wt,"nested/한글.ts").unwrap().get("content").unwrap().as_str(), Some("[Binary file: 4 bytes]"));
+        assert_eq!(read_image(&wt,"nested/한글.ts").unwrap().as_str(),Some("data:image/jpeg;base64,/9j/AA=="));
+        assert!(read_image(&wt,"../outside").is_err());
 
         // Verify git_discard blocks traversal and removes untracked files cleanly.
         assert!(git_discard(&wt, "../escape.txt").is_err());

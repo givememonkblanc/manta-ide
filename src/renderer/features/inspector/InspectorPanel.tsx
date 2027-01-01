@@ -69,12 +69,12 @@ export function InspectorPanel({
           if (rect) onDock(e.clientX < rect.left + rect.width / 2);
         }}>
         <div className="seg-group">
-          <button
+          {isGit && <button
             className={`seg-btn ${activeTab === "changes" ? "active" : ""}`}
             onClick={() => onTabChange("changes")}
           >
             {changeCount > 0 ? `${getStrings(lang).changesTab} (${changeCount})` : getStrings(lang).changesTab}
-          </button>
+          </button>}
           <button
             className={`seg-btn ${activeTab === "files" ? "active" : ""}`}
             onClick={() => onTabChange("files")}
@@ -117,7 +117,7 @@ export function InspectorPanel({
         <div className="empty-stage" style={{ fontSize: 12 }}>
           {getStrings(lang).noActiveWorktree}
         </div>
-      ) : activeTab === "changes" ? (
+      ) : activeTab === "changes" && isGit ? (
         <ChangesTab
           worktreePath={worktreePath}
           isGit={isGit}
@@ -128,7 +128,7 @@ export function InspectorPanel({
           onWorktreeMerged={onWorktreeMerged}
         />
       ) : (
-        <FilesTab
+        <FilesTab key={worktreePath}
           worktreePath={worktreePath}
           refreshTick={refreshTick}
           jumpTarget={fileJumpTarget}

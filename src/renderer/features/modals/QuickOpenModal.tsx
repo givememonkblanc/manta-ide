@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FileCode2, Search } from "lucide-react";
 
 import type { SearchMatch } from "../../../shared/types";
-import { useStrings } from "../../i18n";
+import { useLang, useStrings } from "../../i18n";
 
 export type QuickOpenMode = "files" | "text";
 
@@ -27,51 +27,30 @@ export function QuickOpenModal({
   const [searching, setSearching] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState(0);
 
+  const ko=useLang()==="ko";
+  const [error,fail]=useState("");
   useEffect(() => {
-    let active = true;
-    void window.ide
-      .listAllFiles(worktreePath)
-      .then((list) => {
-        if (active) setAllFiles(list);
-      })
-      .catch(() => {
-        if (active) setAllFiles([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [worktreePath]);
-
-  useEffect(() => {
-    if (mode !== "text") return;
-    const q = query.trim();
-    if (q.length < 2) {
-      setTextMatches([]);
-      return;
-    }
-    let active = true;
+    const q=query.trim();
+    let active=true;
+    setAllFiles([]);setTextMatches([]);fail("");
     setSearching(true);
-    const t = setTimeout(() => {
-      void window.ide
-        .searchFiles(worktreePath, q)
-        .then((res) => {
-          if (active) setTextMatches(res);
-        })
-        .catch(() => {
-          if (active) setTextMatches([]);
-        })
-        .finally(() => {
-          if (active) setSearching(false);
-        });
-    }, 150);
-    return () => {
-      active = false;
-      clearTimeout(t);
-    };
-  }, [mode, query, worktreePath]);
+    const timer=setTimeout(async()=>{
+      try{
+        const files=mode==="files"?await window.ide.listAllFiles(worktreePath,q):[];
+        if(!active)return;
+        setAllFiles(files);
+        if(q && (mode==="text" || !(files.some(f=>q.toLowerCase().split(/\\s+/).every(w=>f.toLowerCase().includes(w)))))){
+          const hits=await window.ide.searchFiles(worktreePath,q);
+          if(active)setTextMatches(hits);
+        }
+      }catch(e){if(active)fail(String(e));}
+      finally{if(active)setSearching(false);}
+    },q?180:0);
+    return ()=>{active=false;clearTimeout(timer);};
+  },[mode,query,worktreePath]);
 
   const filteredFiles = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim().replace(/\\/g,"/").toLowerCase();
     if (!q) return allFiles.slice(0, 30);
     const tokens = q.split(/\s+/).filter(Boolean);
     return allFiles
@@ -82,14 +61,15 @@ export function QuickOpenModal({
       .slice(0, 30);
   }, [allFiles, query]);
 
-  const itemsCount = mode === "files" ? filteredFiles.length : textMatches.length;
+  const names=mode==="files" && filteredFiles.length>0;
+  const itemsCount = names ? filteredFiles.length : textMatches.length;
 
   useEffect(() => {
     setSelectedIdx(0);
   }, [query, mode]);
 
   const openSelected = (idx = selectedIdx) => {
-    if (mode === "files") {
+    if (names) {
       const f = filteredFiles[idx];
       if (!f) return;
       onClose();
@@ -109,6 +89,7 @@ export function QuickOpenModal({
         style={{ width: 620 }}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
+          if(e.nativeEvent.isComposing)return;
           if (e.key === "Escape") {
             e.preventDefault();
             onClose();
@@ -159,10 +140,7 @@ export function QuickOpenModal({
         </div>
 
         <div className="cmd-list" style={{ maxHeight: 400 }}>
-          {mode === "files" ? (
-            filteredFiles.length === 0 ? (
-              <div className="hub-empty">{tr.noFiles}</div>
-            ) : (
+          {error?<div className="hub-empty" role="alert">{error}</div>:names ? (
               filteredFiles.map((file, idx) => (
                 <button
                   key={file}
@@ -176,15 +154,15 @@ export function QuickOpenModal({
                   </span>
                 </button>
               ))
-            )
-          ) : query.trim().length < 2 ? (
-            <div className="hub-empty">{tr.typeTwoChars}</div>
+          ) : !query.trim() ? (
+            <div className="hub-empty">{searching?tr.searching:mode==="files"?tr.noFiles:tr.grepPlaceholder}</div>
           ) : searching ? (
             <div className="hub-empty">{tr.searching}</div>
           ) : textMatches.length === 0 ? (
             <div className="hub-empty">{tr.noMatchesFor(query.trim())}</div>
           ) : (
-            textMatches.map((m, idx) => (
+            <>{mode==="files" && <div className="search-fallback">{ko?"파일명 대신 본문에서 찾았습니다":"Found in file contents"}</div>}
+            {textMatches.map((m, idx) => (
               <button
                 key={`${m.relPath}:${m.line}:${idx}`}
                 className={`cmd-item ${idx === selectedIdx ? "active" : ""}`}
@@ -204,7 +182,7 @@ export function QuickOpenModal({
                   {m.text}
                 </span>
               </button>
-            ))
+            ))}</>
           )}
         </div>
       </div>

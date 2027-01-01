@@ -75,5 +75,5 @@ export function useAgents(ws: ReturnType<typeof useWorkspaceState>, threads:Chat
     }
     if (events.length) setLedger(l=>({...l,history:[...events,...l.history].slice(0,300)}));
   },[ws.ready,agents,ledger.history,setLedger]);
-  return {trees,agents,inbox,acknowledge,risks,scans:current,scanning,refresh:()=>refreshNow(n=>n+1),now};
+  return {threads,trees,agents,inbox,acknowledge,risks,scans:current,scanning,refresh:()=>refreshNow(n=>n+1),now};
 }

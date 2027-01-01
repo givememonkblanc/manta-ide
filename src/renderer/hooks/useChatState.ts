@@ -130,7 +130,7 @@ export function useChatState(activeWorktreePath: string | null) {
         if (!created) return;
         tid = created.id;
       }
-      void window.ide.chatSend(tid, text, images, context);
+      await window.ide.chatSend(tid, text, images, context);
     },
     [activeWorktreePath, activeThreadId, createThread, threads],
   );

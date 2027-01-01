@@ -42,91 +42,128 @@ pub fn list_dir(wt: &str, rel: &str) -> Result<Json, String> {
     Ok(Json::Arr(entries))
 }
 
-pub fn list_all_files(wt: &str) -> Vec<String> {
-    let root = Path::new(wt);
-    if let Ok(out) = run_git(root, &["ls-files", "--cached", "--others", "--exclude-standard"]) {
-        return out
-            .lines()
-            .filter(|l| !l.is_empty())
-            .take(5000)
-            .map(String::from)
-            .collect();
-    }
-    let mut files = Vec::new();
-    collect_files_walk(root, root, &mut files, 3000);
-    files
-}
-
-fn collect_files_walk(root: &Path, dir: &Path, out: &mut Vec<String>, limit: usize) {
-    if out.len() >= limit {
-        return;
-    }
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    for entry in rd.flatten() {
-        if out.len() >= limit {
-            break;
-        }
-        let name = entry.file_name().to_string_lossy().to_string();
-        if matches!(name.as_str(), ".git" | "node_modules" | "target" | "dist") {
-            continue;
-        }
-        let p = entry.path();
-        if p.is_dir() {
-            collect_files_walk(root, &p, out, limit);
-        } else if let Ok(rel) = p.strip_prefix(root) {
-            out.push(rel.to_string_lossy().replace('\\', "/"));
+// Apply the limit to results, never to the first directory of a large dataset.
+fn visit_files(root: &Path, mut visit: impl FnMut(&str) -> bool) -> Result<(), String> {
+    if root.join(".git").exists() {
+        if let Ok(out) = run_git(root, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"]) {
+            for rel in out.split('\0').filter(|s| !s.is_empty()) {
+                if !visit(rel) { break; }
+            }
+            return Ok(());
         }
     }
-}
-
-pub fn search_files(wt: &str, query: &str) -> Json {
-    let q = query.trim();
-    if q.is_empty() {
-        return Json::Arr(Vec::new());
-    }
-    let q_low = q.to_lowercase();
-    let root = Path::new(wt);
-    let mut matches = Vec::new();
-    for rel in list_all_files(wt) {
-        if matches.len() >= 120 {
-            break;
-        }
-        let full = root.join(&rel);
-        let Ok(meta) = fs::metadata(&full) else { continue };
-        if meta.len() > 512_000 {
-            continue;
-        }
-        let Ok(text) = fs::read_to_string(&full) else { continue };
-        for (idx, line) in text.lines().enumerate() {
-            if line.to_lowercase().contains(&q_low) {
-                let mut m = Json::obj();
-                m.insert("relPath".into(), Json::from(rel.clone()));
-                m.insert("line".into(), Json::from(idx + 1));
-                m.insert(
-                    "text".into(),
-                    Json::from(line.trim().chars().take(180).collect::<String>()),
-                );
-                matches.push(Json::Obj(m));
-                if matches.len() >= 120 {
-                    break;
+    let mut dirs = vec![root.to_owned()];
+    while let Some(dir) = dirs.pop() {
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) if dir == root => return Err(e.to_string()),
+            Err(_) => continue,
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else { continue };
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if entry.metadata().map_or(true, |m| m.file_attributes() & 0x400 != 0) { continue; }
+            }
+            let path = entry.path();
+            if kind.is_dir() {
+                if !matches!(entry.file_name().to_string_lossy().as_ref(), ".git" | "node_modules" | "target" | "dist") {
+                    dirs.push(path);
+                }
+            } else if kind.is_file() {
+                if let Ok(rel) = path.strip_prefix(root) {
+                    if !visit(&rel.to_string_lossy().replace('\\', "/")) { return Ok(()); }
                 }
             }
         }
     }
-    Json::Arr(matches)
+    Ok(())
+}
+
+pub fn list_all_files(wt: &str, query: &str) -> Result<Json, String> {
+    let normalized = query.to_lowercase().replace('\\', "/");
+    let tokens: Vec<_> = normalized.split_whitespace().collect();
+    let mut files = Vec::new();
+    visit_files(Path::new(wt), |rel| {
+        let lower = rel.to_lowercase();
+        if tokens.iter().all(|t| lower.contains(t)) { files.push(Json::from(rel)); }
+        files.len() < 5000
+    })?;
+    Ok(Json::Arr(files))
+}
+
+const MAX_TEXT: usize = 512 * 1024;
+fn read_limited(path: &Path, max: usize) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    fs::File::open(path).and_then(|f| f.take(max as u64 + 1).read_to_end(&mut bytes))
+        .map_err(|e| e.to_string())?;
+    Ok(bytes)
+}
+
+pub fn search_files(wt: &str, query: &str) -> Result<Json, String> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() { return Ok(Json::Arr(Vec::new())); }
+    let root = Path::new(wt);
+    let mut matches = Vec::new();
+    visit_files(root, |rel| {
+        let ext = Path::new(rel).extension().unwrap_or_default().to_string_lossy().to_lowercase();
+        if matches!(ext.as_str(), "jpg"|"jpeg"|"png"|"gif"|"webp"|"mp4"|"pdf"|"zip"|"exe"|"dll") { return true; }
+        let Ok(full) = safe_resolve_inside(root, rel) else { return true };
+        if !fs::metadata(&full).is_ok_and(|m| m.is_file() && m.len() <= MAX_TEXT as u64) { return true; }
+        let Ok(bytes) = read_limited(&full, MAX_TEXT) else { return true };
+        if bytes.contains(&0) { return true; }
+        let Ok(text) = std::str::from_utf8(&bytes) else { return true };
+        for (idx, line) in text.lines().enumerate() {
+            if let Some(offset) = line.to_lowercase().find(&q) {
+                let mut m = Json::obj();
+                m.insert("relPath".into(), Json::from(rel));
+                m.insert("line".into(), Json::from(idx + 1));
+                let start = line.to_lowercase()[..offset].chars().count().saturating_sub(60);
+                m.insert("text".into(), Json::from(line.chars().skip(start).take(180).collect::<String>()));
+                matches.push(Json::Obj(m));
+                if matches.len() >= 120 { return false; }
+            }
+        }
+        true
+    })?;
+    Ok(Json::Arr(matches))
 }
 
 pub fn read_file_safe(wt: &str, rel: &str) -> Result<Json, String> {
     let path = safe_resolve_inside(Path::new(wt), rel)?;
-    let bytes = fs::read(&path).map_err(|e| e.to_string())?;
-    let max = 512 * 1024;
-    let truncated = bytes.len() > max;
-    let slice = if truncated { &bytes[..max] } else { &bytes };
-    let content = String::from_utf8_lossy(slice).to_string();
+    let bytes = read_limited(&path, MAX_TEXT)?;
+    let truncated = bytes.len() > MAX_TEXT;
+    let slice = &bytes[..bytes.len().min(MAX_TEXT)];
+    let content = if slice.contains(&0) || std::str::from_utf8(slice).is_err_and(|e| !truncated || e.error_len().is_some()) {
+        format!("[Binary file: {} bytes]", fs::metadata(path).map_err(|e|e.to_string())?.len())
+    } else { String::from_utf8_lossy(slice).into_owned() };
     let mut m = Json::obj();
     m.insert("content".into(), Json::from(content));
     m.insert("truncated".into(), Json::from(truncated));
     Ok(Json::Obj(m))
+}
+
+pub fn read_image(wt: &str, rel: &str) -> Result<Json, String> {
+    let path = safe_resolve_inside(Path::new(wt), rel)?;
+    let limit = 8 * 1024 * 1024;
+    let b = read_limited(&path, limit)?;
+    if b.len() > limit { return Ok(Json::Null); }
+    let kind = if b.starts_with(b"\x89PNG\r\n\x1a\n") { "png" }
+        else if b.starts_with(&[255,216,255]) { "jpeg" }
+        else if b.starts_with(b"GIF87a") || b.starts_with(b"GIF89a") { "gif" }
+        else if b.starts_with(b"RIFF") && b.get(8..12)==Some(b"WEBP") { "webp" }
+        else { return Ok(Json::Null); };
+    let mut data = format!("data:image/{kind};base64,");
+    const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    for x in b.chunks(3) {
+        let bits = u32::from_be_bytes([0,x[0],*x.get(1).unwrap_or(&0),*x.get(2).unwrap_or(&0)]);
+        for i in 0..4 {
+            data.push(if i > x.len() { '=' } else { TABLE[((bits >> (18-6*i)) & 63) as usize] as char });
+        }
+    }
+    Ok(Json::from(data))
 }
 
 pub fn write_file_safe(wt: &str, rel: &str, content: &str) -> Result<(), String> {
